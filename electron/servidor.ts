@@ -4,12 +4,17 @@ import { createWriteStream, existsSync, mkdirSync, type WriteStream } from "node
 import { get } from "node:http";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { CABECERA_SESION, entornoServidor } from "./seguridad";
 
 export type OpcionesServidor = {
   carpetaServidor: string;
   carpetaDatos: string;
   carpetaRecursos: string;
   motorGestionado: boolean;
+  /** Token aleatorio de este arranque: el servidor rechaza toda petición que no lo traiga (cookie o cabecera). */
+  tokenSesion: string;
+  /** App empaquetada: el entorno del servidor se construye con lista blanca (ver seguridad.ts). */
+  empaquetada: boolean;
 };
 
 export class ServidorNext {
@@ -33,7 +38,7 @@ export class ServidorNext {
   }
 
   async iniciar(esperaMs = 90_000) {
-    const { carpetaServidor, carpetaDatos, carpetaRecursos, motorGestionado } = this.opciones;
+    const { carpetaServidor, carpetaDatos, carpetaRecursos, motorGestionado, tokenSesion, empaquetada } = this.opciones;
     const script = join(carpetaServidor, "server.js");
     if (!existsSync(script)) throw new Error(`No se encuentra el servidor interno (${script}).`);
     this.cerrando = false;
@@ -47,17 +52,22 @@ export class ServidorNext {
       cwd: carpetaServidor, // los flujos se leen con process.cwd()/workflows
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        ...process.env,
-        ELECTRON_RUN_AS_NODE: "1",
-        HOSTNAME: "127.0.0.1",
-        PORT: String(this.puerto),
-        NODE_ENV: "production",
-        NEXUSJUTSU_DATA_DIR: carpetaDatos,
-        NEXUSJUTSU_RESOURCES_DIR: carpetaRecursos,
-        NEXUSJUTSU_MANAGED_ENGINE: motorGestionado ? "1" : "0",
-        NEXT_TELEMETRY_DISABLED: "1",
-      },
+      // ELECTRON_RUN_AS_NODE exige el fusible runAsNode activo (ver electron-builder.yml y docs/SEGURIDAD.md).
+      env: entornoServidor(
+        process.env,
+        {
+          ELECTRON_RUN_AS_NODE: "1",
+          HOSTNAME: "127.0.0.1",
+          PORT: String(this.puerto),
+          NODE_ENV: "production",
+          NEXUSJUTSU_DATA_DIR: carpetaDatos,
+          NEXUSJUTSU_RESOURCES_DIR: carpetaRecursos,
+          NEXUSJUTSU_MANAGED_ENGINE: motorGestionado ? "1" : "0",
+          NEXUSJUTSU_SESSION_TOKEN: tokenSesion,
+          NEXT_TELEMETRY_DISABLED: "1",
+        },
+        empaquetada,
+      ),
     });
     this.hijo = hijo;
     const recoger = (trozo: Buffer) => {
@@ -80,7 +90,7 @@ export class ServidorNext {
     const limite = Date.now() + esperaMs;
     while (Date.now() < limite) {
       if (terminado !== undefined) throw new Error(`El servidor interno se detuvo al arrancar (código ${terminado ?? "desconocido"}).`);
-      if ((await estado(`${this.origen}/`)) === 200) return;
+      if ((await estado(`${this.origen}/`, 4000, tokenSesion)) === 200) return;
       await new Promise((r) => setTimeout(r, 300));
     }
     this.detener();
@@ -104,9 +114,10 @@ export class ServidorNext {
   }
 }
 
-export function estado(url: string, tiempoMs = 4000): Promise<number | null> {
+/** Código HTTP de un GET local; con `token` envía la cabecera de sesión (sin él, el servidor debe rechazarlo). */
+export function estado(url: string, tiempoMs = 4000, token?: string): Promise<number | null> {
   return new Promise((resolver) => {
-    const peticion = get(url, { timeout: tiempoMs }, (respuesta) => {
+    const peticion = get(url, { timeout: tiempoMs, headers: token ? { [CABECERA_SESION]: token } : {} }, (respuesta) => {
       respuesta.resume();
       resolver(respuesta.statusCode ?? null);
     });

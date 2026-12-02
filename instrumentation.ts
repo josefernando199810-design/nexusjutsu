@@ -22,6 +22,9 @@ export async function register() {
   }
   // Motor gestionado (lo activa la app de escritorio): arranca ComfyUI en segundo plano, sin bloquear el arranque de Next.
   if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXUSJUTSU_MANAGED_ENGINE === "1") {
-    void import("./lib/engine/supervisor.ts").then((engine) => engine.startManagedEngine()).catch(() => undefined);
+    // Antes de atender ninguna petición (Next espera a register()): ningún cliente usa 8188 ni la nube por defecto.
+    const engine = await import("./lib/engine/supervisor.ts");
+    engine.lockManagedUrls();
+    void engine.startManagedEngine().catch(() => undefined);
   }
 }

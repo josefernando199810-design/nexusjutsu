@@ -2,7 +2,8 @@ name: Instalador de Windows
 
 on:
   push:
-    branches: ["claude/**"]
+    branches: ["claude/**", "main"]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -14,14 +15,14 @@ jobs:
     timeout-minutes: 45
     env:
       NEXT_TELEMETRY_DISABLED: "1"
-      # Si el repositorio define el secreto WIN_CSC_LINK (certificado de firma .pfx en base64) y
-      # WIN_CSC_KEY_PASSWORD, el paso de empaquetado los usa como CSC_LINK / CSC_KEY_PASSWORD y firma el .exe.
-      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
-      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      # Los secretos de firma NO van aquí: solo los recibe el paso «Empaquetar» y solo en main o en etiquetas v*
+      # (ver ese paso). Así no los ven npm ci, las pruebas, Playwright ni la app instalada en la prueba de humo.
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 22
           cache: npm
@@ -53,15 +54,32 @@ jobs:
 
       - name: Empaquetar (instalador NSIS y portable)
         shell: pwsh
+        env:
+          # Firma solo en refs protegidas (main y etiquetas v*). En ramas claude/** y en ejecuciones manuales de otras
+          # ramas la expresión da cadena vacía: se compila sin firmar y el secreto nunca llega al runner.
+          # WIN_CSC_LINK: certificado .pfx en base64; WIN_CSC_KEY_PASSWORD: su contraseña.
+          WIN_CSC_LINK: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.WIN_CSC_LINK || '' }}
+          WIN_CSC_KEY_PASSWORD: ${{ (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && secrets.WIN_CSC_KEY_PASSWORD || '' }}
+          # Nombre exacto del firmante (CN del certificado), como variable del repositorio (no es secreto). Si hay firma
+          # y está definido, electron-updater exige que las actualizaciones vengan firmadas por ese editor.
+          WIN_PUBLISHER_NAME: ${{ vars.WIN_PUBLISHER_NAME }}
         run: |
+          $extra = @()
           if ($env:WIN_CSC_LINK) {
             $env:CSC_LINK = $env:WIN_CSC_LINK
             $env:CSC_KEY_PASSWORD = $env:WIN_CSC_KEY_PASSWORD
             Write-Host "Certificado de firma detectado: el ejecutable se firmará."
+            if ($env:WIN_PUBLISHER_NAME) {
+              $extra = @("-c.win.signtoolOptions.publisherName=$($env:WIN_PUBLISHER_NAME)")
+              Write-Host "Las actualizaciones exigirán la firma de: $($env:WIN_PUBLISHER_NAME)"
+            } else {
+              Write-Warning "Falta la variable WIN_PUBLISHER_NAME: las actualizaciones no comprobarán el editor (ver docs/SEGURIDAD.md)."
+            }
           } else {
-            Write-Host "Sin certificado de firma: el instalador saldrá sin firmar (SmartScreen avisará)."
+            $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
+            Write-Host "Sin certificado de firma (rama no protegida o secreto ausente): el instalador saldrá sin firmar (SmartScreen avisará)."
           }
-          npm run dist:win
+          npm run dist:win -- @extra
           if ($LASTEXITCODE -ne 0) { throw "electron-builder falló" }
           Get-ChildItem release | Select-Object Name, Length
 
@@ -75,7 +93,7 @@ jobs:
           if (-not (Select-String -Path release\latest.yml -Pattern "sha512" -Quiet)) { throw "latest.yml no contiene sha512" }
 
       - name: Subir artefactos
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: nexusjutsu-windows
           path: |
@@ -132,7 +150,7 @@ jobs:
 
       - name: Subir resultado de la prueba de humo
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: nexusjutsu-smoke
           path: C:\smoke.json
@@ -161,7 +179,7 @@ jobs:
 
       - name: Subir captura
         if: always()
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: nexusjutsu-captura
           path: C:\ventana.png

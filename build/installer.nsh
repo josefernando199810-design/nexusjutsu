@@ -6,6 +6,9 @@
 !include nsDialogs.nsh
 
 ; Carpeta de datos elegida (se guarda en HKCU\Software\Nexusjutsu\DataDir; la app la lee en el primer arranque).
+; La carpeta lleva el marcador .nexusjutsu-data (lo crean el instalador y la app): el desinstalador solo borra datos de una
+; carpeta marcada, y solo se acepta una carpeta vacía, ya marcada o la de la instalación anterior.
+!define NX_MARCADOR ".nexusjutsu-data"
 Var NxDataDir
 !ifndef BUILD_UNINSTALLER
   Var NxDataText
@@ -41,6 +44,35 @@ Var NxDataDir
       nsDialogs::Show
     FunctionEnd
 
+    ; $R0 = "1" si $NxDataDir no existe, está vacía o ya es una carpeta de datos de Nexusjutsu; "0" si tiene otras cosas.
+    Function NxCarpetaAdmisible
+      Push $R1
+      Push $R2
+      Push $R3
+      StrCpy $R0 "1"
+      StrCpy $R3 "0"
+      ClearErrors
+      FindFirst $R1 $R2 "$NxDataDir\*.*"
+      ${IfNot} ${Errors}
+        ${DoWhile} $R2 != ""
+          ${If} $R2 == "${NX_MARCADOR}"
+            StrCpy $R3 "1"
+          ${ElseIf} $R2 != "."
+          ${AndIf} $R2 != ".."
+            StrCpy $R0 "0"
+          ${EndIf}
+          FindNext $R1 $R2
+        ${Loop}
+        FindClose $R1
+      ${EndIf}
+      ${If} $R3 == "1"
+        StrCpy $R0 "1"
+      ${EndIf}
+      Pop $R3
+      Pop $R2
+      Pop $R1
+    FunctionEnd
+
     Function NxDataPageLeave
       ${NSD_GetText} $NxDataText $NxDataDir
       StrLen $0 $NxDataDir
@@ -53,6 +85,18 @@ Var NxDataDir
       ${AndIf} $2 != "\\"
         MessageBox MB_OK|MB_ICONEXCLAMATION "Escribe una ruta completa, por ejemplo D:\Nexusjutsu\datos."
         Abort
+      ${EndIf}
+      ; La carpeta de una instalación anterior se acepta aunque aún no tenga el marcador (versiones antiguas).
+      ReadRegStr $3 HKCU "Software\Nexusjutsu" "DataDir"
+      ${If} $3 != $NxDataDir
+        Push $R0
+        Call NxCarpetaAdmisible
+        StrCpy $4 $R0
+        Pop $R0
+        ${If} $4 != "1"
+          MessageBox MB_OK|MB_ICONEXCLAMATION "Esa carpeta ya contiene otros archivos. Elige una carpeta vacía o nueva (por ejemplo, D:\Nexusjutsu\datos) para que tus datos no se mezclen con los de otros programas."
+          Abort
+        ${EndIf}
       ${EndIf}
     FunctionEnd
   !endif
@@ -83,6 +127,37 @@ Var NxDataDir
 !macro customInstall
   CreateDirectory "$NxDataDir"
   WriteRegStr HKCU "Software\Nexusjutsu" "DataDir" "$NxDataDir"
+  ${IfNot} ${FileExists} "$NxDataDir\${NX_MARCADOR}"
+    ; Permisos solo para el usuario actual, SYSTEM y Administradores (SID, válidos en cualquier idioma), sin herencia:
+    ; en otra unidad la ACL heredada suele dejar modificar la carpeta a cualquier usuario del equipo. Si icacls falla,
+    ; se avisa en el registro de la instalación y se sigue.
+    ReadEnvStr $R0 USERNAME
+    ReadEnvStr $R1 USERDOMAIN
+    ${If} $R1 != ""
+      StrCpy $R0 "$R1\$R0"
+    ${EndIf}
+    nsExec::ExecToLog '"$SYSDIR\icacls.exe" "$NxDataDir" /grant:r "$R0:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" "*S-1-5-32-544:(OI)(CI)F" /Q'
+    Pop $R2
+    ${If} $R2 == 0
+      nsExec::ExecToLog '"$SYSDIR\icacls.exe" "$NxDataDir" /inheritance:r /Q'
+      Pop $R2
+    ${EndIf}
+    ${If} $R2 == 0
+      nsExec::ExecToLog '"$SYSDIR\icacls.exe" "$NxDataDir" /remove:g "*S-1-1-0" "*S-1-5-11" "*S-1-5-32-545" /Q'
+      Pop $R2
+    ${EndIf}
+    ${If} $R2 != 0
+      DetailPrint "Aviso: no se pudieron ajustar los permisos de la carpeta de datos (icacls: $R2). Nexusjutsu funcionará igualmente."
+    ${EndIf}
+    ClearErrors
+    FileOpen $R3 "$NxDataDir\${NX_MARCADOR}" w
+    ${IfNot} ${Errors}
+      FileWrite $R3 "Carpeta de datos de Nexusjutsu. No borres este archivo: el desinstalador lo usa para reconocerla.$\r$\n"
+      FileClose $R3
+    ${Else}
+      DetailPrint "Aviso: no se pudo crear el marcador de la carpeta de datos."
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 ; Al desinstalar pregunta si borrar también los datos. Por defecto NO; en silencio y en actualizaciones nunca se borran.
@@ -93,15 +168,21 @@ Var NxDataDir
     ${If} $NxDataDir == ""
       StrCpy $NxDataDir "$LOCALAPPDATA\Nexusjutsu\datos"
     ${EndIf}
+    ; Salvaguarda 1: sin el marcador no es (con seguridad) una carpeta de Nexusjutsu y no se toca nada.
+    ${IfNot} ${FileExists} "$NxDataDir\${NX_MARCADOR}"
+      MessageBox MB_OK|MB_ICONINFORMATION "Tus datos se conservan en $NxDataDir.$\r$\n$\r$\nEsa carpeta no lleva la marca de Nexusjutsu, así que no se borra automáticamente. Si ya no la necesitas, bórrala a mano." /SD IDOK
+      Goto nx_conservar
+    ${EndIf}
     MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "¿Quieres borrar también tus datos (generaciones, personajes y modelos)?$\r$\n$\r$\nCarpeta: $NxDataDir$\r$\n$\r$\nSi eliges «No», se conservarán y podrás reutilizarlos si vuelves a instalar Nexusjutsu." IDNO nx_conservar
-    ; Salvaguarda: solo se borran las subcarpetas que crea Nexusjutsu, nunca el resto del contenido
-    ; de la carpeta elegida (por si el usuario eligió una carpeta que ya usaba para otras cosas).
+    ; Salvaguarda 2: solo se borran las subcarpetas que crea Nexusjutsu, nunca el resto del contenido
+    ; de la carpeta elegida.
     RMDir /r "$NxDataDir\db"
     RMDir /r "$NxDataDir\library"
     RMDir /r "$NxDataDir\characters"
     RMDir /r "$NxDataDir\models"
     RMDir /r "$NxDataDir\engine"
     RMDir /r "$NxDataDir\logs"
+    Delete "$NxDataDir\${NX_MARCADOR}"
     RMDir "$NxDataDir"
     RMDir /r "$APPDATA\Nexusjutsu"
     DeleteRegKey HKCU "Software\Nexusjutsu"

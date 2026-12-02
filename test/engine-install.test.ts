@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { DownloadError, downloadResumable, parseDigest, sha256File } from "../lib/engine/download.ts";
-import { MODEL_FOLDERS, extraModelPathsYaml, extractArchive, installNode, resolvePortableAsset, runLogged, sevenZip, writeExtraModelPaths } from "../lib/engine/install.ts";
+import { DownloadError, downloadResumable, GITHUB_DOWNLOAD_HOSTS, parseDigest, sha256File } from "../lib/engine/download.ts";
+import { MODEL_FOLDERS, assertNoLinks, extraModelPathsYaml, extractArchive, installNode, installProxy, proxyPipArgs, resolvePortableAsset, runLogged, sevenZip, writeExtraModelPaths } from "../lib/engine/install.ts";
+import { PROXY_LOCK_VERSION, PROXY_REQUIREMENTS_LOCK } from "../lib/engine/proxy-lock.ts";
 import { createLogger } from "../lib/engine/log.ts";
 import { ENGINE_NODES, FULL_SHA, isPinned, nodeZipUrl, nodesToInstall } from "../lib/engine/nodes.ts";
 import { enginePaths, readEngineSettings } from "../lib/engine/paths.ts";
-import { COMFYUI_PORTABLE_ASSET, COMFYUI_TAG } from "../lib/engine/versions.ts";
+import { COMFYUI_PORTABLE_ASSET, COMFYUI_PORTABLE_SHA256, COMFYUI_TAG, PROXY_VERSION } from "../lib/engine/versions.ts";
 
 const tmp = (name: string) => mkdtempSync(path.join(tmpdir(), `nexus-${name}-`));
 const sha = (data: Buffer) => createHash("sha256").update(data).digest("hex");
@@ -247,4 +248,94 @@ test("nodos sin commit completo fijado nunca se instalan, y los heredados depend
   const blocked = nodesToInstall(false);
   assert.equal(blocked.install.filter((node) => node.tier === "legacy").length, 0);
   assert.ok(blocked.skipped.some(({ reason }) => /región/.test(reason)));
+});
+
+// ---------- Seguridad de descargas e instalación (M4, M5, M6) ----------
+test("con lista de hosts, cada salto de redirección se valida y un host ajeno se bloquea sin reintentar", async () => {
+  const dir = tmp("hosts");
+  const pedidos: string[] = [];
+  const fake = (rutas: Record<string, Response | (() => Response)>): typeof fetch => async (input, init) => {
+    pedidos.push(String(input));
+    assert.equal((init as RequestInit | undefined)?.redirect, "manual", "las redirecciones se siguen a mano");
+    const r = rutas[String(input)];
+    if (!r) throw new Error(`petición inesperada a ${String(input)}`);
+    return typeof r === "function" ? r() : r;
+  };
+  const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
+  const bueno = fake({
+    "https://github.com/o/r/releases/download/v1/a.7z": () => redirect("https://release-assets.githubusercontent.com/x/a.7z?sig=1"),
+    "https://release-assets.githubusercontent.com/x/a.7z?sig=1": () => new Response(payload, { status: 200, headers: { "content-length": String(payload.length) } }),
+  });
+  await downloadResumable("https://github.com/o/r/releases/download/v1/a.7z", path.join(dir, "a.7z"), { fetchImpl: bueno, allowedHosts: GITHUB_DOWNLOAD_HOSTS, expectedSha256: sha(payload) });
+  assert.equal(sha(readFileSync(path.join(dir, "a.7z"))), sha(payload));
+
+  pedidos.length = 0;
+  const malo = fake({ "https://github.com/o/r/releases/download/v1/b.7z": () => redirect("https://evil.example/b.7z") });
+  await assert.rejects(downloadResumable("https://github.com/o/r/releases/download/v1/b.7z", path.join(dir, "b.7z"), { fetchImpl: malo, allowedHosts: GITHUB_DOWNLOAD_HOSTS, retryDelayMs: 1 }), /bloqueada.*evil\.example/);
+  assert.deepEqual(pedidos, ["https://github.com/o/r/releases/download/v1/b.7z"], "ni se contacta el host ajeno ni se reintenta");
+
+  const http = fake({ "https://github.com/c.7z": () => redirect("http://objects.githubusercontent.com/c.7z") });
+  await assert.rejects(downloadResumable("https://github.com/c.7z", path.join(dir, "c.7z"), { fetchImpl: http, allowedHosts: GITHUB_DOWNLOAD_HOSTS, retryDelayMs: 1 }), /bloqueada/, "http sin cifrar tampoco");
+  await assert.rejects(downloadResumable("https://githubusercontent.com.evil.example/d", path.join(dir, "d"), { fetchImpl: http, allowedHosts: GITHUB_DOWNLOAD_HOSTS, retryDelayMs: 1 }), /bloqueada/);
+  let saltos = 0;
+  const bucle: typeof fetch = async () => redirect(`https://github.com/salto-${++saltos}`);
+  await assert.rejects(downloadResumable("https://github.com/inicio", path.join(dir, "e"), { fetchImpl: bucle, allowedHosts: GITHUB_DOWNLOAD_HOSTS, attempts: 1 }), /Demasiadas redirecciones/);
+});
+
+test("la suma de ComfyUI fijada en el código prevalece sobre la de la API y exige que coincidan", async () => {
+  const fijada = "ef".repeat(32);
+  const conOtra = await githubServer([{ name: COMFYUI_PORTABLE_ASSET, browser_download_url: "https://github.com/x/comfy.7z", size: 5, digest: `sha256:${"ab".repeat(32)}` }]);
+  await assert.rejects(resolvePortableAsset({ apiBase: conOtra.base, pinnedSha256: fijada }), /no coincide/);
+  conOtra.close();
+  const conLaMisma = await githubServer([{ name: COMFYUI_PORTABLE_ASSET, browser_download_url: "https://github.com/x/comfy.7z", size: 5, digest: `sha256:${fijada}` }]);
+  assert.equal((await resolvePortableAsset({ apiBase: conLaMisma.base, pinnedSha256: fijada })).sha256, fijada);
+  await assert.rejects(resolvePortableAsset({ apiBase: conLaMisma.base, pinnedSha256: "XYZ" }), /no es válida/);
+  conLaMisma.close();
+  const sinDigest = await githubServer([{ name: COMFYUI_PORTABLE_ASSET, browser_download_url: "https://github.com/x/comfy.7z", size: 5 }]);
+  assert.equal((await resolvePortableAsset({ apiBase: sinDigest.base, pinnedSha256: fijada })).sha256, fijada, "con suma fijada no hace falta el digest de la API");
+  sinDigest.close();
+  assert.ok(COMFYUI_PORTABLE_SHA256 === null || /^[0-9a-f]{64}$/.test(COMFYUI_PORTABLE_SHA256), "la suma fijada en versions.ts debe ser null o 64 hex en minúsculas");
+});
+
+test("assertNoLinks rechaza enlaces simbólicos dentro de lo extraído y acepta un árbol normal", async () => {
+  const dir = tmp("links");
+  mkdirSync(path.join(dir, "ok", "repo", "sub"), { recursive: true });
+  writeFileSync(path.join(dir, "ok", "repo", "sub", "a.py"), "x");
+  await assertNoLinks(path.join(dir, "ok"));
+  mkdirSync(path.join(dir, "malo", "repo"), { recursive: true });
+  symlinkSync(tmpdir(), path.join(dir, "malo", "repo", "fuera"), process.platform === "win32" ? "junction" : "dir");
+  await assert.rejects(assertNoLinks(path.join(dir, "malo")), /enlace simbólico/);
+});
+
+test("el lock del proxy fija comfy-api-proxy y cada dependencia con versión exacta y hash SHA-256", () => {
+  assert.equal(PROXY_LOCK_VERSION, PROXY_VERSION, "regenera lib/engine/proxy-lock.ts con build/generate-proxy-lock.mjs");
+  const bloques = PROXY_REQUIREMENTS_LOCK.replace(/\\\n\s*/g, " ").split("\n").map((linea) => linea.trim()).filter((linea) => linea && !linea.startsWith("#"));
+  assert.ok(bloques.length >= 5);
+  const nombres = new Set<string>();
+  for (const bloque of bloques) {
+    const [requisito, ...resto] = bloque.split(/\s+/);
+    assert.match(requisito, /^[a-z0-9][a-z0-9._-]*==[0-9][^\s;]*$/i, `requisito sin versión exacta: ${requisito}`);
+    assert.ok(resto.length > 0 && resto.every((parte) => /^--hash=sha256:[0-9a-f]{64}$/.test(parte)), `${requisito} sin hashes`);
+    nombres.add(requisito.split("==")[0].toLowerCase());
+  }
+  assert.ok(bloques.some((b) => b.startsWith(`comfy-api-proxy==${PROXY_VERSION} `)));
+  for (const dependencia of ["aiohttp", "pydantic", "pyyaml"]) assert.ok(nombres.has(dependencia), `falta ${dependencia} en el lock`);
+});
+
+test("installProxy instala desde el lock con --require-hashes, --no-deps y solo ruedas", { skip: process.platform === "win32" }, async () => {
+  const dir = tmp("proxy");
+  const paths = enginePaths(path.join(dir, "data"));
+  const registro = path.join(dir, "args.txt");
+  mkdirSync(path.dirname(paths.python), { recursive: true });
+  writeFileSync(paths.python, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${registro}'\nprintf -- '---\\n' >> '${registro}'\n`);
+  chmodSync(paths.python, 0o755);
+  mkdirSync(paths.portable, { recursive: true });
+  await installProxy(paths, createLogger(paths.logFile));
+  const llamadas = readFileSync(registro, "utf8").split("---\n").filter(Boolean).map((bloque) => bloque.trim().split("\n"));
+  const pip = llamadas[0];
+  assert.deepEqual(pip, proxyPipArgs(paths, path.join(paths.root, "proxy-requirements.lock.txt")));
+  for (const opcion of ["--require-hashes", "--no-deps", "--only-binary=:all:", "-r"]) assert.ok(pip.includes(opcion), opcion);
+  assert.ok(!pip.some((arg) => /^comfy-api-proxy/.test(arg)), "nada se resuelve fuera del lock");
+  assert.equal(readFileSync(path.join(paths.root, "proxy-requirements.lock.txt"), "utf8"), PROXY_REQUIREMENTS_LOCK);
+  assert.deepEqual(llamadas[1], ["-s", paths.proxyLauncher, "--apply-patch", paths.proxyPatchCopy]);
 });

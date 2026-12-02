@@ -8,6 +8,18 @@ electronVersion: 45.5.0
 npmRebuild: false
 asar: true
 
+# Fusibles de Electron (se graban en el ejecutable antes de firmarlo). Ver docs/SEGURIDAD.md.
+# runAsNode sigue ACTIVO: electron/servidor.ts lanza el servidor de Next con ELECTRON_RUN_AS_NODE=1. Para desactivarlo
+# hay que pasar a utilityProcess.fork y validarlo antes en windows.yml (prueba de humo).
+# grantFileProtocolExtraPrivileges se deja por defecto: la pantalla de arranque se carga con loadFile (file://).
+electronFuses:
+  runAsNode: true
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  enableEmbeddedAsarIntegrityValidation: true
+  onlyLoadAppFromAsar: true
+  enableCookieEncryption: true
+
 directories:
   output: release
   buildResources: build
@@ -42,6 +54,9 @@ win:
   # Firma de código (recomendada): si existen las variables de entorno CSC_LINK (certificado .pfx o su ruta/URL)
   # y CSC_KEY_PASSWORD, electron-builder firma sin cambiar nada más. Sin certificado el instalador no va
   # firmado y Windows SmartScreen avisará de "editor desconocido". No guardes nunca el certificado en el repositorio.
+  # Autenticidad de las actualizaciones: signtoolOptions.publisherName (CN exacto del certificado) NO se fija aquí,
+  # porque sin certificado las actualizaciones dejarían de instalarse. windows.yml lo añade en la línea de órdenes
+  # (-c.win.signtoolOptions.publisherName=...) solo cuando firma y existe la variable del repositorio WIN_PUBLISHER_NAME.
 
 nsis:
   artifactName: Nexusjutsu-Setup.exe

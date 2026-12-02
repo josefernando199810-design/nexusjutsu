@@ -80,7 +80,7 @@ test("en Windows usa la ruta alternativa de nvidia-smi, el nombre de PowerShell 
     ...base, platform: "win32", release: "10.0.26100",
     readText: async () => null,
     exec: async (file, args) => {
-      if (file === "nvidia-smi") return null;
+      assert.notEqual(file, "nvidia-smi", "en Windows nvidia-smi nunca se busca por nombre (PATH o carpeta actual)");
       if (file === "C:\\Windows\\System32\\nvidia-smi.exe") return args.some((arg) => arg.startsWith("--query-gpu")) ? CSV : HEADER;
       if (file === "powershell.exe") {
         const script = args.join(" ");

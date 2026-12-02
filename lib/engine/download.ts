@@ -19,6 +19,10 @@ export function parseDigest(digest: unknown): string | null {
   return match ? match[1].toLowerCase() : null;
 }
 
+// Hosts desde los que GitHub sirve los paquetes del motor (releases y ZIP de commits). Toda redirección se comprueba.
+export const GITHUB_DOWNLOAD_HOSTS = ["github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com", "codeload.github.com"] as const;
+const MAX_REDIRECTS = 10;
+
 export type DownloadOptions = {
   fetchImpl?: typeof fetch;
   expectedSize?: number | null;
@@ -27,7 +31,36 @@ export type DownloadOptions = {
   signal?: AbortSignal;
   attempts?: number;
   retryDelayMs?: number;
+  // Si se indica, la URL inicial y cada salto de redirección deben ser https y de uno de estos hosts exactos.
+  allowedHosts?: readonly string[];
 };
+
+function checkHost(url: string, allowed: readonly string[]) {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new DownloadError("La dirección de descarga no es válida.");
+  }
+  if (parsed.protocol !== "https:" || !allowed.includes(parsed.hostname.toLowerCase())) {
+    throw new DownloadError(`Descarga bloqueada: ${parsed.host} no es un servidor de descargas permitido.`);
+  }
+}
+
+// Con lista de hosts, las redirecciones se siguen a mano para validar cada salto (fetch con redirect:"follow" no deja).
+async function fetchChecked(doFetch: typeof fetch, url: string, init: RequestInit, allowed: readonly string[] | undefined): Promise<Response> {
+  if (!allowed) return doFetch(url, { ...init, redirect: "follow" });
+  let current = url;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    checkHost(current, allowed);
+    const response = await doFetch(current, { ...init, redirect: "manual" });
+    const location = response.headers.get("location");
+    if (response.status < 300 || response.status >= 400 || !location) return response;
+    await response.body?.cancel().catch(() => undefined);
+    current = new URL(location, current).toString();
+  }
+  throw new DownloadError("Demasiadas redirecciones al descargar.");
+}
 
 async function sizeOf(file: string): Promise<number> {
   try {
@@ -56,7 +89,7 @@ export async function downloadResumable(url: string, dest: string, options: Down
       }
       let total = expected;
       if (expected === null || have < expected) {
-        const response = await doFetch(url, { headers: have > 0 ? { Range: `bytes=${have}-` } : {}, signal: options.signal, redirect: "follow" });
+        const response = await fetchChecked(doFetch, url, { headers: have > 0 ? { Range: `bytes=${have}-` } : {}, signal: options.signal }, options.allowedHosts);
         if (response.status === 416) {
           // Rango no satisfacible: el .part ya estaba completo o no sirve; se vuelve a empezar si no coincide.
           if (expected === null || have !== expected) {
@@ -105,8 +138,8 @@ export async function downloadResumable(url: string, dest: string, options: Down
       return;
     } catch (error) {
       lastError = error;
-      // Una suma incorrecta no se arregla reintentando.
-      if (error instanceof DownloadError && /SHA-256/.test(error.message)) throw error;
+      // Una suma incorrecta o un host no permitido no se arreglan reintentando.
+      if (error instanceof DownloadError && /SHA-256|bloqueada/.test(error.message)) throw error;
       if (options.signal?.aborted || attempt === attempts) break;
       await sleep((options.retryDelayMs ?? 1000) * attempt);
     }

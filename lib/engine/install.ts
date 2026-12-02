@@ -1,12 +1,13 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, copyFile, lstat, mkdir, readdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { DownloadError, downloadResumable, parseDigest, sha256File } from "./download.ts";
+import { DownloadError, downloadResumable, GITHUB_DOWNLOAD_HOSTS, parseDigest, sha256File } from "./download.ts";
 import { createLogger, type Logger } from "./log.ts";
 import { ENGINE_NODES, isPinned, nodeZipUrl, nodesToInstall, type EngineNode } from "./nodes.ts";
 import { appDir, enginePaths, isInstalled, readEngineSettings, type EngineMarker, type EnginePaths } from "./paths.ts";
-import { COMFYUI_PORTABLE_ASSET, COMFYUI_REPO, COMFYUI_TAG, PROXY_VERSION } from "./versions.ts";
+import { PROXY_LOCK_VERSION, PROXY_REQUIREMENTS_LOCK } from "./proxy-lock.ts";
+import { COMFYUI_PORTABLE_ASSET, COMFYUI_PORTABLE_SHA256, COMFYUI_REPO, COMFYUI_TAG, PROXY_VERSION } from "./versions.ts";
 
 // ---------- Estado de la instalación (compartido entre bundles de Next mediante globalThis) ----------
 export type InstallState = { running: boolean; message: string | null; error: string | null; finishedAt: string | null };
@@ -50,7 +51,7 @@ export async function writeExtraModelPaths(paths: EnginePaths, modelsDir: string
 // ---------- GitHub: asset fijado y digest ----------
 export type PortableAsset = { name: string; url: string; size: number; sha256: string };
 
-export async function resolvePortableAsset(options: { fetchImpl?: typeof fetch; apiBase?: string; tag?: string } = {}): Promise<PortableAsset> {
+export async function resolvePortableAsset(options: { fetchImpl?: typeof fetch; apiBase?: string; tag?: string; pinnedSha256?: string | null } = {}): Promise<PortableAsset> {
   const doFetch = options.fetchImpl ?? fetch;
   const base = (options.apiBase ?? "https://api.github.com").replace(/\/+$/, "");
   const tag = options.tag ?? COMFYUI_TAG;
@@ -61,7 +62,12 @@ export async function resolvePortableAsset(options: { fetchImpl?: typeof fetch; 
   const release = (await response.json()) as { assets?: { name?: string; browser_download_url?: string; size?: number; digest?: string }[] };
   const asset = release.assets?.find((item) => item.name === COMFYUI_PORTABLE_ASSET);
   if (!asset?.browser_download_url) throw new InstallError(`La versión ${tag} de ComfyUI no incluye ${COMFYUI_PORTABLE_ASSET}.`);
-  const sha256 = parseDigest(asset.digest);
+  const published = parseDigest(asset.digest);
+  const pinned = options.pinnedSha256 === undefined ? COMFYUI_PORTABLE_SHA256 : options.pinnedSha256;
+  if (pinned !== null && !/^[0-9a-f]{64}$/.test(pinned)) throw new InstallError("La suma SHA-256 fijada para ComfyUI no es válida (deben ser 64 caracteres hexadecimales en minúsculas).");
+  // La suma fijada en el código manda; si GitHub publica otra, el asset del release ha cambiado y no se instala.
+  if (pinned && published && published !== pinned) throw new InstallError("El paquete de ComfyUI publicado en GitHub no coincide con el verificado por Nexusjutsu (su SHA-256 ha cambiado); por seguridad no se instala.");
+  const sha256 = pinned ?? published;
   if (!sha256) throw new InstallError("GitHub no publicó una suma SHA-256 para el paquete de ComfyUI; no se puede verificar, así que no se instala.");
   return { name: asset.name!, url: asset.browser_download_url, size: Number(asset.size) || 0, sha256 };
 }
@@ -130,6 +136,26 @@ async function findPortableRoot(extracted: string): Promise<string> {
   throw new InstallError("El paquete de ComfyUI no tiene la estructura esperada (faltan ComfyUI o python_embeded).");
 }
 
+// Tras extraer un ZIP que no tiene suma fijada (nodos), rechaza enlaces simbólicos, uniones y cualquier entrada que
+// resuelva fuera del destino. El 7-Zip incluido (21.07) tiene fallos conocidos con enlaces en ZIP (CVE-2025-11001/11002,
+// ver docs/SEGURIDAD.md): esto impide que un enlace extraído se use después, aunque no sustituye a un 7-Zip actualizado.
+export async function assertNoLinks(root: string): Promise<void> {
+  const base = await realpath(root);
+  const pending = [root];
+  while (pending.length) {
+    const dir = pending.pop()!;
+    for (const entry of await readdir(dir)) {
+      const full = path.join(dir, entry);
+      const info = await lstat(full);
+      if (info.isSymbolicLink()) throw new InstallError(`El paquete contiene un enlace simbólico (${path.relative(root, full)}); por seguridad no se instala.`);
+      const real = await realpath(full);
+      const rel = path.relative(base, real);
+      if (rel === ".." || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) throw new InstallError(`El paquete contiene una ruta fuera de su carpeta (${entry}); por seguridad no se instala.`);
+      if (info.isDirectory()) pending.push(full);
+    }
+  }
+}
+
 // ---------- Nodos personalizados ----------
 const NODE_MARKER = ".nexusjutsu-node.json";
 
@@ -149,8 +175,15 @@ export async function installNode(paths: EnginePaths, node: EngineNode & { commi
   const zip = path.join(paths.downloads, `${node.id}-${node.commit}.zip`);
   const extracted = path.join(paths.downloads, `${node.id}-${node.commit}.extract`);
   log.info(`Nodo ${node.id}: descargando ${node.repo}@${node.commit}`);
-  await downloadResumable(nodeZipUrl(node), zip, { fetchImpl });
+  await downloadResumable(nodeZipUrl(node), zip, { fetchImpl, allowedHosts: GITHUB_DOWNLOAD_HOSTS });
   await extractArchive(zip, extracted, undefined, log);
+  try {
+    await assertNoLinks(extracted);
+  } catch (error) {
+    await rm(extracted, { recursive: true, force: true });
+    await rm(zip, { force: true });
+    throw error;
+  }
   let source = await singleRoot(extracted);
   if (node.subdir) source = path.join(source, node.subdir);
   if (!existsSync(source) || (await readdir(source)).length === 0) throw new InstallError(`El nodo ${node.id} no contiene la carpeta esperada.`);
@@ -187,9 +220,18 @@ else:
     raise SystemExit(main(sys.argv[1:]))
 `;
 
+// Todo el árbol de comfy-api-proxy sale del lock con hashes (lib/engine/proxy-lock.ts): pip no resuelve nada, no
+// instala dependencias que no estén en el lock y solo acepta ruedas (no ejecuta setup.py de ningún paquete).
+export function proxyPipArgs(paths: EnginePaths, lockFile: string): string[] {
+  return ["-s", "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--upgrade", "--target", paths.proxyPackages, "--require-hashes", "--no-deps", "--only-binary=:all:", "-r", lockFile];
+}
+
 export async function installProxy(paths: EnginePaths, log: Logger): Promise<void> {
+  if (PROXY_LOCK_VERSION !== PROXY_VERSION) throw new InstallError(`El lock de dependencias del proxy es de la versión ${PROXY_LOCK_VERSION} y se pide la ${PROXY_VERSION}: regenera lib/engine/proxy-lock.ts.`);
   await mkdir(paths.proxyPackages, { recursive: true });
-  const pip = await runLogged(paths.python, ["-s", "-m", "pip", "install", "--disable-pip-version-check", "--no-input", "--upgrade", "--target", paths.proxyPackages, `comfy-api-proxy==${PROXY_VERSION}`], { cwd: paths.portable, log });
+  const lockFile = path.join(paths.root, "proxy-requirements.lock.txt");
+  await writeFile(lockFile, PROXY_REQUIREMENTS_LOCK, "utf8");
+  const pip = await runLogged(paths.python, proxyPipArgs(paths, lockFile), { cwd: paths.portable, log });
   if (pip.code !== 0) throw new InstallError(`No se pudo instalar comfy-api-proxy ${PROXY_VERSION} (pip terminó con código ${pip.code}).`);
   await writeFile(paths.proxyLauncher, PROXY_LAUNCHER, "utf8");
   const patchSource = path.join(appDir(), "patch_proxy.py");
@@ -229,6 +271,7 @@ export async function installEngine(options: InstallOptions = {}): Promise<void>
       let lastPercent = -1;
       await downloadResumable(asset.url, archive, {
         fetchImpl: options.fetchImpl,
+        allowedHosts: GITHUB_DOWNLOAD_HOSTS,
         expectedSize: asset.size || null,
         expectedSha256: asset.sha256,
         onProgress: (done, total) => {
