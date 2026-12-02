@@ -28,7 +28,11 @@ export function watchGeneration(id: string) {
 
 // Tras reiniciar el servidor, retoma las generaciones que seguían en curso.
 export async function resumeWatchers() {
-  for (const generation of await listGenerations()) if (!isFinished(generation) && generation.jobId) watchGeneration(generation.id);
+  for (const generation of await listGenerations()) {
+    // Las herramientas nuevas (lib/tools) hablan directamente con ComfyUI y tienen su propio ejecutor.
+    if ((generation.params as { engine?: unknown }).engine === "nexusjutsu-tools") continue;
+    if (!isFinished(generation) && generation.jobId) watchGeneration(generation.id);
+  }
 }
 
 // Para las pruebas: espera a que terminen los vigilantes activos.

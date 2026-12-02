@@ -2,6 +2,8 @@ import { fail, readJson } from "../../../lib/api.ts";
 import { apiAccess } from "../../../lib/http.ts";
 import { createManual, listGenerations, parseFilters } from "../../../lib/library/generations.ts";
 import { resumeWatchers } from "../../../lib/library/watcher.ts";
+import { createFromRequest, failTool } from "../../../lib/tools/requests.ts";
+import { resumeRuns } from "../../../lib/tools/runner.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,15 +14,25 @@ export async function GET(request: Request) {
   try {
     const filters = parseFilters(new URL(request.url).searchParams);
     void resumeWatchers();
+    void resumeRuns().catch(() => {});
     return Response.json(await listGenerations(filters));
   } catch (error) {
     return fail(error, "No se pudo leer la biblioteca.");
   }
 }
 
+// multipart/form-data: crea y arranca una generación de las herramientas nuevas (espacio de trabajo).
+// JSON: registro manual en la biblioteca (sin generar nada).
 export async function POST(request: Request) {
   const denied = apiAccess(request);
   if (denied) return denied;
+  if (/^multipart\/form-data/i.test(request.headers.get("Content-Type") ?? "")) {
+    try {
+      return Response.json(await createFromRequest(request), { status: 202 });
+    } catch (error) {
+      return failTool(error, "No se pudo iniciar la generación.");
+    }
+  }
   try {
     return Response.json(await createManual(await readJson(request)), { status: 201 });
   } catch (error) {
