@@ -15,15 +15,19 @@ export const run: Exec = (file, args, timeoutMs) =>
     }
   });
 
-export const WINDOWS_NVIDIA_SMI = "C:\\Windows\\System32\\nvidia-smi.exe";
+const SYSTEM_ROOT = process.env.SystemRoot || "C:\\Windows";
+export const WINDOWS_NVIDIA_SMI = `${SYSTEM_ROOT}\\System32\\nvidia-smi.exe`;
+// Controladores antiguos lo instalan aquí en vez de en System32.
+export const WINDOWS_NVIDIA_SMI_LEGACY = `${process.env.ProgramW6432 || process.env.ProgramFiles || "C:\\Program Files"}\\NVIDIA Corporation\\NVSMI\\nvidia-smi.exe`;
 export const NVIDIA_QUERY = ["--query-gpu=name,memory.total,memory.used,utilization.gpu,temperature.gpu,driver_version,compute_cap", "--format=csv,noheader,nounits"];
 export const COMMAND_TIMEOUT_MS = 5000;
 
-// nvidia-smi del PATH y, en Windows, el de System32.
+// En Windows, solo por ruta absoluta (System32 y la carpeta NVSMI de controladores antiguos): un nombre suelto se busca
+// también en la carpeta actual y en el PATH, donde otro programa podría dejar su propio nvidia-smi.exe. En Linux, del PATH.
 export async function nvidiaSmi(exec: Exec, platform: NodeJS.Platform, args: string[], timeoutMs = COMMAND_TIMEOUT_MS) {
-  const output = await exec("nvidia-smi", args, timeoutMs);
-  if (output !== null || platform !== "win32") return output;
-  return exec(WINDOWS_NVIDIA_SMI, args, timeoutMs);
+  if (platform !== "win32") return exec("nvidia-smi", args, timeoutMs);
+  const output = await exec(WINDOWS_NVIDIA_SMI, args, timeoutMs);
+  return output !== null ? output : exec(WINDOWS_NVIDIA_SMI_LEGACY, args, timeoutMs);
 }
 
 // statfs sobre la carpeta o, si aún no existe, sobre su ancestro más cercano que sí exista.
