@@ -8,3 +8,6 @@ AGENTS.md
 CLAUDE.md
 public/_test
 public/_montage_test
+.nexusjutsu-data
+dist-electron
+release
