@@ -5,6 +5,7 @@ import { allCharacters, characterDir, removeCharacter } from "../characters.ts";
 import type { Character, Generation, Project } from "../contracts.ts";
 import * as store from "../store/index.ts";
 import { dataDir } from "../store/index.ts";
+import { PRESETS, type UserPreset } from "../user-presets.ts";
 import { isToolGeneration, cancelRun } from "../tools/runner.ts";
 import { allGenerations, deleteGeneration, GENERATIONS, generationDir, isFinished, libraryDir } from "./generations.ts";
 import { PROJECTS, removeProject } from "./projects.ts";
@@ -13,7 +14,7 @@ import { cancelGeneration } from "./watcher.ts";
 // Qué pasa con los datos de una cuenta eliminada (DELETE /api/users/[id]?archivos=borrar|conservar).
 // Ver docs/DISENO_MULTIUSUARIO.md, «Notas de implementación (fase 4)».
 
-const owned = <T extends { ownerId?: string }>(items: T[], userId: string) => items.filter((item) => item.ownerId === userId);
+const owned = <T extends { ownerId?: string | null }>(items: T[], userId: string) => items.filter((item) => item.ownerId === userId);
 
 /** Cancela lo que la cuenta tenga en curso. Si ComfyUI no responde, se sigue: borrar o conservar no debe fallar por eso. */
 async function cancelActive(userId: string) {
@@ -35,6 +36,7 @@ export async function deleteUserData(userId: string) {
   for (const generation of owned(await allGenerations(), userId)) await deleteGeneration(generation.id);
   for (const character of owned(await allCharacters(), userId)) await removeCharacter(character);
   for (const project of owned(await store.list<Project>(PROJECTS), userId)) await removeProject(project.id);
+  for (const preset of owned(await store.list<UserPreset>(PRESETS), userId)) await store.remove(PRESETS, preset.id);
   await rm(join(await libraryDir(), ...folder), { recursive: true, force: true });
   await rm(join(dataDir(), "characters", ...folder), { recursive: true, force: true });
 }
@@ -64,6 +66,8 @@ export async function releaseUserData(userId: string) {
     await store.update<Character>("characters", character.id, { ownerId: undefined });
   }
   for (const project of owned(await store.list<Project>(PROJECTS), userId)) await store.update<Project>(PROJECTS, project.id, { ownerId: undefined });
+  // Sus configuraciones guardadas pasan a la administración (ownerId null), igual que el resto de sus datos.
+  for (const preset of owned(await store.list<UserPreset>(PRESETS), userId)) await store.update<UserPreset>(PRESETS, preset.id, { ownerId: null, submittedToAdmin: false });
   // Solo quedan carpetas vacías (o restos sin registro): se quitan.
   await rm(join(await libraryDir(), ...folder), { recursive: true, force: true });
   await rm(join(dataDir(), "characters", ...folder), { recursive: true, force: true });

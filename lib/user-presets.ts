@@ -8,7 +8,8 @@ import type { Principal } from "./auth/principal.ts";
 // Configuraciones con nombre por usuario (fase 5, docs/DISENO_MULTIUSUARIO.md). Guardan parámetros técnicos y el
 // modelo elegido; nunca archivos de entrada. El prompt solo si quien guarda lo incluye en `params`.
 
-const COLLECTION = "user-presets";
+export const PRESETS = "user-presets";
+const COLLECTION = PRESETS;
 export const MAX_PRESETS_PER_USER = 50;
 export const MAX_PARAMS_BYTES = 32 * 1024;
 export const MAX_NAME_LENGTH = 60;

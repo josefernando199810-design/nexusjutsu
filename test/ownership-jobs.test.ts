@@ -10,6 +10,7 @@ import type { Character, Generation, Project } from "../lib/contracts.ts";
 import { accounts, createGuest, form, local, params, png, remote } from "./ownership-helpers.ts";
 import { fakeProxy } from "./proxy.ts";
 import { useRegion } from "./region.ts";
+import * as store from "../lib/store/index.ts";
 
 register("data:text/javascript,export const resolve = (specifier, context, next) => next(specifier === 'next/server' ? 'next/server.js' : specifier, context);");
 
@@ -116,8 +117,12 @@ async function seed(cookie: string, owner: string) {
 }
 const adminIds = async (path: string, route: (request: Request) => Promise<Response>) => (await json<{ id: string }[]>(route(remote(admin, path)), 200)).map((item) => item.id);
 
+const savePreset = (ownerId: string) => store.insert("user-presets", { ownerId, tool: "text-to-image", name: `de ${ownerId}`, params: {}, recommended: false, submittedToAdmin: true, createdAt: "", updatedAt: "" });
+const presetOf = async (id: string) => (await store.list<{ id: string; ownerId: string | null; submittedToAdmin: boolean }>("user-presets")).find((item) => item.id === id);
+
 test("borrar una cuenta con archivos=borrar elimina sus registros y sus carpetas, y cancela antes lo que tenía en curso", async () => {
   const data = await seed(ana, "ana");
+  const anaPreset = await savePreset("ana");
   const others = await json<Generation>(generations.POST(local("/api/generations", { method: "POST", body: { tool: "text-to-image" } })), 201);
   const response = await userRoute.DELETE(local("/api/users/ana?archivos=borrar", { method: "DELETE" }), params({ id: "ana" }));
   assert.deepEqual(await json(response, 200), { ok: true, archivos: "borrar" });
@@ -128,10 +133,12 @@ test("borrar una cuenta con archivos=borrar elimina sus registros y sus carpetas
   assert.ok(!(await adminIds("/api/characters", characters.GET)).includes(data.character.id));
   assert.ok(!existsSync(join(outputsDir, "usuarios", "ana")));
   assert.ok(!existsSync(join(dataDir, "characters", "usuarios", "ana")));
+  assert.equal(await presetOf(anaPreset.id), undefined, "sus configuraciones se borran");
 });
 
 test("borrar una cuenta con archivos=conservar deja sus datos solo para administración, también si se crea otra cuenta con su nombre", async () => {
   const data = await seed(beto, "beto");
+  const betoPreset = await savePreset("beto");
   const response = await userRoute.DELETE(local("/api/users/beto?archivos=conservar", { method: "DELETE" }), params({ id: "beto" }));
   assert.deepEqual(await json(response, 200), { ok: true, archivos: "conservar" });
   const kept = await json<Generation>(one.GET(remote(admin, `/api/generations/${data.done.id}`), params({ id: data.done.id })), 200);
@@ -144,6 +151,9 @@ test("borrar una cuenta con archivos=conservar deja sus datos solo para administ
   assert.equal((await photo.GET(remote(admin, `/api/characters/${data.character.id}/photos/${file}`), params({ id: data.character.id, file }))).status, 200);
   assert.ok((await adminIds("/api/projects", projects.GET)).includes(data.project.id));
   assert.ok(!existsSync(join(outputsDir, "usuarios", "beto")));
+  const keptPreset = await presetOf(betoPreset.id);
+  assert.equal(keptPreset?.ownerId, null, "sus configuraciones pasan a la administración");
+  assert.equal(keptPreset?.submittedToAdmin, false);
 
   // Una cuenta nueva con el mismo nombre no hereda nada.
   const again = await createGuest("beto");
