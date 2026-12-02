@@ -13,16 +13,27 @@ export async function proxy(request: Request) {
   if (url.pathname === "/entrar") return NextResponse.next();
   const { principal, denied } = await identify(request);
   if (principal) {
-    if (principal.role !== "admin" && isAdminPage(url.pathname)) return redirect("/");
+    if (principal.role !== "admin" && isAdminPage(url.pathname)) return redirect(request, "/");
     return NextResponse.next();
   }
   // Con cuentas creadas se pide iniciar sesión; con contraseña Basic o sin cuentas, la respuesta de siempre (401/403).
-  if (!configuredPassword() && (await hasUsers())) return redirect(`/entrar?next=${encodeURIComponent(safeNext(url.pathname + url.search))}`);
+  if (!configuredPassword() && (await hasUsers())) return redirect(request, `/entrar?next=${encodeURIComponent(safeNext(url.pathname + url.search))}`);
   return denied!;
 }
 
-// Redirección relativa: detrás de tailscale serve, request.url lleva la dirección interna y no la pública.
-const redirect = (location: string) => new Response(null, { status: 307, headers: { Location: location, "Cache-Control": "no-store" } });
+// Next exige una URL absoluta. Detrás de tailscale serve, request.url lleva la dirección interna, así que se usa el
+// Host y el esquema públicos que llegan en las cabeceras (solo afectan a la respuesta de quien los envía).
+function redirect(request: Request, path: string) {
+  const protocol = request.headers.get("X-Forwarded-Proto") === "https" ? "https" : new URL(request.url).protocol.replace(":", "");
+  const host = request.headers.get("Host") ?? new URL(request.url).host;
+  let target: URL;
+  try {
+    target = new URL(path, `${protocol}://${host}`);
+  } catch {
+    target = new URL(path, request.url);
+  }
+  return NextResponse.redirect(target, { status: 307, headers: { "Cache-Control": "no-store" } });
+}
 
 // Todas las páginas pasan por la autorización (contraseña o solo localhost). Las rutas /api la aplican ellas mismas,
 // así que las subidas grandes nunca pasan por la copia del cuerpo que hace Proxy; los recursos estáticos no llevan datos.

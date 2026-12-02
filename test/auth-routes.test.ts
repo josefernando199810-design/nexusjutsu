@@ -151,10 +151,10 @@ test("un invitado usa la app desde fuera pero recibe 403 en las rutas de adminis
   // Páginas: sin principal se pide iniciar sesión; un invitado no abre las de administración.
   const page = await proxy(remote("/biblioteca?ver=1"));
   assert.equal(page.status, 307);
-  assert.equal(page.headers.get("Location"), "/entrar?next=%2Fbiblioteca%3Fver%3D1");
+  assert.equal(page.headers.get("Location"), `${PUBLIC}/entrar?next=%2Fbiblioteca%3Fver%3D1`, "a la dirección pública, no a la interna");
   assert.equal((await proxy(remote("/entrar?next=/"))).headers.get("x-middleware-next"), "1", "/entrar es pública");
-  assert.equal((await proxy(remote("/modelos", {}, guest))).headers.get("Location"), "/");
-  assert.equal((await proxy(remote("/usuarios", {}, guest))).headers.get("Location"), "/");
+  assert.equal((await proxy(remote("/modelos", {}, guest))).headers.get("Location"), `${PUBLIC}/`);
+  assert.equal((await proxy(remote("/usuarios", {}, guest))).headers.get("Location"), `${PUBLIC}/`);
   assert.equal((await proxy(remote("/biblioteca", {}, guest))).headers.get("x-middleware-next"), "1");
 });
 
