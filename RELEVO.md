@@ -7,7 +7,14 @@
   - arreglo de descargas desde la CDN de Hugging Face (`*.hf.co`) y del aviso de RAM;
   - fases 2 a 7 de [docs/PLAN_MULTIUSUARIO.md](docs/PLAN_MULTIUSUARIO.md): acceso por Tailscale, cuentas (administración e invitado), carpetas privadas, configuraciones por usuario, cola por turnos y límites para invitados.
 - **Diseño y notas de implementación:** [docs/DISENO_MULTIUSUARIO.md](docs/DISENO_MULTIUSUARIO.md). Guía para el dueño: [docs/ACCESO_REMOTO.md](docs/ACCESO_REMOTO.md).
-- **Verificado aquí:** `npm test` 366/366 (incluido tsc) y `npm run build`.
+- **Verificado aquí:**
+  - `npm test` 388/388 (incluido tsc) y `npm run build`.
+  - Revisión de seguridad independiente: 9 hallazgos, todos corregidos con pruebas de regresión (ver `docs/SEGURIDAD.md` y `docs/DISENO_MULTIUSUARIO.md`, «Correcciones de la revisión de seguridad»).
+  - Recorrido en navegador real simulando el PC y un celular detrás de un proxy https.
+  - Instalador de Windows compilado y probado en Actions (run 46848694402, commit bed4bf1).
+- **Detalles menores conocidos:**
+  - en un móvil de 844 px de alto el menú lateral se desplaza;
+  - el aviso «Falta descargar un modelo» queda estrecho en el móvil.
 - **No verificado:** nada de esto se ha probado aún en el PC real con GPU ni con Tailscale real.
 - **Siguiente:** el dueño recorre [docs/PRUEBAS_PC_MULTIUSUARIO.md](docs/PRUEBAS_PC_MULTIUSUARIO.md) con el instalador de Actions de esta rama, y se corrige lo que falle.
 - **Fase 1 (modelos y primera generación en GPU):** la lleva una sesión local en el PC (`D:\claude`), que anota sus resultados en el plan.
