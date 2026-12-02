@@ -1,6 +1,7 @@
 import { validateRecordId } from "../api.ts";
 import { assertVisible, ownerIdOf, visibleTo } from "../auth/ownership.ts";
 import type { Principal } from "../auth/principal.ts";
+import { assertActiveOwner } from "../auth/users.ts";
 import type { Generation, Project } from "../contracts.ts";
 import { HttpError } from "../http.ts";
 import * as store from "../store/index.ts";
@@ -26,7 +27,8 @@ export async function getProjectFor(principal: Principal, id: string) {
 
 export function createProject(principal: Principal, body: Record<string, unknown>) {
   const now = new Date().toISOString();
-  return store.insert<Project>(PROJECTS, { name: cleanName(body.name), createdAt: now, updatedAt: now, ...ownerIdOf(principal) });
+  const owner = ownerIdOf(principal);
+  return store.insert<Project>(PROJECTS, { name: cleanName(body.name), createdAt: now, updatedAt: now, ...owner }, () => assertActiveOwner(owner.ownerId));
 }
 
 export async function renameProject(principal: Principal, id: string, body: Record<string, unknown>) {

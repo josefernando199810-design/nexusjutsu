@@ -35,12 +35,13 @@ export type Snapshot = {
 export async function snapshot(): Promise<Snapshot> {
   const tools = (await allGenerations()).filter(isToolGeneration);
   const running = new Set(activeRunIds());
-  const waiting = tools.filter((item) => item.stage === "queued");
+  // Solo lo que encoló enqueue(): queuedAt lo escribe únicamente el servidor (ni el registro manual ni PATCH lo aceptan).
+  const waiting = tools.filter((item) => item.stage === "queued" && item.queuedAt);
   const served = new Map<string, string>();
   for (const item of tools) {
     if (item.startedAt && (served.get(ownerKey(item)) ?? "") < item.startedAt) served.set(ownerKey(item), item.startedAt);
   }
-  const entries: Waiting[] = waiting.map((item) => ({ id: item.id, owner: ownerKey(item), queuedAt: item.queuedAt ?? item.createdAt, priority: item.priority ?? null, tool: item.tool }));
+  const entries: Waiting[] = waiting.map((item) => ({ id: item.id, owner: ownerKey(item), queuedAt: item.queuedAt!, priority: item.priority ?? null, tool: item.tool }));
   const byId = new Map(waiting.map((item) => [item.id, item]));
   return {
     order: planOrder(entries, served).map((entry) => byId.get(entry.id)!),

@@ -41,8 +41,11 @@ async function signIn(username: string, password: string) {
 
 const created = await setup.POST(as("/api/auth/setup", { method: "POST", body: { username: "duenio", password: "contraseña-1" } }));
 assert.equal(created.status, 201);
+// El asistente desde este equipo deja la sesión del administrador abierta: con cuentas, una petición local sin sesión ya
+// no es administración (revisión de seguridad, punto 7).
+const setupCookie = created.headers.get("Set-Cookie")!.split(";")[0];
 for (const name of ["ana", "beto", "carla"]) {
-  assert.equal((await usersRoute.POST(as("/api/users", { method: "POST", body: { username: name, password: "contraseña-2", role: "guest" } }))).status, 201);
+  assert.equal((await usersRoute.POST(as("/api/users", { method: "POST", body: { username: name, password: "contraseña-2", role: "guest" } }, setupCookie))).status, 201);
 }
 const ana = await signIn("ana", "contraseña-2");
 const beto = await signIn("beto", "contraseña-2");
@@ -135,7 +138,7 @@ test("el administrador ve todas; recomendar la de un invitado crea una copia con
   assert.equal(own.ownerId, "duenio");
 
   assert.deepEqual(await names(adminCookie, "?tool=image-outfit"), ["Ropa de Ana", "Ropa de Carla", "Ropa del admin"]);
-  assert.deepEqual(await names(undefined, "?tool=image-outfit"), ["Ropa de Ana", "Ropa de Carla", "Ropa del admin"], "el equipo local (sin cuenta) también es administrador");
+  assert.equal((await presets.GET(as("/api/configuraciones?tool=image-outfit"))).status, 401, "con cuentas, el equipo local sin sesión ya no es administración (punto 7)");
 
   const copied = await recommend.POST(as(`/api/configuraciones/${mineAna.id}/recomendar`, { method: "POST" }, adminCookie), idParams(mineAna.id));
   assert.equal(copied.status, 200);

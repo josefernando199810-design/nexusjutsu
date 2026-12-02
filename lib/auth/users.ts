@@ -45,6 +45,17 @@ export async function getUser(id: string) {
   return (await listUsers()).find((user) => user.id === id) ?? null;
 }
 
+/**
+ * Un registro nuevo solo puede ser de una cuenta que existe y está activa. Se llama dentro de la cola del almacén justo al
+ * insertar (store.insert con guard, o dentro de mutate): una creación que empezó antes de eliminar la cuenta no deja
+ * después un registro con el ownerId del usuario borrado. Sin dueño (administración sin cuenta) no hay nada que comprobar.
+ */
+export async function assertActiveOwner(ownerId: string | null | undefined) {
+  if (ownerId === undefined || ownerId === null) return;
+  const user = await getUser(ownerId);
+  if (!user || user.disabled) throw new HttpError(403, "Esta cuenta ya no existe o está desactivada.");
+}
+
 export async function hasUsers() {
   return (await listUsers()).length > 0;
 }

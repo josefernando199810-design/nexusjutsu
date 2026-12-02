@@ -408,11 +408,13 @@ SOFTWARE.`}</pre>
 }
 
 // Fase 7: límites de los trabajos de invitados. Vacío = sin límite (salvo el número de trabajos en la cola).
-const LIMIT_FIELDS: { key: keyof GuestLimits; label: string; hint: string; min: number; max: number; optional: boolean }[] = [
+const LIMIT_FIELDS: { key: keyof GuestLimits; label: string; hint: string; min: number; max: number; optional: boolean; decimals?: boolean }[] = [
   { key: "maxQueued", label: "Trabajos a la vez en la cola", hint: "Cuántos trabajos puede tener cada invitado esperando o en marcha (1 a 100).", min: 1, max: 100, optional: false },
   { key: "maxDurationSec", label: "Duración máxima de un vídeo (segundos)", hint: "Vacío: sin límite.", min: 1, max: 3600, optional: true },
   { key: "maxLongSidePx", label: "Lado largo máximo del resultado (píxeles)", hint: "Vacío: sin límite. También cuenta la ampliación de imágenes y vídeos.", min: 64, max: 16384, optional: true },
   { key: "maxSteps", label: "Pasos máximos", hint: "Vacío: sin límite. Solo afecta a los modelos cuyos pasos cambian con la calidad (Wan 2.2 5B y Qwen-Image-Edit).", min: 1, max: 1000, optional: true },
+  { key: "maxUploadMB", label: "Tamaño máximo de una subida (MB)", hint: "Archivos de un trabajo o fotos de un personaje, todo junto (1 a 512).", min: 1, max: 512, optional: false },
+  { key: "maxStorageGB", label: "Almacenamiento máximo por invitado (GB)", hint: "Vacío: sin límite. Suma sus generaciones y personajes; al llegar, no puede crear trabajos ni subir fotos hasta borrar algo.", min: 0.001, max: 100000, optional: true, decimals: true },
 ];
 
 function GuestLimitsCard({ s }: { s: ReturnType<typeof useSettings> }) {
@@ -421,20 +423,20 @@ function GuestLimitsCard({ s }: { s: ReturnType<typeof useSettings> }) {
   const [text, setText] = useState<Record<keyof GuestLimits, string> | null>(null);
   useEffect(() => { if (d) setText(toText(d.guestLimits)); }, [d]);
   if (!d || !text) return null;
-  const parsed = Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, text[f.key] === "" ? null : Number(text[f.key])])) as GuestLimits;
+  const parsed = Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, text[f.key] === "" ? null : Number(text[f.key].replace(",", "."))])) as GuestLimits;
   const invalid = LIMIT_FIELDS.filter((f) => {
     const value = parsed[f.key];
     if (value === null) return !f.optional;
-    return !Number.isInteger(value) || value < f.min || value > f.max;
+    return !Number.isFinite(value) || (!f.decimals && !Number.isInteger(value)) || value < f.min || value > f.max;
   });
   const changed = LIMIT_FIELDS.some((f) => parsed[f.key] !== d.guestLimits[f.key]);
   return (
-    <Card title="Límites para invitados" text="Se aplican a los trabajos que crean o repiten las cuentas de invitado. Las cuentas de administración no tienen límites.">
+    <Card title="Límites para invitados" text="Se aplican a los trabajos y subidas de las cuentas de invitado. Las cuentas de administración no tienen límites.">
       {LIMIT_FIELDS.map((f) => (
         <div className="field" key={f.key}>
           <label className="field-label" htmlFor={`limit-${f.key}`}>{f.label}</label>
-          <input id={`limit-${f.key}`} className="input" inputMode="numeric" value={text[f.key]} disabled={s.saving} style={{ maxWidth: 160 }}
-            onChange={(e) => setText({ ...text, [f.key]: e.target.value.replace(/\D/g, "") })} placeholder={f.optional ? "Sin límite" : undefined} />
+          <input id={`limit-${f.key}`} className="input" inputMode={f.decimals ? "decimal" : "numeric"} value={text[f.key]} disabled={s.saving} style={{ maxWidth: 160 }}
+            onChange={(e) => setText({ ...text, [f.key]: e.target.value.replace(f.decimals ? /[^\d.,]/g : /\D/g, "") })} placeholder={f.optional ? "Sin límite" : undefined} />
           <span className="field-hint">{f.hint}</span>
           {invalid.includes(f) && <span className="field-error">{f.optional ? `Déjalo vacío o escribe un número entre ${f.min} y ${f.max}.` : `Escribe un número entre ${f.min} y ${f.max}.`}</span>}
         </div>

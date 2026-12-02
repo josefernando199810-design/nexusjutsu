@@ -11,7 +11,12 @@ export async function GET(request: Request) {
   if (access.response) return access.response;
   try {
     const [hardware, usage] = await Promise.all([getHardware(new URL(request.url).searchParams.has("refresh")), getUsage()]);
-    return Response.json({ hardware, usage });
+    if (access.principal.role === "admin") return Response.json({ hardware, usage });
+    // Un invitado ve el uso de recursos, no las rutas de los discos, los avisos ni la dirección o el estado detallado del motor.
+    return Response.json({
+      hardware: { ...hardware, disks: [], warnings: [] },
+      usage: { ...usage, disk: null, engine: { state: usage.engine.state, message: null, version: null, url: null } },
+    });
   } catch (error) {
     return fail(error, "No se pudo leer el estado del equipo.");
   }

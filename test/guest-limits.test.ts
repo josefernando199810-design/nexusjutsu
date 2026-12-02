@@ -60,13 +60,13 @@ async function release() {
 
 test("límites: valores por defecto, validación y solo la administración los cambia", async () => {
   const current = await json<Settings>(settingsRoute.GET(remote(admin, "/api/settings")), 200);
-  assert.deepEqual(current.guestLimits, { maxQueued: 10, maxDurationSec: null, maxLongSidePx: null, maxSteps: null });
+  assert.deepEqual(current.guestLimits, { maxQueued: 10, maxDurationSec: null, maxLongSidePx: null, maxSteps: null, maxUploadMB: 200, maxStorageGB: null });
   await json(limits(ana, { maxQueued: 50 }), 403);
   assert.match((await json<{ error: string }>(limits(admin, { maxQueued: 0 }), 400)).error, /entre 1 y 100/);
   assert.match((await json<{ error: string }>(limits(admin, { maxSteps: 2.5 }), 400)).error, /pasos máximos/);
   assert.match((await json<{ error: string }>(limits(admin, { otro: 1 } as never), 400)).error, /no existe/);
   const saved = await json<Settings>(limits(admin, { maxDurationSec: 20 }), 200);
-  assert.deepEqual(saved.guestLimits, { maxQueued: 10, maxDurationSec: 20, maxLongSidePx: null, maxSteps: null }, "se conserva lo demás");
+  assert.deepEqual(saved.guestLimits, { maxQueued: 10, maxDurationSec: 20, maxLongSidePx: null, maxSteps: null, maxUploadMB: 200, maxStorageGB: null }, "se conserva lo demás");
   await json(limits(admin, { maxDurationSec: null }), 200);
 });
 

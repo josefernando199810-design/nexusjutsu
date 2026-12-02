@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import type { Character, Generation, Project } from "../lib/contracts.ts";
-import { accounts, form, local, params, png, remote } from "./ownership-helpers.ts";
+import { accounts, form, LEGACY_ADMIN, local, params, png, remote, seedGeneration } from "./ownership-helpers.ts";
 
 register("data:text/javascript,export const resolve = (specifier, context, next) => next(specifier === 'next/server' ? 'next/server.js' : specifier, context);");
 
@@ -30,6 +30,8 @@ const character = await import("../app/api/characters/[id]/route.ts");
 const photos = await import("../app/api/characters/[id]/photos/route.ts");
 const photo = await import("../app/api/characters/[id]/photos/[file]/route.ts");
 const { updateGeneration } = await import("../lib/library/generations.ts");
+const { createProject } = await import("../lib/library/projects.ts");
+const charactersLib = await import("../lib/characters.ts");
 const { getSettings } = await import("../lib/settings.ts");
 
 const { admin, ana, beto } = await accounts();
@@ -55,13 +57,17 @@ async function withOutput(generation: Generation) {
 const state = {} as { anaGen: Generation; anaPending: Generation; orphan: Generation; anaProject: Project; anaCharacter: Character; photoFile: string };
 
 test("crear asigna el dueño y la carpeta usuarios/<id>; sin cuenta, sin dueño y la ruta de siempre", async () => {
-  state.anaGen = await withOutput(await json<Generation>(manual(ana, { title: "De Ana" }), 201));
+  // El registro manual por la API es solo de administración (revisión de seguridad): lo de los invitados lo crea el servidor.
+  assert.equal((await manual(ana, { title: "De Ana" })).status, 403);
+  state.anaGen = await withOutput(await seedGeneration("ana", { title: "De Ana" }));
   assert.equal(state.anaGen.ownerId, "ana");
   assert.ok(existsSync(join(outputsDir, "usuarios", "ana", state.anaGen.id)), "carpeta del dueño");
   assert.ok(!existsSync(join(outputsDir, state.anaGen.id)));
-  state.anaPending = await json<Generation>(manual(ana, { title: "En curso de Ana", stage: "pending" }), 201);
+  state.anaPending = await seedGeneration("ana", { title: "En curso de Ana", stage: "pending" });
 
-  state.orphan = await json<Generation>(generations.POST(local("/api/generations", { method: "POST", body: { tool: "text-to-image", title: "Sin dueño" } })), 201);
+  // Sin dueño: lo que crea la administración sin cuenta (con cuentas, una petición local sin sesión ya no lo es).
+  assert.equal((await generations.POST(local("/api/generations", { method: "POST", body: { tool: "text-to-image", title: "Sin dueño" } }))).status, 401);
+  state.orphan = await seedGeneration(null, { title: "Sin dueño" });
   assert.equal(state.orphan.ownerId, undefined);
   assert.ok(existsSync(join(outputsDir, state.orphan.id)), "sin dueño: carpeta de siempre");
 
@@ -70,7 +76,7 @@ test("crear asigna el dueño y la carpeta usuarios/<id>; sin cuenta, sin dueño 
 });
 
 test("listas: cada invitado ve solo lo suyo (también con filtros y en la cola); la administración ve todo", async () => {
-  const betoGen = await json<Generation>(manual(beto, { title: "De Beto" }), 201);
+  const betoGen = await seedGeneration("beto", { title: "De Beto" });
   assert.deepEqual(await list(beto), [betoGen.id]);
   assert.deepEqual(await list(beto, "?tool=text-to-image"), [betoGen.id]);
   assert.deepEqual(await list(beto, "?q=ana"), []);
@@ -107,7 +113,7 @@ test("por id: lo ajeno o sin dueño responde 404 (leer, archivo, cancelar, repet
 });
 
 test("repetir un trabajo del modo clásico es solo de administración, aunque sea propio", async () => {
-  const classic = await json<Generation>(manual(ana, { tool: "simple", title: "Clásico", params: { mode: "simple" } }), 201);
+  const classic = await seedGeneration("ana", { tool: "simple", title: "Clásico", params: { mode: "simple" } });
   const refused = await retry.POST(remote(ana, `/api/generations/${classic.id}/retry`, { method: "POST" }), params({ id: classic.id }));
   assert.equal(refused.status, 403);
   assert.match((await refused.json()).error, /administración/);
@@ -116,7 +122,7 @@ test("repetir un trabajo del modo clásico es solo de administración, aunque se
 test("proyectos: lista, lectura, renombrar y borrar solo propios; no se vincula una generación a un proyecto ajeno", async () => {
   state.anaProject = await json<Project>(projects.POST(remote(ana, "/api/projects", { method: "POST", body: { name: "Proyecto de Ana" } })), 201);
   assert.equal(state.anaProject.ownerId, "ana");
-  const orphanProject = await json<Project>(projects.POST(local("/api/projects", { method: "POST", body: { name: "Sin dueño" } })), 201);
+  const orphanProject = await createProject(LEGACY_ADMIN, { name: "Sin dueño" });
   assert.equal(orphanProject.ownerId, undefined);
   const betoProject = await json<Project>(projects.POST(remote(beto, "/api/projects", { method: "POST", body: { name: "De Beto" } })), 201);
 
@@ -131,14 +137,13 @@ test("proyectos: lista, lectura, renombrar y borrar solo propios; no se vincula 
   assert.equal((await project.GET(remote(ana, `/api/projects/${id}`), params({ id }))).status, 200);
   assert.equal((await project.GET(remote(admin, `/api/projects/${orphanProject.id}`), params({ id: orphanProject.id }))).status, 200);
 
-  // Vincular: con PATCH y al crear un registro manual.
+  // Vincular con PATCH (el registro manual ya no está abierto a invitados).
   const betoGen = (await list(beto))[0];
   assert.equal((await one.PATCH(remote(beto, `/api/generations/${betoGen}`, { method: "PATCH", body: { projectId: id } }), params({ id: betoGen }))).status, 400);
-  assert.equal((await manual(beto, { projectId: id })).status, 400);
-  assert.equal((await manual(beto, { projectId: orphanProject.id })).status, 400);
+  assert.equal((await one.PATCH(remote(beto, `/api/generations/${betoGen}`, { method: "PATCH", body: { projectId: orphanProject.id } }), params({ id: betoGen }))).status, 400);
   const linked = await json<Generation>(one.PATCH(remote(ana, `/api/generations/${state.anaGen.id}`, { method: "PATCH", body: { projectId: id } }), params({ id: state.anaGen.id })), 200);
   assert.equal(linked.projectId, id);
-  assert.equal((await json<Generation>(manual(beto, { projectId: betoProject.id }), 201)).projectId, betoProject.id);
+  assert.equal((await json<Generation>(one.PATCH(remote(beto, `/api/generations/${betoGen}`, { method: "PATCH", body: { projectId: betoProject.id } }), params({ id: betoGen })), 200)).projectId, betoProject.id);
   // La administración puede vincular a cualquier proyecto.
   assert.equal((await one.PATCH(remote(admin, `/api/generations/${betoGen}`, { method: "PATCH", body: { projectId: orphanProject.id } }), params({ id: betoGen }))).status, 200);
 });
@@ -149,7 +154,7 @@ test("personajes: carpeta propia, lista, lectura, fotos, modificar y borrar solo
   state.photoFile = state.anaCharacter.photos[0].file;
   const folder = join(dataDir, "characters", "usuarios", "ana", state.anaCharacter.id);
   assert.ok(existsSync(join(folder, state.photoFile)), "foto en la carpeta del dueño");
-  const orphan = await json<Character>(characters.POST(local("/api/characters", { method: "POST", body: form({ name: "Sin dueño", photo: png("o") }) })), 201);
+  const orphan = await charactersLib.createFromRequest(LEGACY_ADMIN, new Request("http://127.0.0.1:3000/api/characters", { method: "POST", body: form({ name: "Sin dueño", photo: png("o") }) }));
   assert.ok(existsSync(join(dataDir, "characters", orphan.id, orphan.photos[0].file)), "sin dueño: carpeta de siempre");
   const betoCharacter = await json<Character>(characters.POST(remote(beto, "/api/characters", { method: "POST", body: { name: "Beto personaje" } })), 201);
 

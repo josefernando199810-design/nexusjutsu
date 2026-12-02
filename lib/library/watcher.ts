@@ -9,7 +9,7 @@ import type { Generation, GenerationFile, GenerationStage } from "../contracts.t
 import { getJob, getOutput, JOB_KINDS, loadGraph, publicJob, rawJobEvents, TERMINAL, type JobKind } from "../comfy.ts";
 import { HttpError, uploadName } from "../http.ts";
 import { nodeDescriber } from "../progress.ts";
-import { allGenerations, generationDir, getGeneration, isFinished, updateGeneration } from "./generations.ts";
+import { allGenerations, generationDir, getGeneration, holdsEngine, isFinished, updateGeneration } from "./generations.ts";
 import { stageForNode } from "./stages.ts";
 import { freeMemory } from "../engine/free.ts";
 
@@ -51,7 +51,7 @@ async function finishWith(id: string, stage: "failed" | "canceled" | "completed"
 // Libera VRAM y RAM de ComfyUI cuando ya no queda ningún trabajo pendiente (con cola, los modelos se reutilizan).
 async function releaseWhenIdle() {
   try {
-    const pending = (await allGenerations()).some((generation) => !isFinished(generation));
+    const pending = (await allGenerations()).some(holdsEngine);
     if (!pending) await freeMemory();
   } catch {
     // Liberar memoria es una mejora: un fallo aquí no cambia el resultado del trabajo.

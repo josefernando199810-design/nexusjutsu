@@ -4,8 +4,10 @@ import { join, resolve, sep } from "node:path";
 import { validateRecordId } from "./api.ts";
 import { assertVisible, ownerFolder, ownerIdOf, visibleTo, type Owned } from "./auth/ownership.ts";
 import type { Principal } from "./auth/principal.ts";
+import { assertActiveOwner } from "./auth/users.ts";
 import type { Character } from "./contracts.ts";
 import { HttpError, IMAGE_SIGNATURE, readFormData, StoredFile } from "./http.ts";
+import { assertStorageRoom, uploadLimit } from "./queue/limits.ts";
 import * as store from "./store/index.ts";
 import { dataDir } from "./store/index.ts";
 
@@ -63,7 +65,8 @@ async function save(id: string, patch: Partial<Omit<Character, "id">>) {
 
 export async function createCharacter(principal: Principal, name: unknown, description: unknown) {
   const now = new Date().toISOString();
-  return store.insert<Character>(CHARACTERS, { name: cleanName(name), description: cleanDescription(description), photos: [], createdAt: now, updatedAt: now, ...ownerIdOf(principal) });
+  const owner = ownerIdOf(principal);
+  return store.insert<Character>(CHARACTERS, { name: cleanName(name), description: cleanDescription(description), photos: [], createdAt: now, updatedAt: now, ...owner }, () => assertActiveOwner(owner.ownerId));
 }
 
 export async function patchCharacter(principal: Principal, id: string, body: Record<string, unknown>) {
@@ -153,6 +156,12 @@ export async function photoPath(principal: Principal, id: string, file: string) 
   return path;
 }
 
+// Fotos: cuota de almacenamiento del invitado antes de leer nada y, para invitados, su tope de subida (maxUploadMB).
+async function readPhotos(principal: Principal, request: Request) {
+  await assertStorageRoom(principal);
+  return readFormData(request, PHOTO_CHECK, await uploadLimit(principal, MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024));
+}
+
 // POST /api/characters acepta JSON o multipart (nombre, descripción y fotos juntos).
 export async function createFromRequest(principal: Principal, request: Request) {
   if (!request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
@@ -165,7 +174,7 @@ export async function createFromRequest(principal: Principal, request: Request) 
     const data = (body ?? {}) as Record<string, unknown>;
     return createCharacter(principal, data.name, data.description);
   }
-  const upload = await readFormData(request, PHOTO_CHECK, MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024);
+  const upload = await readPhotos(principal, request);
   try {
     const name = cleanName(upload.form.get("name"));
     const description = cleanDescription(upload.form.get("description") ?? "");
@@ -187,7 +196,7 @@ export async function createFromRequest(principal: Principal, request: Request) 
 
 export async function addPhotosFromRequest(principal: Principal, id: string, request: Request) {
   await getCharacterFor(principal, id);
-  const upload = await readFormData(request, PHOTO_CHECK, MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024);
+  const upload = await readPhotos(principal, request);
   try {
     return await addPhotos(id, upload.form);
   } finally {

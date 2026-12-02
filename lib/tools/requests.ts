@@ -7,7 +7,7 @@ import { ownerIdOf } from "../auth/ownership.ts";
 import type { Principal } from "../auth/principal.ts";
 import { getCharacterFor, photoPath } from "../characters.ts";
 import { PROFILES, TOOL_IDS, type Generation, type GenerationFile, type HardwareInfo, type ModelEntry, type Profile, type ToolId } from "../contracts.ts";
-import { HttpError, IMAGE_SIGNATURE, readFormData, StoredFile, VIDEO_SIGNATURE } from "../http.ts";
+import { HttpError, IMAGE_SIGNATURE, MAX_UPLOAD_BYTES, readFormData, StoredFile, VIDEO_SIGNATURE } from "../http.ts";
 import { allowedInRegion } from "../licensing.ts";
 import { createGeneration, deleteGeneration, generationDir, getGeneration, getGenerationFor, resolveFile, updateGeneration } from "../library/generations.ts";
 import { checkFit, classify, pickModel } from "../models/compat.ts";
@@ -20,7 +20,7 @@ import { bindingFor, DANCE_AMPLITUDES, DANCE_STYLES, hasBinding, type BindInput,
 import { probeVideo } from "./media.ts";
 import { imageSize } from "./image-size.ts";
 import { DETECT_TOOL, detectionSamples, ENGINE_TAG, readDetection, type ToolParams } from "./runner.ts";
-import { assertQueueRoom, assertWithinLimits } from "../queue/limits.ts";
+import { assertQueueRoom, assertStorageRoom, assertWithinLimits, uploadLimit, withQueueRoom } from "../queue/limits.ts";
 import { enqueue } from "../queue/scheduler.ts";
 import { FORMATS, QUALITIES, scailSegments, type Format, type Quality, type Size } from "./sizes.ts";
 
@@ -278,8 +278,18 @@ function parseJsonList(raw: unknown, what: string): unknown[] {
 
 const fieldsOf = (form: FormData) => Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")) as Record<string, string>;
 
+/**
+ * Antes de leer (y guardar en disco) el cuerpo de un invitado: hueco en la cola y cuota de almacenamiento, y el tope de
+ * subida de invitados (maxUploadMB; readFormData corta por Content-Length o al pasarse mientras lee).
+ */
+async function readUpload(principal: Principal, request: Request) {
+  await assertQueueRoom(principal);
+  await assertStorageRoom(principal);
+  return readFormData(request, {}, await uploadLimit(principal, MAX_UPLOAD_BYTES));
+}
+
 export async function createFromRequest(principal: Principal, request: Request): Promise<Generation> {
-  const { form, dispose } = await readFormData(request);
+  const { form, dispose } = await readUpload(principal, request);
   try {
     return await createFromForm(principal, form);
   } finally {
@@ -332,7 +342,9 @@ export async function createFromForm(principal: Principal, form: FormData): Prom
     if (!found.firstFrameVisible) throw new HttpError(400, `La persona ${found.label} no aparece en el primer fotograma: SAM 3 necesita verla al principio para seguirla.`);
   }
 
-  const generation = await createGeneration({ tool: parsed.tool, title: "Preparando…", stage: "pending", prompt: parsed.prompt || null, modelId: model.id, profile: parsed.profile, characterIds, ...ownerIdOf(principal) });
+  await assertStorageRoom(principal);
+  // Comprobar el hueco y crear el registro ("pending", que ya cuenta) bajo el cerrojo del dueño: sin carreras.
+  const generation = await withQueueRoom(principal, () => createGeneration({ tool: parsed.tool, title: "Preparando…", stage: "pending", prompt: parsed.prompt || null, modelId: model.id, profile: parsed.profile, characterIds, ...ownerIdOf(principal) }));
   return discardOnError(generation.id, async () => {
   const folder = join(await generationDir(generation), "inputs");
   const collected = await collectInputs(principal, form, folder, characterSlots);
@@ -403,12 +415,13 @@ const TITLES: Partial<Record<ToolId, string>> = {
 export async function retryToolGeneration(principal: Principal, original: Generation): Promise<Generation> {
   const params = original.params as unknown as ToolParams;
   await assertQueueRoom(principal);
+  await assertStorageRoom(principal);
   if (original.tool !== DETECT_TOOL) await assertWithinLimits(principal, await retryWorkload(original, params));
-  const copy = await createGeneration({
+  const copy = await withQueueRoom(principal, () => createGeneration({
     tool: original.tool, title: original.title, stage: "pending", prompt: original.prompt, modelId: original.modelId, profile: original.profile,
     characterIds: original.characterIds, projectId: original.projectId, ...ownerIdOf(principal),
     params: { ...original.params, translation: params.translation ? { ...params.translation, translated: params.translation.translated } : null, notes: [] },
-  });
+  }));
   const from = join(await generationDir(original), "inputs");
   const to = join(await generationDir(copy), "inputs");
   await mkdir(to, { recursive: true });
@@ -442,7 +455,7 @@ async function retryWorkload(original: Generation, params: ToolParams) {
 
 // ---------- detectar personas ----------
 export async function detectFromRequest(principal: Principal, request: Request): Promise<Generation> {
-  const { form, dispose } = await readFormData(request);
+  const { form, dispose } = await readUpload(principal, request);
   try {
     const fields = fieldsOf(form);
     const parsed = parseToolForm({ ...fields, tool: fields.tool || "character-swap" });
@@ -452,7 +465,7 @@ export async function detectFromRequest(principal: Principal, request: Request):
     const scail = deps.catalog().find((model) => model.id === "scail-2-int8");
     if (!scail || !allowedInRegion(scail.license, settings.region)) throw new ToolRequestError(403, "SCAIL-2 no está permitido en tu región.");
     if (!installed.has(scail.id)) throw new ToolRequestError(409, "Para detectar y elegir personas necesitas SCAIL-2 (incluye SAM 3.1). Descárgalo desde Modelos de IA.", { recommendedModelId: scail.id });
-    const generation = await createGeneration({ tool: DETECT_TOOL, title: "Detectando personas…", stage: "pending", modelId: "sam-3.1", ...ownerIdOf(principal) });
+    const generation = await withQueueRoom(principal, () => createGeneration({ tool: DETECT_TOOL, title: "Detectando personas…", stage: "pending", modelId: "sam-3.1", ...ownerIdOf(principal) }));
     return await discardOnError(generation.id, async () => {
     const folder = join(await generationDir(generation), "inputs");
     const collected = await collectInputs(principal, form, folder, new Map());

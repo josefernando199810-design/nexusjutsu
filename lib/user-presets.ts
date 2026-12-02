@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { TOOL_IDS, type ToolId } from "./contracts.ts";
 import { HttpError } from "./http.ts";
 import { get, list, mutate, remove, update } from "./store/index.ts";
-import { getUser } from "./auth/users.ts";
+import { assertActiveOwner, getUser } from "./auth/users.ts";
 import type { Principal } from "./auth/principal.ts";
 
 // Configuraciones con nombre por usuario (fase 5, docs/DISENO_MULTIUSUARIO.md). Guardan parámetros técnicos y el
@@ -56,7 +56,10 @@ async function toView(preset: UserPreset, viewer: Viewer, names: Map<string, str
     if (!names.has(preset.ownerId)) names.set(preset.ownerId, (await getUser(preset.ownerId))?.username ?? null);
     ownerName = names.get(preset.ownerId) ?? null;
   }
-  return { ...preset, mine: preset.ownerId === viewer.userId, ownerName };
+  const mine = preset.ownerId === viewer.userId;
+  // Un invitado no ve de quién es una recomendada ajena (ni el nombre ni el id, que es el nombre de usuario).
+  if (!isAdmin(viewer) && !mine) return { ...preset, ownerId: null, mine, ownerName: null };
+  return { ...preset, mine, ownerName };
 }
 
 /** Invitado: las suyas y las recomendadas. Administrador: todas. */
@@ -83,7 +86,8 @@ export async function createPreset(viewer: Viewer, input: { tool?: unknown; name
   const ownerId = viewer.userId;
   const now = new Date().toISOString();
   let created!: UserPreset;
-  await mutate<UserPreset>(COLLECTION, (items) => {
+  await mutate<UserPreset>(COLLECTION, async (items) => {
+    await assertActiveOwner(ownerId);
     // Las copias recomendadas del administrador (ownerId null y recommended) no cuentan contra su límite personal.
     const own = items.filter((p) => p.ownerId === ownerId && !(p.recommended && p.ownerId === null)).length;
     if (own >= MAX_PRESETS_PER_USER) throw new HttpError(409, `Ya tienes ${MAX_PRESETS_PER_USER} configuraciones. Elimina alguna para guardar otra.`);

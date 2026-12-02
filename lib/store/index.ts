@@ -73,8 +73,10 @@ export async function get<T extends Row = Row>(name: string, id: string): Promis
   return (await list<T>(name)).find((item) => item.id === id) ?? null;
 }
 
-export function insert<T extends Row = Row>(name: string, item: Omit<T, "id"> & { id?: string }): Promise<T> {
+// `guard` se ejecuta dentro de la cola de la colección, justo antes de escribir: si lanza, no se inserta nada.
+export function insert<T extends Row = Row>(name: string, item: Omit<T, "id"> & { id?: string }, guard?: () => Promise<void>): Promise<T> {
   return serialized(name, async () => {
+    if (guard) await guard();
     const items = await readList<T>(name);
     const created = { ...item, id: randomUUID() } as T;
     items.push(created);
@@ -106,10 +108,10 @@ export function remove(name: string, id: string): Promise<boolean> {
 }
 
 // Quita varias filas de una vez (p. ej. al borrar un proyecto se desasignan sus generaciones con `mutate`).
-export function mutate<T extends Row = Row>(name: string, change: (items: T[]) => void): Promise<void> {
+export function mutate<T extends Row = Row>(name: string, change: (items: T[]) => void | Promise<void>): Promise<void> {
   return serialized(name, async () => {
     const items = await readList<T>(name);
-    change(items);
+    await change(items);
     await writeAtomic(name, items);
   });
 }

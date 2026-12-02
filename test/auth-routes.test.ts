@@ -69,20 +69,34 @@ test("sin cuentas todo funciona como antes y el asistente solo funciona desde es
   assert.equal((await setup.POST(local("/api/auth/setup", { method: "POST", body: { username: "duenio", password: "corta" } }))).status, 400);
   const created = await setup.POST(local("/api/auth/setup", { method: "POST", body: { username: "Duenio", password: "contraseña-1" } }));
   assert.equal(created.status, 201);
+  // Desde desarrollo, el asistente deja abierta la sesión de la cuenta recién creada: con cuentas, una petición local sin
+  // sesión ya no es administración (revisión de seguridad, punto 7).
+  setupSession = cookieOf(created);
+  assert.equal((await me.GET(local("/api/auth/me"))).status, 401, "con cuentas, sin sesión no hay principal «dev»");
   assert.deepEqual((await created.json()).user, { id: "duenio", username: "duenio", role: "admin", disabled: false, createdAt: (await usersRouteList())[0].createdAt, primary: true });
-  assert.equal((await setup.POST(local("/api/auth/setup", { method: "POST", body: { username: "otro", password: "contraseña-1" } }))).status, 409, "solo una vez");
+  process.env.NEXUSJUTSU_SESSION_TOKEN = "token-de-la-app";
+  try {
+    const app = local("/api/auth/setup", { method: "POST", body: { username: "otro", password: "contraseña-1" }, headers: { "X-Nexusjutsu-Session": "token-de-la-app" } });
+    assert.equal((await setup.POST(app)).status, 409, "solo una vez (desde la ventana de la app)");
+  } finally {
+    delete process.env.NEXUSJUTSU_SESSION_TOKEN;
+  }
+  assert.equal((await setup.POST(local("/api/auth/setup", { method: "POST", body: { username: "otro", password: "contraseña-1" } }))).status, 401, "ni sin sesión");
 
   // Un administrador con cuenta, entrando desde fuera, tampoco puede usar el asistente.
   const ownerCookie = await signIn("duenio", "contraseña-1");
   assert.equal((await setup.POST(remote("/api/auth/setup", { method: "POST", body: { username: "otro", password: "contraseña-1" } }, ownerCookie))).status, 403);
 });
 
+let setupSession = "";
+// La administración con la sesión que abrió el asistente (desde este equipo, sin proxy).
+const asOwner = (path: string, init: Init = {}) => local(path, { ...init, headers: { Cookie: setupSession, ...init.headers } });
 async function usersRouteList() {
-  return (await (await usersRoute.GET(local("/api/users"))).json()) as { id: string; createdAt: string }[];
+  return (await (await usersRoute.GET(asOwner("/api/users"))).json()) as { id: string; createdAt: string }[];
 }
 
 test("inicio de sesión: cookie, Secure por https, errores claros y espera progresiva", async () => {
-  const created = await usersRoute.POST(local("/api/users", { method: "POST", body: { username: "amigo", password: "contraseña-2", role: "guest" } }));
+  const created = await usersRoute.POST(asOwner("/api/users", { method: "POST", body: { username: "amigo", password: "contraseña-2", role: "guest" } }));
   assert.equal(created.status, 201);
   assert.ok(!("passwordHash" in (await created.json())));
 
@@ -108,11 +122,11 @@ test("inicio de sesión: cookie, Secure por https, errores claros y espera progr
   assert.equal(blocked.status, 429, "ni con la contraseña correcta mientras dura la espera");
   assert.equal((await wrong("100.64.0.51")).status, 401, "otro cliente no espera");
 
-  await userRoute.PATCH(local("/api/users/amigo", { method: "PATCH", body: { disabled: true } }), idParams("amigo"));
+  await userRoute.PATCH(asOwner("/api/users/amigo", { method: "PATCH", body: { disabled: true } }), idParams("amigo"));
   const disabled = await login.POST(remote("/api/auth/login", { method: "POST", body: { username: "amigo", password: "contraseña-2" }, headers: { "X-Forwarded-For": "100.64.0.52" } }));
   assert.equal(disabled.status, 403);
   assert.match((await disabled.json()).error, /desactivada/);
-  await userRoute.PATCH(local("/api/users/amigo", { method: "PATCH", body: { disabled: false } }), idParams("amigo"));
+  await userRoute.PATCH(asOwner("/api/users/amigo", { method: "PATCH", body: { disabled: false } }), idParams("amigo"));
 });
 
 test("un invitado usa la app desde fuera pero recibe 403 en las rutas de administración", async () => {
@@ -174,7 +188,7 @@ test("cambiar la contraseña, restablecerla y cerrar sesión invalidan las sesio
   assert.equal((await me.GET(remote("/api/auth/me", {}, fresh))).status, 200, "la petición que la cambió recibe una nueva");
 
   // La administración restablece la contraseña: obliga a cambiarla y cierra la sesión.
-  const reset = await userRoute.PATCH(local("/api/users/amigo", { method: "PATCH", body: { password: "temporal-123" } }), idParams("amigo"));
+  const reset = await userRoute.PATCH(asOwner("/api/users/amigo", { method: "PATCH", body: { password: "temporal-123" } }), idParams("amigo"));
   assert.equal(reset.status, 200);
   assert.equal((await reset.json()).mustChangePassword, true);
   assert.equal((await me.GET(remote("/api/auth/me", {}, fresh))).status, 401);
@@ -191,9 +205,15 @@ test("cambiar la contraseña, restablecerla y cerrar sesión invalidan las sesio
 test("gestión de cuentas por la administración: reglas y ?archivos al eliminar", async () => {
   const list = await usersRouteList();
   assert.deepEqual(list.map((user) => user.id).sort(), ["amigo", "duenio"]);
-  // Desde desarrollo no hay cuenta propia, pero sigue sin poder quedarse sin administración.
-  assert.equal((await userRoute.PATCH(local("/api/users/duenio", { method: "PATCH", body: { role: "guest" } }), idParams("duenio"))).status, 409);
-  assert.equal((await userRoute.DELETE(local("/api/users/duenio?archivos=conservar", { method: "DELETE" }), idParams("duenio"))).status, 409);
+  // Sin cuenta propia (contraseña Basic; con cuentas, «dev» ya no existe) tampoco se puede quedar sin administración.
+  process.env.NEXUSJUTSU_PASSWORD = "contraseña-basic-1";
+  try {
+    const basic = { Authorization: `Basic ${Buffer.from("nexusjutsu:contraseña-basic-1").toString("base64")}` };
+    assert.equal((await userRoute.PATCH(local("/api/users/duenio", { method: "PATCH", body: { role: "guest" }, headers: basic }), idParams("duenio"))).status, 409);
+    assert.equal((await userRoute.DELETE(local("/api/users/duenio?archivos=conservar", { method: "DELETE", headers: basic }), idParams("duenio"))).status, 409);
+  } finally {
+    delete process.env.NEXUSJUTSU_PASSWORD;
+  }
   // Un administrador con cuenta no puede eliminarse ni desactivarse.
   const owner = await signIn("duenio", "contraseña-1", "100.64.0.80");
   assert.equal((await userRoute.PATCH(remote("/api/users/duenio", { method: "PATCH", body: { disabled: true } }, owner), idParams("duenio"))).status, 409);

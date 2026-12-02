@@ -7,7 +7,7 @@ const PUBLIC = "https://equipo.tailnet.ts.net";
 export type Body = unknown | FormData;
 export type Init = { method?: string; body?: Body; headers?: Record<string, string> };
 
-/** Petición desde este equipo sin cuenta: principal «dev», administrador sin userId. */
+/** Petición desde este equipo sin cuenta: principal «dev» (administrador sin userId) solo mientras no haya cuentas. */
 export function local(path: string, { method = "GET", body, headers = {} }: Init = {}) {
   const form = body instanceof FormData;
   return new Request(`${LOCAL}${path}`, {
@@ -28,6 +28,16 @@ export function remote(cookie: string, path: string, { method = "GET", body, hea
   });
 }
 
+/**
+ * Una generación creada por el servidor, como las que dejan las herramientas o el modo clásico. Por la API, el registro
+ * manual es solo de administración y solo terminal (revisión de seguridad, punto 1). ownerId null: sin dueño.
+ */
+export async function seedGeneration(ownerId: string | null, init: Record<string, unknown> = {}) {
+  const { createGeneration } = await import("../lib/library/generations.ts");
+  const tool = typeof init.tool === "string" ? init.tool : "text-to-image";
+  return createGeneration({ tool, title: tool, ...init, ...(ownerId ? { ownerId } : {}) });
+}
+
 export const params = <T extends object>(value: T) => ({ params: Promise.resolve(value) });
 
 let client = 10;
@@ -41,9 +51,17 @@ export async function signIn(username: string, password: string) {
   return response.headers.get("Set-Cookie")!.split(";")[0];
 }
 
+// Con cuentas creadas, una petición local sin sesión ya no es administración (revisión de seguridad, punto 7): las cuentas
+// de invitado las crea la administración con su cookie.
+let adminCookie: string | null = null;
+
+/** Administración sin cuenta (equipo local sin cuentas, contraseña Basic o desarrollo): para crear registros sin dueño. */
+export const LEGACY_ADMIN = { kind: "dev", role: "admin", userId: null, username: null } as const;
+
 export async function createGuest(username: string, password = "contraseña-invitado") {
   const users = await import("../app/api/users/route.ts");
-  const created = await users.POST(local("/api/users", { method: "POST", body: { username, password, role: "guest" } }));
+  const body = { username, password, role: "guest" };
+  const created = await users.POST(adminCookie ? remote(adminCookie, "/api/users", { method: "POST", body }) : local("/api/users", { method: "POST", body }));
   assert.equal(created.status, 201, await created.clone().text());
   return signIn(username, password);
 }
@@ -53,7 +71,8 @@ export async function accounts() {
   const setup = await import("../app/api/auth/setup/route.ts");
   const created = await setup.POST(local("/api/auth/setup", { method: "POST", body: { username: "duenio", password: "contraseña-admin" } }));
   assert.equal(created.status, 201, await created.clone().text());
-  return { admin: await signIn("duenio", "contraseña-admin"), ana: await createGuest("ana"), beto: await createGuest("beto") };
+  adminCookie = await signIn("duenio", "contraseña-admin");
+  return { admin: adminCookie, ana: await createGuest("ana"), beto: await createGuest("beto") };
 }
 
 export const png = (label = "foto") => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), label], "foto.png", { type: "image/png" });

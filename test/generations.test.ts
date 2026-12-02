@@ -149,7 +149,8 @@ test("las rutas de la biblioteca respetan la protección de origen cruzado", asy
 });
 
 test("la cola devuelve las no terminadas y las 20 últimas terminadas", async () => {
-  const running = await create({ tool: "image-to-video", title: "En curso", stage: "generating" });
+  // Uno en curso lo crea el servidor: el registro manual solo admite etapas terminales (revisión de seguridad, punto 1).
+  const running = await library.createGeneration({ tool: "image-to-video", title: "En curso", stage: "generating" });
   for (let i = 0; i < 22; i++) await create({ tool: "text-to-image", title: `Hecha ${i}`, stage: "completed" });
   const items = (await (await queue.GET(new Request(url("/api/queue")))).json()) as { id: string; stage: string }[];
   assert.equal(items.filter((item) => item.stage === "completed").length, 20);

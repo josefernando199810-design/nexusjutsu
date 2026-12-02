@@ -3,6 +3,7 @@ import { basename, join, resolve, sep } from "node:path";
 import { validateRecordId } from "../api.ts";
 import { assertVisible, canSee, ownerFolder, ownerIdOf, visibleTo, type Owned } from "../auth/ownership.ts";
 import type { Principal } from "../auth/principal.ts";
+import { assertActiveOwner } from "../auth/users.ts";
 import type { Generation, GenerationFile, GenerationStage } from "../contracts.ts";
 import { HttpError } from "../http.ts";
 import { getSettings } from "../settings.ts";
@@ -13,6 +14,14 @@ export const GENERATIONS = "generations";
 export const STAGES: readonly GenerationStage[] = ["queued", "pending", "preparing-model", "analyzing", "detecting-people", "generating", "processing", "completed", "failed", "canceled"];
 export const FINISHED: readonly GenerationStage[] = ["completed", "failed", "canceled"];
 export const isFinished = (generation: Pick<Generation, "stage">) => FINISHED.includes(generation.stage);
+/** Marca de las generaciones de las herramientas nuevas (params.engine). La reexporta lib/tools/runner.ts. */
+export const ENGINE_TAG = "nexusjutsu-tools";
+/**
+ * ¿Ocupa (o va a ocupar) ComfyUI? Un trabajo sin terminar de las herramientas nuevas o del modo clásico (que lleva jobId
+ * desde que se envía). Un registro manual o antiguo a medias no: no debe impedir liberar la VRAM.
+ */
+export const holdsEngine = (generation: Pick<Generation, "stage" | "params" | "jobId">) =>
+  !isFinished(generation) && ((generation.params as { engine?: unknown }).engine === ENGINE_TAG || generation.jobId !== null);
 
 // La biblioteca vive en la carpeta de salidas de los ajustes (por defecto <dataDir>/library).
 export async function libraryDir() {
@@ -33,7 +42,7 @@ export async function createGeneration(init: NewGeneration): Promise<Generation>
     createdAt: now, updatedAt: now, prompt: null, modelId: null, profile: null, params: {}, inputs: [], outputs: [], jobId: null,
     stage: "completed", progress: null, startedAt: null, finishedAt: null, error: null, favorite: false, projectId: null, characterIds: [],
     ...init,
-  });
+  }, () => assertActiveOwner(init.ownerId));
   await mkdir(await generationDir(generation), { recursive: true });
   return generation;
 }
@@ -108,7 +117,17 @@ export async function patchGeneration(principal: Principal, id: string, body: Re
   return updateGeneration(id, patch);
 }
 
+// Claves de params que solo escribe el servidor para las herramientas nuevas (lib/tools/runner.ts, ToolParams). Un
+// registro manual que las traiga podría hacerse pasar por un trabajo de la cola (motor, detección, personas…).
+const RESERVED_PARAMS = ["engine", "detectionId", "persons", "translation", "audioInputs", "detection", "fromGeneration"];
+
+/**
+ * Registro manual en la biblioteca (POST /api/generations con JSON): no genera nada. Solo administración (ninguna página
+ * lo usa; un invitado no lo necesita), solo etapas terminales y sin claves reservadas del motor: así nunca entra en la
+ * cola ni se confunde con un trabajo en curso. Ver «Correcciones de la revisión de seguridad».
+ */
 export async function createManual(principal: Principal, body: Record<string, unknown>) {
+  if (principal.role !== "admin") throw new HttpError(403, "Solo una cuenta de administración puede añadir registros a mano.");
   const text = (key: string, max: number) => {
     const value = body[key];
     if (value === undefined || value === null) return null;
@@ -118,8 +137,10 @@ export async function createManual(principal: Principal, body: Record<string, un
   if (typeof body.tool !== "string" || !body.tool.trim()) throw new HttpError(400, "Indica la herramienta (tool) de la generación.");
   if (body.title !== undefined && (typeof body.title !== "string" || !body.title.trim() || body.title.length > TITLE_MAX)) throw new HttpError(400, `El título debe tener entre 1 y ${TITLE_MAX} caracteres.`);
   const stage = body.stage ?? "completed";
-  if (!STAGES.includes(stage as GenerationStage)) throw new HttpError(400, `La etapa debe ser una de: ${STAGES.join(", ")}.`);
+  if (!FINISHED.includes(stage as GenerationStage)) throw new HttpError(400, `La etapa de un registro manual debe ser una de: ${FINISHED.join(", ")}.`);
   if (body.params !== undefined && (typeof body.params !== "object" || body.params === null || Array.isArray(body.params))) throw new HttpError(400, "Los parámetros (params) deben ser un objeto.");
+  const reserved = RESERVED_PARAMS.find((key) => Object.hasOwn((body.params as object | undefined) ?? {}, key));
+  if (reserved) throw new HttpError(400, `El parámetro ${reserved} lo reserva Nexusjutsu y no se puede indicar a mano.`);
   const projectId = body.projectId ?? null;
   if (projectId !== null) {
     if (typeof projectId !== "string") throw new HttpError(400, "El proyecto debe ser un id o null.");
@@ -129,7 +150,7 @@ export async function createManual(principal: Principal, body: Record<string, un
   return createGeneration({
     tool: body.tool.trim(), title: (body.title as string | undefined)?.trim() || body.tool.trim(), prompt: text("prompt", 20_000), modelId: text("modelId", 200),
     params: (body.params as Record<string, unknown> | undefined) ?? {}, stage: stage as GenerationStage, projectId: projectId as string | null,
-    finishedAt: FINISHED.includes(stage as GenerationStage) ? now : null, ...ownerIdOf(principal),
+    finishedAt: now, ...ownerIdOf(principal),
   });
 }
 

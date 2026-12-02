@@ -58,7 +58,39 @@ function recordFailure(client: string, now: number) {
   }
 }
 
-const signInClient = (request: Request) => request.headers.get("X-Forwarded-For")?.split(",").at(-1)?.trim() ?? "";
+// Solo tailscale serve (o un proxy https equivalente) separa a los clientes: añade X-Forwarded-Proto: https y la IP real en
+// X-Forwarded-For. Sin eso, X-Forwarded-For lo pone Next (la dirección de bucle local) o lo inventa un proceso local, así
+// que todas esas peticiones cuentan como un único cliente "local".
+const signInClient = (request: Request) =>
+  request.headers.get("X-Forwarded-Proto")?.trim().toLowerCase() === "https" ? request.headers.get("X-Forwarded-For")?.split(",").at(-1)?.trim() ?? "" : "local";
+
+const LOOPBACK_ADDRESS = /^(127\.\d+\.\d+\.\d+|::1|::ffff:127\.\d+\.\d+\.\d+|\[::1\])$/i;
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
+/**
+ * ¿La petición llegó a través de un proxy (tailscale serve, un túnel, nginx…)? Next rellena por su cuenta
+ * X-Forwarded-For (con la dirección del socket, siempre de bucle local porque solo escuchamos en 127.0.0.1),
+ * X-Forwarded-Proto (http) y X-Forwarded-Host (el Host) cuando no vienen, así que su mera presencia no basta: cuenta
+ * como proxificada si alguna dirección de X-Forwarded-For no es de bucle local, si el esquema público es https, si
+ * X-Forwarded-Host no es local o si trae la cabecera estándar Forwarded. Un proxy local que no añade nada de esto no se
+ * puede distinguir (por eso, con cuentas creadas, ninguna petición sin sesión es administración).
+ */
+export function isProxied(request: Request) {
+  const headers = request.headers;
+  if (headers.has("Forwarded")) return true;
+  if (headers.get("X-Forwarded-Proto")?.trim().toLowerCase() === "https") return true;
+  const host = headers.get("X-Forwarded-Host");
+  if (host !== null && !LOCAL_HOST.test(host.trim())) return true;
+  const chain = headers.get("X-Forwarded-For");
+  return chain !== null && chain.split(",").some((entry) => entry.trim() !== "" && !LOOPBACK_ADDRESS.test(entry.trim()));
+}
+
+/** Aviso de arranque fuera de la app de escritorio: con cuentas, sin token ni contraseña, el acceso depende de las sesiones. */
+export function exposureWarning({ hasUsers, token, password }: { hasUsers: boolean; token: boolean; password: boolean }) {
+  if (!hasUsers || token || password) return null;
+  return "Aviso: hay cuentas creadas y Nexusjutsu se sirve sin el token de la app de escritorio ni NEXUSJUTSU_PASSWORD. "
+    + "Ninguna petición sin sesión es administración: entra con tu cuenta en /entrar. No lo expongas detrás de un proxy sin revisar docs/SEGURIDAD.md.";
+}
 
 // Espera progresiva compartida por la contraseña Basic y el inicio de sesión de usuarios (/api/auth/login).
 // Devuelve la respuesta 429 si este cliente (o el conjunto) debe esperar antes de volver a intentarlo.

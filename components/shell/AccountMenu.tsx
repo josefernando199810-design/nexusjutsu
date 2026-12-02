@@ -32,7 +32,16 @@ export function AccountMenu({ me, collapsed, onChanged }: { me: Me; collapsed: b
   const canChange = principal.userId !== null;
   const canLogout = principal.kind === "user";
 
-  useEffect(() => { if (me.mustChangePassword) setChanging(true); }, [me.mustChangePassword]);
+  // Con contraseña temporal el servidor rechaza todo lo demás (403) hasta cambiarla: el diálogo no se puede cerrar y, al
+  // terminar, se recarga la página para volver a pedir lo que falló.
+  const forced = useRef(me.mustChangePassword);
+  useEffect(() => { if (me.mustChangePassword) { forced.current = true; setChanging(true); } }, [me.mustChangePassword]);
+  const mustChange = me.mustChangePassword && !done;
+  function closeChange() {
+    if (mustChange) return;
+    setChanging(false);
+    if (done && forced.current) window.location.reload();
+  }
 
   // Se cierra al pulsar fuera o con Escape.
   useEffect(() => {
@@ -97,7 +106,7 @@ export function AccountMenu({ me, collapsed, onChanged }: { me: Me; collapsed: b
         </div>
       )}
 
-      <Dialog open={changing} onClose={() => setChanging(false)} title="Cambiar contraseña">
+      <Dialog open={changing} onClose={closeChange} title="Cambiar contraseña">
         <form onSubmit={(e) => { e.preventDefault(); changePassword(); }}>
           <div className="dialog-body">
             {me.mustChangePassword && !done && <Notice tone="warn">La administración restableció tu contraseña. Elige una nueva para seguir.</Notice>}
@@ -124,10 +133,12 @@ export function AccountMenu({ me, collapsed, onChanged }: { me: Me; collapsed: b
           </div>
           <footer className="dialog-foot">
             {done ? (
-              <button type="button" className="btn btn-primary" onClick={() => setChanging(false)}>Listo</button>
+              <button type="button" className="btn btn-primary" onClick={closeChange}>Listo</button>
             ) : (
               <>
-                <button type="button" className="btn btn-ghost" onClick={() => setChanging(false)}>Cancelar</button>
+                {mustChange
+                  ? canLogout && <button type="button" className="btn btn-ghost" onClick={logout} disabled={busy}>Cerrar sesión</button>
+                  : <button type="button" className="btn btn-ghost" onClick={closeChange}>Cancelar</button>}
                 <button type="submit" className="btn btn-primary" disabled={busy || !form.current || !form.password}>{busy ? "Guardando…" : "Cambiar contraseña"}</button>
               </>
             )}

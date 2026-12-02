@@ -8,7 +8,9 @@ import { pipeline } from "node:stream/promises";
 import type { Generation, GenerationFile, GenerationStage, ToolId } from "../contracts.ts";
 import { enginePaths, isManaged } from "../engine/paths.ts";
 import { comfyUrl } from "../engine/status.ts";
-import { allGenerations, generationDir, getGeneration, isFinished, updateGeneration } from "../library/generations.ts";
+import { canSee } from "../auth/ownership.ts";
+import { getUser } from "../auth/users.ts";
+import { allGenerations, ENGINE_TAG, generationDir, getGeneration, holdsEngine, isFinished, updateGeneration } from "../library/generations.ts";
 import { kindOf } from "../library/serve.ts";
 import { kick, schedulerLoop } from "../queue/scheduler.ts";
 import { loadCatalog } from "../models/env.ts";
@@ -20,7 +22,7 @@ import { probeVideo } from "./media.ts";
 import { imageSize } from "./image-size.ts";
 import { scailSegmentStart, type Format, type Quality } from "./sizes.ts";
 
-export const ENGINE_TAG = "nexusjutsu-tools";
+export { ENGINE_TAG };
 export const DETECT_TOOL = "detect-people";
 
 /** Parámetros que guarda cada generación de las herramientas nuevas (bastan para repetirla). */
@@ -157,7 +159,7 @@ export async function resumeRuns() {
 async function finishRun(id: string, stage: "completed" | "failed" | "canceled", extra: Partial<Generation> = {}) {
   await patch(id, { stage, finishedAt: new Date().toISOString(), progress: null, ...extra });
   try {
-    const pending = (await allGenerations()).some((item) => !isFinished(item));
+    const pending = (await allGenerations()).some(holdsEngine);
     if (!pending) await state.deps.free(state.deps.client());
   } catch {
     // Liberar memoria es una mejora; no cambia el resultado.
@@ -169,7 +171,30 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : "
 // ---------- ejecución ----------
 type Uploaded = { slot: string; name: string; local: string };
 
+/**
+ * Defensa en profundidad (revisión de seguridad): solo se ejecuta lo que encoló el servidor con enqueue() (queuedAt, que
+ * ninguna entrada de usuario escribe) y es de las herramientas nuevas. Y la detección citada debe poder verla el dueño
+ * del trabajo, otra vez, justo antes de leer sus máscaras o subir nada.
+ */
+async function assertRunnable(generation: Generation) {
+  if (!generation.queuedAt || !isToolGeneration(generation)) throw new Error("Este trabajo no pasó por la cola de Nexusjutsu y no se puede ejecutar.");
+  const detectionId = (generation.params as Partial<ToolParams>).detectionId;
+  if (!detectionId) return;
+  const detection = await getGeneration(detectionId).catch(() => null);
+  if (!detection || detection.tool !== DETECT_TOOL || !(await ownerCanSee(generation.ownerId, detection))) {
+    throw new Error("La detección de personas de este trabajo no está disponible para su dueño. Vuelve a detectar.");
+  }
+}
+
+// Sin dueño: administración sin cuenta (lo ve todo). Con dueño: su rol actual; una cuenta que ya no existe, como invitado.
+async function ownerCanSee(ownerId: string | undefined, record: Generation) {
+  if (!ownerId) return true;
+  const user = await getUser(ownerId);
+  return canSee({ kind: "user", role: user?.role ?? "guest", userId: ownerId, username: ownerId }, record);
+}
+
 async function execute(id: string, signal: AbortSignal) {
+  await assertRunnable(await getGeneration(id));
   // Empieza su turno: startedAt marca también al dueño como «atendido» para la rotación de la cola.
   const generation = await patch(id, { stage: "pending", startedAt: new Date().toISOString() });
   if (!generation) return; // se canceló justo antes de empezar

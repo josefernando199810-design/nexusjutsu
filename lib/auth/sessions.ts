@@ -10,6 +10,7 @@ export const SESSION_MAX_AGE = 30 * 24 * 60 * 60_000;
 export const SESSION_IDLE = 7 * 24 * 60 * 60_000;
 // lastSeenAt se reescribe como mucho cada 5 minutos por sesión, no en cada petición.
 export const TOUCH_EVERY = 5 * 60_000;
+export const MAX_SESSIONS_PER_USER = 10;
 
 const COLLECTION = "sessions";
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -17,13 +18,16 @@ const hash = (token: string) => createHash("sha256").update(token).digest("hex")
 const expired = (session: Session, now: number) =>
   Date.parse(session.expiresAt) <= now || now - Date.parse(session.lastSeenAt) >= SESSION_IDLE;
 
-/** Crea una sesión y devuelve el token para la cookie. Aprovecha para limpiar las caducadas. */
+/** Crea una sesión y devuelve el token para la cookie. Aprovecha para limpiar las caducadas y las que sobran. */
 export async function createSession(userId: string, now = Date.now()) {
   const token = randomBytes(32).toString("base64url");
   const stamp = new Date(now).toISOString();
   await mutate<Session>(COLLECTION, (sessions) => {
     for (let i = sessions.length - 1; i >= 0; i--) if (expired(sessions[i], now)) sessions.splice(i, 1);
     sessions.push({ id: hash(token), userId, createdAt: stamp, lastSeenAt: stamp, expiresAt: new Date(now + SESSION_MAX_AGE).toISOString() });
+    // Como mucho MAX_SESSIONS_PER_USER por cuenta: se cierran las más antiguas (el orden del archivo es el de creación).
+    const own = sessions.filter((session) => session.userId === userId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+    for (const old of own.slice(0, Math.max(0, own.length - MAX_SESSIONS_PER_USER))) sessions.splice(sessions.indexOf(old), 1);
   });
   return token;
 }

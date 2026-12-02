@@ -9,7 +9,7 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import type { Character, Generation, HardwareInfo } from "../lib/contracts.ts";
 import { FakeComfy, makePng } from "./fake-comfy.ts";
-import { accounts, form, params, remote } from "./ownership-helpers.ts";
+import { accounts, form, params, remote, seedGeneration } from "./ownership-helpers.ts";
 
 register("data:text/javascript,export const resolve = (specifier, context, next) => next(specifier === 'next/server' ? 'next/server.js' : specifier, context);");
 
@@ -89,7 +89,7 @@ test("Beto no puede usar como referencia un archivo de la biblioteca de Ana", as
 
 test("Beto no puede citar la detección ni la generación de origen de Ana", async () => {
   // Una detección terminada de Ana (con su detection.json en la carpeta de Ana).
-  const detection = await json<Generation>(generations.POST(remote(ana, "/api/generations", { method: "POST", body: { tool: "detect-people", stage: "completed" } })), 201);
+  const detection = await seedGeneration("ana", { tool: "detect-people", stage: "completed" });
   const folder = join(outputsDir, "usuarios", "ana", detection.id, "outputs");
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, "detection.json"), JSON.stringify({ size: { width: 64, height: 64 }, samples: [0], people: [{ index: 0, label: "Persona 1", firstFrameVisible: true, frames: [] }] }));

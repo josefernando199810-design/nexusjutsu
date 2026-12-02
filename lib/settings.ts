@@ -1,5 +1,5 @@
 import { isAbsolute, join, normalize } from "node:path";
-import { PROFILES, REGIONS, type GuestLimits, type Profile, type Region, type RemoteAccess, type RemoteAccessStatus, type Settings } from "./contracts.ts";
+import { PROFILES, REGIONS, type GuestLimits, type GuestSettings, type Profile, type Region, type RemoteAccess, type RemoteAccessStatus, type Settings } from "./contracts.ts";
 import { readHfToken } from "./models/hf-token.ts";
 import { primaryAdmin } from "./auth/users.ts";
 import { HttpError } from "./http.ts";
@@ -9,7 +9,7 @@ import { dataDir, readDoc, writeDoc } from "./store/index.ts";
 type Stored = Partial<Pick<Settings, "region" | "profile" | "onboardingDone" | "translatePrompts" | "developerMode" | "modelsDir" | "outputsDir" | "remoteAccess" | "guestLimits">>;
 
 export const DEFAULT_REMOTE_PORT = 47860;
-export const DEFAULT_GUEST_LIMITS: GuestLimits = { maxQueued: 10, maxDurationSec: null, maxLongSidePx: null, maxSteps: null };
+export const DEFAULT_GUEST_LIMITS: GuestLimits = { maxQueued: 10, maxDurationSec: null, maxLongSidePx: null, maxSteps: null, maxUploadMB: 200, maxStorageGB: null };
 
 // Límites para invitados (fase 7): enteros dentro de un rango razonable; null = sin límite (salvo maxQueued, siempre fijo).
 const LIMIT_RANGES = {
@@ -17,12 +17,15 @@ const LIMIT_RANGES = {
   maxDurationSec: { min: 1, max: 3600, nullable: true, text: "La duración máxima debe ser un número entero de segundos entre 1 y 3600, o vacía (sin límite)." },
   maxLongSidePx: { min: 64, max: 16384, nullable: true, text: "El lado largo máximo debe ser un número entero de píxeles entre 64 y 16384, o vacío (sin límite)." },
   maxSteps: { min: 1, max: 1000, nullable: true, text: "Los pasos máximos deben ser un número entero entre 1 y 1000, o vacíos (sin límite)." },
+  // Como mucho el tope general de las subidas (MAX_UPLOAD_BYTES, 512 MB).
+  maxUploadMB: { min: 1, max: 512, nullable: false, text: "El tamaño máximo de una subida debe ser un número entero de MB entre 1 y 512." },
+  maxStorageGB: { min: 0.001, max: 100_000, nullable: true, decimals: true, text: "El almacenamiento máximo debe ser un número de GB entre 0,001 y 100000, o vacío (sin límite)." },
 } as const;
 type LimitKey = keyof typeof LIMIT_RANGES;
 const validLimit = (key: LimitKey, value: unknown) => {
-  const range = LIMIT_RANGES[key];
+  const range: { min: number; max: number; nullable: boolean; decimals?: boolean } = LIMIT_RANGES[key];
   if (value === null) return range.nullable;
-  return typeof value === "number" && Number.isInteger(value) && value >= range.min && value <= range.max;
+  return typeof value === "number" && Number.isFinite(value) && (range.decimals || Number.isInteger(value)) && value >= range.min && value <= range.max;
 };
 
 /** Lo guardado, tolerante: un valor dañado vuelve al predeterminado. */
@@ -89,6 +92,15 @@ function withDefaults(stored: Stored, hasHfToken = false): Settings {
 
 export async function getSettings(): Promise<Settings> {
   return withDefaults(await readDoc<Stored>("settings", {}), (await readHfToken(dataDir())) !== null);
+}
+
+/**
+ * Lo que ve un invitado de los ajustes: lo que usan sus páginas (perfil y región) y sus límites, para saber a qué atenerse.
+ * Nada de carpetas del equipo, acceso remoto ni si hay token de Hugging Face.
+ */
+export function guestView(settings: Settings): GuestSettings {
+  const { schema, region, profile, translatePrompts, externalApis, guestLimits } = settings;
+  return { schema, region, profile, translatePrompts, externalApis, guestLimits };
 }
 
 async function validate(patch: unknown, current: Settings): Promise<Stored> {

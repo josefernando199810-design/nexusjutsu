@@ -7,7 +7,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Character, Generation, Project } from "../lib/contracts.ts";
-import { accounts, createGuest, form, local, params, png, remote } from "./ownership-helpers.ts";
+import { accounts, createGuest, form, params, png, remote, seedGeneration } from "./ownership-helpers.ts";
 import { fakeProxy } from "./proxy.ts";
 import { useRegion } from "./region.ts";
 import * as store from "../lib/store/index.ts";
@@ -105,12 +105,12 @@ test("/api/jobs/[id]: el dueño de la generación decide; sin generación, solo 
 
 // Datos de un invitado: una generación con archivo, otra en curso, un proyecto y un personaje con foto.
 async function seed(cookie: string, owner: string) {
-  const done = await json<Generation>(generations.POST(remote(cookie, "/api/generations", { method: "POST", body: { tool: "text-to-image", title: `De ${owner}` } })), 201);
+  const done = await seedGeneration(owner, { title: `De ${owner}` });
   const folder = join(outputsDir, "usuarios", owner, done.id, "outputs");
   await mkdir(folder, { recursive: true });
   await writeFile(join(folder, "resultado.png"), owner);
   await updateGeneration(done.id, { outputs: [{ name: "resultado.png", kind: "image", bytes: owner.length }] });
-  const pending = await json<Generation>(generations.POST(remote(cookie, "/api/generations", { method: "POST", body: { tool: "text-to-image", stage: "pending" } })), 201);
+  const pending = await seedGeneration(owner, { stage: "pending" });
   const project = await json<Project>(projects.POST(remote(cookie, "/api/projects", { method: "POST", body: { name: `Proyecto de ${owner}` } })), 201);
   const character = await json<Character>(characters.POST(remote(cookie, "/api/characters", { method: "POST", body: form({ name: owner, photo: png(owner) }) })), 201);
   return { done, pending, project, character };
@@ -123,8 +123,8 @@ const presetOf = async (id: string) => (await store.list<{ id: string; ownerId: 
 test("borrar una cuenta con archivos=borrar elimina sus registros y sus carpetas, y cancela antes lo que tenía en curso", async () => {
   const data = await seed(ana, "ana");
   const anaPreset = await savePreset("ana");
-  const others = await json<Generation>(generations.POST(local("/api/generations", { method: "POST", body: { tool: "text-to-image" } })), 201);
-  const response = await userRoute.DELETE(local("/api/users/ana?archivos=borrar", { method: "DELETE" }), params({ id: "ana" }));
+  const others = await seedGeneration(null);
+  const response = await userRoute.DELETE(remote(admin, "/api/users/ana?archivos=borrar", { method: "DELETE" }), params({ id: "ana" }));
   assert.deepEqual(await json(response, 200), { ok: true, archivos: "borrar" });
   const gens = await adminIds("/api/generations", generations.GET);
   for (const id of [data.done.id, data.pending.id]) assert.ok(!gens.includes(id));
@@ -139,7 +139,7 @@ test("borrar una cuenta con archivos=borrar elimina sus registros y sus carpetas
 test("borrar una cuenta con archivos=conservar deja sus datos solo para administración, también si se crea otra cuenta con su nombre", async () => {
   const data = await seed(beto, "beto");
   const betoPreset = await savePreset("beto");
-  const response = await userRoute.DELETE(local("/api/users/beto?archivos=conservar", { method: "DELETE" }), params({ id: "beto" }));
+  const response = await userRoute.DELETE(remote(admin, "/api/users/beto?archivos=conservar", { method: "DELETE" }), params({ id: "beto" }));
   assert.deepEqual(await json(response, 200), { ok: true, archivos: "conservar" });
   const kept = await json<Generation>(one.GET(remote(admin, `/api/generations/${data.done.id}`), params({ id: data.done.id })), 200);
   assert.equal(kept.ownerId, undefined, "sin dueño");

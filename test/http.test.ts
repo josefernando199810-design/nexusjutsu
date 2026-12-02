@@ -101,7 +101,8 @@ test("failed sign-ins back off per client and across forged clients; the right p
   let now = performance.now() + 2 * 60 * 60_000;
   t.mock.method(performance, "now", () => now);
   const signIn = (password: string | null, client = "203.0.113.7") => {
-    const headers: Record<string, string> = { "X-Forwarded-For": `198.51.100.1, ${client}` };
+    // Detrás de un proxy https (tailscale serve), que añade X-Forwarded-Proto: solo entonces cuenta X-Forwarded-For.
+    const headers: Record<string, string> = { "X-Forwarded-For": `198.51.100.1, ${client}`, "X-Forwarded-Proto": "https" };
     if (password !== null) headers.Authorization = `Basic ${Buffer.from(`nexusjutsu:${password}`).toString("base64")}`;
     return authorize(new Request("https://openjutsu.example/api/models", { headers }));
   };

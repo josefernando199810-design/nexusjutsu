@@ -20,6 +20,12 @@ export async function register() {
       }
     }
   }
+  // Fuera de la app de escritorio, con cuentas creadas y sin token ni contraseña: se avisa (ver docs/SEGURIDAD.md).
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    const [{ exposureWarning, configuredPassword }, { hasUsers }] = await Promise.all([import("./lib/http.ts"), import("./lib/auth/users.ts")]);
+    const warning = exposureWarning({ hasUsers: await hasUsers().catch(() => false), token: Boolean(process.env.NEXUSJUTSU_SESSION_TOKEN), password: Boolean(configuredPassword()) });
+    if (warning) console.warn(warning);
+  }
   // Motor gestionado (lo activa la app de escritorio): arranca ComfyUI en segundo plano, sin bloquear el arranque de Next.
   if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXUSJUTSU_MANAGED_ENGINE === "1") {
     // Antes de atender ninguna petición (Next espera a register()): ningún cliente usa 8188 ni la nube por defecto.

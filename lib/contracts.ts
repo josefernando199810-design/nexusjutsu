@@ -28,7 +28,11 @@ export type GuestLimits = {
   maxDurationSec: number | null; // duración máxima de un vídeo; null = sin límite
   maxLongSidePx: number | null; // lado largo máximo del resultado; null = sin límite
   maxSteps: number | null; // pasos de muestreo máximos (solo modelos cuyos pasos dependen de la petición); null = sin límite
+  maxUploadMB: number; // tamaño máximo de una subida (trabajo o fotos de personaje), en MB
+  maxStorageGB: number | null; // espacio máximo de la carpeta usuarios/<id> (biblioteca y personajes), en GB; null = sin límite
 };
+/** Lo que GET /api/settings devuelve a un invitado: sin carpetas, acceso remoto ni token (ver lib/settings.ts, guestView). */
+export type GuestSettings = Pick<Settings, "schema" | "region" | "profile" | "translatePrompts" | "externalApis" | "guestLimits">;
 export type RemoteAccess = { enabled: boolean; port: number };
 export type RemoteAccessStatus = {
   activePort: number | null; // puerto en el que escucha el servidor ahora; null fuera de la app de escritorio

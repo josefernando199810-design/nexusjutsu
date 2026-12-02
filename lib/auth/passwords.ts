@@ -13,10 +13,33 @@ const KEY_LENGTH = 64;
 // scrypt necesita 128·N·r bytes (32 MiB con estos valores): el límite por defecto de Node (32 MiB) se queda corto.
 const MAX_MEMORY = 128 * 1024 * 1024;
 
-function derive(password: string, salt: Buffer, options: ScryptOptions) {
-  return new Promise<Buffer>((resolve, reject) => {
-    scrypt(password.normalize("NFC"), salt, KEY_LENGTH, { ...options, maxmem: MAX_MEMORY }, (error, key) => (error ? reject(error) : resolve(key)));
-  });
+// Como mucho MAX_CONCURRENT cálculos a la vez en todo el proceso (inicio de sesión, asistente, cambiar la contraseña,
+// crear cuentas): cada uno usa 32 MiB y un hilo del pool de libuv, así que muchas peticiones simultáneas agotarían la
+// memoria o bloquearían el resto de E/S. Los demás esperan su turno en orden. En globalThis porque Proxy se empaqueta aparte.
+const MAX_CONCURRENT = 2;
+export const scryptStats = ((globalThis as { [key: symbol]: unknown })[Symbol.for("nexusjutsu.scrypt")] ??=
+  { active: 0, peak: 0, waiting: [] }) as { active: number; peak: number; waiting: (() => void)[] };
+
+async function slot() {
+  if (scryptStats.active >= MAX_CONCURRENT) await new Promise<void>((resolve) => scryptStats.waiting.push(resolve));
+  else scryptStats.active++;
+  scryptStats.peak = Math.max(scryptStats.peak, scryptStats.active);
+  return () => {
+    const next = scryptStats.waiting.shift();
+    if (next) next(); // el hueco pasa directamente al siguiente: active no cambia
+    else scryptStats.active--;
+  };
+}
+
+async function derive(password: string, salt: Buffer, options: ScryptOptions) {
+  const release = await slot();
+  try {
+    return await new Promise<Buffer>((resolve, reject) => {
+      scrypt(password.normalize("NFC"), salt, KEY_LENGTH, { ...options, maxmem: MAX_MEMORY }, (error, key) => (error ? reject(error) : resolve(key)));
+    });
+  } finally {
+    release();
+  }
 }
 
 export async function hashPassword(password: string) {
