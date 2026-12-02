@@ -63,7 +63,7 @@ async function readList<T>(name: string): Promise<T[]> {
   return Array.isArray(value) ? (value as T[]) : [];
 }
 
-type Row = { id: string };
+type Row = { id: string; [key: string]: unknown };
 
 export function list<T extends Row = Row>(name: string): Promise<T[]> {
   return serialized(name, () => readList<T>(name));

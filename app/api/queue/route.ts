@@ -1,0 +1,18 @@
+import { fail } from "../../../lib/api.ts";
+import { apiAccess } from "../../../lib/http.ts";
+import { queue } from "../../../lib/library/generations.ts";
+import { resumeWatchers } from "../../../lib/library/watcher.ts";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(request: Request) {
+  const denied = apiAccess(request);
+  if (denied) return denied;
+  try {
+    void resumeWatchers();
+    return Response.json(await queue());
+  } catch (error) {
+    return fail(error, "No se pudo leer la cola.");
+  }
+}

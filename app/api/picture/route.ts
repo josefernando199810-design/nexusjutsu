@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { apiAccess, HttpError, IMAGE_SIGNATURE, readFormData, StoredFile, validateJobId, VIDEO_SIGNATURE } from "../../../lib/http.ts";
 import { canvasSize, isLink, MAX_SEED, type ApiGraph } from "../../../lib/simple.ts";
 import { listModels } from "../../../lib/comfy.ts";
+import { assertH3Allowed } from "../../../lib/licensing.ts";
 import { applyDescriber, DEFAULT_DESCRIBER } from "../../../lib/model.ts";
 import { applyDescription, applyFrameRelight, applyPictureVideoSettings, applyRelight, DEFAULT_PICTURE_VIDEO, parsePictureVideoSettings, pictureFrames, pictureLoras, solarLoraFiles, type PictureVideoSettings } from "../../../lib/picture.ts";
 
@@ -79,6 +80,8 @@ export async function POST(request: Request) {
     if (request.headers.get("Content-Type")?.startsWith("application/json")) {
       const body = await request.json();
       if (typeof body.prepared !== "string") throw new HttpError(400, "Prepare a picture first.");
+      // Preparar la imagen y describirla no usan H3; el movimiento (H3 o SolarRenderer sobre H3) sí.
+      if (body.describe !== true) await assertH3Allowed();
       const item = await history(body.prepared);
       const file = item?.outputs?.["21"]?.images?.[0];
       const source = item?.prompt?.[2];

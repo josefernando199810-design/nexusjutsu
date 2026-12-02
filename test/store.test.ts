@@ -21,8 +21,8 @@ test("insert, get, list, update y remove con ids aleatorios", async () => {
   const b = await store.insert<{ id: string; name: string }>("things", { name: "dos" });
   assert.match(a.id, /^[0-9a-f-]{36}$/);
   assert.notEqual(a.id, b.id);
-  assert.deepEqual((await store.list<{ name: string }>("things")).map((item) => item.name), ["uno", "dos"]);
-  assert.equal((await store.get<{ name: string }>("things", a.id))?.name, "uno");
+  assert.deepEqual((await store.list<{ id: string; name: string }>("things")).map((item) => item.name), ["uno", "dos"]);
+  assert.equal((await store.get<{ id: string; name: string }>("things", a.id))?.name, "uno");
   const updated = await store.update<{ id: string; name: string }>("things", a.id, { name: "UNO" });
   assert.equal(updated?.name, "UNO");
   assert.equal(updated?.id, a.id, "el id no se puede cambiar");
@@ -35,7 +35,7 @@ test("insert, get, list, update y remove con ids aleatorios", async () => {
 
 test("las escrituras concurrentes no se pierden y no quedan temporales", async () => {
   await Promise.all(Array.from({ length: 40 }, (_, i) => store.insert("many", { n: i })));
-  const items = await store.list<{ n: number }>("many");
+  const items = await store.list<{ id: string; n: number }>("many");
   assert.equal(items.length, 40);
   assert.deepEqual(items.map((item) => item.n).sort((x, y) => x - y), Array.from({ length: 40 }, (_, i) => i));
   assert.deepEqual((await readdir(join(dir, "db"))).filter((name) => name.endsWith(".tmp")), []);

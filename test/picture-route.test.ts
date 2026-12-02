@@ -6,6 +6,9 @@ import test from "node:test";
 import { GET, POST } from "../app/api/picture/route.ts";
 import type { ApiGraph } from "../lib/simple.ts";
 import { DEFAULT_PICTURE_VIDEO } from "../lib/picture.ts";
+import { useRegion } from "./region.ts";
+
+await useRegion();
 
 let calls = 0, uploads = 0;
 const prompts: ApiGraph[] = [];

@@ -6,10 +6,12 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fakeProxy } from "./proxy.ts";
+import { useRegion } from "./region.ts";
 
 // next/server has no exports map, so Node's ESM resolver needs the file name.
 register("data:text/javascript,export const resolve = (specifier, context, next) => next(specifier === 'next/server' ? 'next/server.js' : specifier, context);");
 
+await useRegion();
 const proxy = await fakeProxy();
 const temp = await mkdtemp(join(tmpdir(), "openjutsu-test-"));
 process.env.COMFY_BASE_URL = proxy.url;
