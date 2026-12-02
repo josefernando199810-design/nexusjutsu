@@ -157,6 +157,50 @@
 .credit-list a { color: var(--blue-ink); }
 .credit-list span { color: var(--text-2); }
 
+/* ---------- Cuenta (barra lateral), Entrar y Usuarios ---------- */
+.account { position: relative; }
+.account-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 10px; border-radius: var(--r-md); border: 1px solid var(--line); background: var(--surface-1); color: var(--text); text-align: left; transition: border-color var(--t-fast), background var(--t-fast); }
+.account-btn:hover { border-color: var(--line-2); background: var(--surface-2); }
+.account-avatar { width: 32px; height: 32px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--brand-soft); color: #dfe3ff; }
+.account-text { display: grid; min-width: 0; flex: 1; line-height: 1.25; }
+.account-text strong { font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.account-text span { font-size: var(--fs-xs); color: var(--text-3); }
+.account-caret { flex: none; color: var(--text-3); }
+.account-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 40; display: grid; gap: 2px; padding: 6px; border-radius: var(--r-md); background: var(--surface-2); border: 1px solid var(--line-2); box-shadow: 0 20px 50px -20px rgb(0 0 0 / 0.8); }
+.account-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--text-2); font-weight: 600; text-align: left; }
+.account-item:hover:not(:disabled) { background: var(--surface-3); color: var(--text); }
+.account-note { margin: 0; padding: 8px 10px; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.5; }
+.account-head { display: grid; gap: 2px; padding: 8px 10px 10px; margin-bottom: 4px; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.account-head span { font-size: var(--fs-xs); color: var(--text-3); }
+/* Pantallas bajas: la cuenta ocupa una sola línea para que todo el menú lateral siga viéndose sin desplazarse. */
+@media (max-height: 800px) and (min-width: 901px) {
+  .account-btn { min-height: 36px; padding: 3px 8px; }
+  .account-avatar { width: 28px; height: 28px; }
+  .account-btn .account-text span { display: none; }
+  .nav-link { height: 31px; }
+}
+@media (max-height: 740px) and (min-width: 901px) {
+  .nav-link { height: 29px; }
+}
+.is-collapsed .account-text, .is-collapsed .account-caret { display: none; }
+.is-collapsed .account-btn { justify-content: center; padding: 6px 0; }
+
+.auth { min-height: 100vh; display: grid; place-items: center; padding: 24px var(--gutter); }
+.auth-card { width: min(440px, 100%); display: grid; gap: 22px; padding: clamp(24px, 3vw, 36px); border-radius: var(--r-xl); background: var(--surface-1); border: 1px solid var(--line-2); box-shadow: 0 40px 120px -30px rgb(0 0 0 / 0.8); }
+.auth-card form { display: grid; gap: 16px; }
+.auth-head { display: grid; gap: 8px; }
+.auth-head h1 { font-size: clamp(26px, 2.2vw, 34px); letter-spacing: -0.03em; }
+.auth-head p { color: var(--text-2); }
+
+.user-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.user-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 12px 14px; border-radius: var(--r-md); background: var(--surface-2); }
+.user-row.is-disabled { opacity: 0.7; }
+.user-meta { display: grid; gap: 6px; min-width: 0; }
+.user-meta strong { overflow-wrap: anywhere; }
+.user-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; color: var(--text-3); font-size: var(--fs-xs); }
+.user-actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.user-form { display: grid; gap: 16px; max-width: 520px; }
+
 @media (max-width: 1100px) {
   .set-layout { grid-template-columns: 1fr; }
   .set-nav { position: static; display: flex; flex-wrap: wrap; }
@@ -165,6 +209,8 @@
   .job { grid-template-columns: 96px minmax(0, 1fr); }
   .job-thumb { width: 96px; }
   .job-actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .user-row { grid-template-columns: auto minmax(0, 1fr); }
+  .user-actions { grid-column: 1 / -1; justify-content: flex-start; }
 }
 @media (max-width: 700px) {
   .char-fields { grid-template-columns: 1fr; }
