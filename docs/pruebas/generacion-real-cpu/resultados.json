@@ -1,0 +1,46 @@
+{
+  "comfyui": "http://127.0.0.1:8188",
+  "downloads": [
+    {
+      "model": "real-esrgan-x4plus",
+      "file": "RealESRGAN_x4plus.safetensors",
+      "bytes": 66857836,
+      "sha256": "37f9a931c215f040aa6d50f711f2cb115f713c46df1d0d6469a8bd7bfe9a60bb"
+    },
+    {
+      "model": "birefnet",
+      "file": "birefnet.safetensors",
+      "bytes": 444473596,
+      "sha256": "9ab37426bf4de0567af6b5d21b16151357149139362e6e8992021b8ce356a154"
+    },
+    {
+      "model": "rife-4.26",
+      "file": "rife_v4.26.safetensors",
+      "bytes": 22674688,
+      "sha256": "151874592c877740e5db11522f4514df569eeafb0a0fcb2696f16e9e8d317c94"
+    }
+  ],
+  "results": [
+    {
+      "name": "Ampliar imagen ×4 (Real-ESRGAN x4plus)",
+      "ok": true,
+      "detail": "PNG 384x256, 3 canales",
+      "seconds": 2.15,
+      "file": "real-esrgan-x4plus-resultado.png"
+    },
+    {
+      "name": "Quitar fondo (BiRefNet)",
+      "ok": true,
+      "detail": "PNG RGBA 96x64, transparencia entre 0 y 255",
+      "seconds": 33.396,
+      "file": "birefnet-resultado.png"
+    },
+    {
+      "name": "Interpolar ×2 (RIFE 4.26)",
+      "ok": true,
+      "detail": "MP4 160x120, 15 fotogramas a 16 fps (entrada: 8 a 8 fps)",
+      "seconds": 1.327,
+      "file": "rife-4.26-resultado.mp4"
+    }
+  ]
+}

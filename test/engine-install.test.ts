@@ -147,7 +147,7 @@ test("resolvePortableAsset lee url, tamaño y digest del asset fijado", async ()
     { name: "otro.7z", browser_download_url: "http://x/otro", size: 1, digest: `sha256:${"cd".repeat(32)}` },
     { name: COMFYUI_PORTABLE_ASSET, browser_download_url: "http://x/comfy.7z", size: 2_000_000_000, digest },
   ]);
-  const asset = await resolvePortableAsset({ apiBase: github.base });
+  const asset = await resolvePortableAsset({ apiBase: github.base, pinnedSha256: null });
   assert.deepEqual(asset, { name: COMFYUI_PORTABLE_ASSET, url: "http://x/comfy.7z", size: 2_000_000_000, sha256: "ab".repeat(32) });
   assert.deepEqual(github.urls, [`/repos/comfyanonymous/ComfyUI/releases/tags/${COMFYUI_TAG}`]);
   github.close();
@@ -155,11 +155,11 @@ test("resolvePortableAsset lee url, tamaño y digest del asset fijado", async ()
 
 test("sin digest en GitHub, o sin el asset, la instalación se niega con un mensaje en español", async () => {
   const noDigest = await githubServer([{ name: COMFYUI_PORTABLE_ASSET, browser_download_url: "http://x/comfy.7z", size: 1 }]);
-  await assert.rejects(resolvePortableAsset({ apiBase: noDigest.base }), /no publicó una suma SHA-256/);
+  await assert.rejects(resolvePortableAsset({ apiBase: noDigest.base, pinnedSha256: null }), /no publicó una suma SHA-256/);
   noDigest.close();
   const noAsset = await githubServer([]);
-  await assert.rejects(resolvePortableAsset({ apiBase: noAsset.base }), /no incluye/);
-  await assert.rejects(resolvePortableAsset({ apiBase: noAsset.base, tag: "v0.0.0" }), /HTTP 404/);
+  await assert.rejects(resolvePortableAsset({ apiBase: noAsset.base, pinnedSha256: null }), /no incluye/);
+  await assert.rejects(resolvePortableAsset({ apiBase: noAsset.base, tag: "v0.0.0", pinnedSha256: null }), /HTTP 404/);
   noAsset.close();
 });
 
