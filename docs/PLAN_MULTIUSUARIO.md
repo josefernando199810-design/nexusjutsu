@@ -42,13 +42,13 @@ Acordado con el dueño del proyecto el 2026-12-02. Complementa a [RELEVO.md](../
    - «Restaurar recomendados» usa los recomendados que publica el administrador.
    - Un invitado puede enviar una configuración al administrador, que decide si la publica.
 
-6. **Cola por turnos.**
+6. ✅ **Cola por turnos.** *(Hecha el 2026-12-02.)* Las herramientas nuevas pasan por `lib/queue/scheduler.ts`: etapa `queued`, un solo trabajo activo contra ComfyUI, rotación entre dueños (el atendido hace más tiempo primero; FIFO dentro de cada dueño; uno solo va seguido), «Adelantar» de la administración (`POST /api/queue/[id]/adelantar`), cancelación en espera sin tocar ComfyUI y reanudación tras reiniciar (lo que esperaba sigue en la cola; lo que se ejecutaba queda fallido). `GET /api/queue` da `position`, `total` y `etaSeconds` sin revelar trabajos ajenos. `/cola` muestra «Turno N de M» y el tiempo aproximado; la administración ve el dueño y puede adelantar o cancelar. El modo clásico queda fuera, pero la cola espera mientras tiene un trabajo activo. Detalles en [DISENO_MULTIUSUARIO.md](DISENO_MULTIUSUARIO.md), «Notas de implementación (fases 6 y 7)».
    - Se muestra «turno N de M» con un tiempo estimado; se puede cerrar la app mientras se espera.
    - Hay turnos rotativos entre usuarios solo cuando varios esperan; un usuario solo ejecuta todos sus trabajos seguidos.
    - Límite de trabajos en cola por invitado, configurable por el administrador (por defecto 10).
    - El administrador puede adelantar o cancelar cualquier trabajo.
 
-7. **Límites para invitados.** Duración, resolución y pasos máximos, configurables por el administrador, para que nadie agote la VRAM y tumbe ComfyUI.
+7. ✅ **Límites para invitados.** *(Hecha el 2026-12-02.)* `settings.guestLimits` (`maxQueued` 10 por defecto; duración, lado largo y pasos sin límite por defecto), editable en Configuración → «Límites para invitados». Al crear o repetir: 429 si el invitado ya tiene el máximo de trabajos en la cola; 400 con el máximo si se pasa de duración, lado largo (incluida la ampliación) o pasos (solo Wan 2.2 5B y Qwen-Image-Edit, los únicos cuyos pasos dependen de la petición). La administración no tiene límites. 18 pruebas nuevas (`test/queue-order.test.ts`, `test/queue-scheduler.test.ts`, `test/guest-limits.test.ts`); `npm test` con 366 pruebas en verde y `npm run build` correcto.
 
 ## Decisiones abiertas del dueño
 - **Repositorio privado o público.** Si pasa a privado, Actions tiene minutos limitados (Windows cuenta doble) y `electron-updater` necesita configuración para Releases privadas.
