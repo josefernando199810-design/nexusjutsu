@@ -2,6 +2,7 @@ import { fail, readJson } from "../../../../lib/api.ts";
 import { requireAccess } from "../../../../lib/auth/access.ts";
 import { deleteUser, publicUsers, updateUser } from "../../../../lib/auth/users.ts";
 import { HttpError } from "../../../../lib/http.ts";
+import { deleteUserData, releaseUserData } from "../../../../lib/library/user-data.ts";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,9 +34,9 @@ export async function DELETE(request: Request, { params }: Context) {
     const files = new URL(request.url).searchParams.get("archivos") ?? "conservar";
     if (files !== "borrar" && files !== "conservar") throw new HttpError(400, "Indica si quieres borrar o conservar sus archivos (archivos=borrar o archivos=conservar).");
     await deleteUser(access.principal.userId, id);
-    // TODO(fase 4, propiedad de los datos): con archivos=borrar, eliminar las generaciones, personajes y proyectos con
-    // ownerId === id y sus carpetas (<outputsDir>/usuarios/<id>/ y <dataDir>/characters/usuarios/<id>/); con
-    // archivos=conservar, dejarlos sin dueño (solo los verá la administración). Hoy los datos aún no tienen dueño.
+    // La cuenta ya no existe (ni sus sesiones): se cancela lo que tenía en curso y se borran o se conservan sus datos.
+    if (files === "borrar") await deleteUserData(id);
+    else await releaseUserData(id);
     return Response.json({ ok: true, archivos: files });
   } catch (error) {
     return fail(error, "No se pudo eliminar la cuenta.");
