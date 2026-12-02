@@ -29,7 +29,7 @@ Acordado con el dueño del proyecto el 2026-12-02. Complementa a [RELEVO.md](../
    - No hay registro abierto. Las contraseñas se guardan con hash fuerte (scrypt de `node:crypto`, sin dependencias nativas). Los usuarios se guardan en JSON con escritura atómica en `NEXUSJUTSU_DATA_DIR`, nunca en el repositorio.
    - Al eliminar un usuario se elige si se conservan sus archivos.
 
-4. **Carpetas privadas por usuario.**
+4. ✅ **Carpetas privadas por usuario.** *(Hecha el 2026-12-02.)* Generaciones, personajes y proyectos tienen `ownerId`; un invitado solo ve y usa lo suyo (lo ajeno responde 404, también por id adivinado, archivo, cancelar, repetir, fotos y trabajos heredados), la administración ve todo y lo anterior sin dueño solo lo ve ella. Carpetas `usuarios/<id>/` en la biblioteca y en personajes. El modo clásico (`POST /api/jobs`, `/api/picture`) queda para administración. Eliminar una cuenta borra o conserva (sin dueño) sus datos. 19 pruebas nuevas en `test/ownership-*.test.ts`; `npm test` con 334 pruebas en verde y `npm run build` correcto. Detalles en [DISENO_MULTIUSUARIO.md](DISENO_MULTIUSUARIO.md), «Notas de implementación (fase 4)».
    - Las entradas, las salidas y la biblioteca van en una carpeta por usuario.
    - Cada trabajo queda ligado a su dueño en el servidor.
    - Todas las rutas de API (subida, descarga, progreso, cancelación, historial, biblioteca, personajes y proyectos) comprueban la propiedad.
