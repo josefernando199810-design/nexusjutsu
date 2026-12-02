@@ -15,10 +15,10 @@ export type PlacementKeyframe = { frame: number; x: number; y: number; width: nu
 
 export function parsePlacement(value: unknown): PlacementKeyframe[] {
   const points = typeof value === "string" ? JSON.parse(value) : value;
-  if (!Array.isArray(points) || !points.length) throw new Error("Draw an object placement area first.");
+  if (!Array.isArray(points) || !points.length) throw new Error("Dibuja primero el área donde va el objeto.");
   if (!points.every((p) => p && Number.isInteger(p.frame) && [p.x, p.y, p.width, p.height].every(Number.isFinite)
     && p.x >= 0 && p.y >= 0 && p.x < 1 && p.y < 1 && p.width > 0 && p.height > 0
-    && p.x + p.width <= 1 + 1e-6 && p.y + p.height <= 1 + 1e-6)) throw new Error("Keep the placement area inside the video frame.");
+    && p.x + p.width <= 1 + 1e-6 && p.y + p.height <= 1 + 1e-6)) throw new Error("Mantén el área dentro del encuadre del vídeo.");
   return points.map(({ frame, x, y, width, height }) => ({ frame, x, y, width, height })).sort((a, b) => a.frame - b.frame);
 }
 
@@ -26,24 +26,24 @@ export type PaintKeyframe = { frame: number; width: number; height: number; runs
 
 export function parsePaint(value: unknown): PaintKeyframe[] {
   if (value === null || value === undefined || value === "") return [];
-  if (typeof value === "string" && value.length > 512 * 1024) throw new Error("Paint keyframes must total no more than 512 KB.");
+  if (typeof value === "string" && value.length > 512 * 1024) throw new Error("Los fotogramas clave pintados no pueden pesar más de 512 KB en total.");
   const points = typeof value === "string" ? JSON.parse(value) : value;
-  if (!Array.isArray(points) || points.length > 64) throw new Error("Use at most 64 painted keyframes.");
+  if (!Array.isArray(points) || points.length > 64) throw new Error("Usa como máximo 64 fotogramas clave pintados.");
   const frames = new Set<number>();
   const result = points.map((p): PaintKeyframe => {
     if (!p || !Number.isInteger(p.frame) || p.frame < 0 || frames.has(p.frame)
       || ![p.width, p.height].every((n) => Number.isInteger(n) && n >= 1 && n <= 256)
-      || !Array.isArray(p.runs) || p.runs.length % 2 || p.runs.length > p.width * p.height * 2) throw new Error("Invalid painted keyframe.");
+      || !Array.isArray(p.runs) || p.runs.length % 2 || p.runs.length > p.width * p.height * 2) throw new Error("Fotograma clave pintado no válido.");
     let end = 0;
     for (let i = 0; i < p.runs.length; i += 2) {
       const [start, length] = p.runs.slice(i, i + 2);
-      if (!Number.isInteger(start) || !Number.isInteger(length) || start < end || length <= 0 || start + length > p.width * p.height) throw new Error("Paint runs must be ordered and inside the mask.");
+      if (!Number.isInteger(start) || !Number.isInteger(length) || start < end || length <= 0 || start + length > p.width * p.height) throw new Error("Los tramos pintados deben estar ordenados y dentro de la máscara.");
       end = start + length;
     }
     frames.add(p.frame);
     return { frame: p.frame, width: p.width, height: p.height, runs: [...p.runs] };
   });
-  if (JSON.stringify(result).length > 512 * 1024) throw new Error("Paint keyframes must total no more than 512 KB.");
+  if (JSON.stringify(result).length > 512 * 1024) throw new Error("Los fotogramas clave pintados no pueden pesar más de 512 KB en total.");
   return result.sort((a, b) => a.frame - b.frame);
 }
 

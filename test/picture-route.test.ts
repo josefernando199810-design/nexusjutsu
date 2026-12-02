@@ -213,7 +213,7 @@ test("missing SolarRenderer nodes and unlisted paths fail before copying the ima
   const count = prompts.length, copied = uploads;
   solarInstalled = false;
   const missing = await render("picture-1", DEFAULT_PICTURE_VIDEO);
-  assert.equal(missing.status, 400); assert.match((await missing.json()).error, /Install the SolarRenderer/);
+  assert.equal(missing.status, 400); assert.match((await missing.json()).error, /Instala los nodos personalizados de SolarRenderer/);
   solarInstalled = true;
   assert.equal((await render("picture-1", { ...DEFAULT_PICTURE_VIDEO, solarControl: "../outside.safetensors" })).status, 400);
   assert.equal(uploads, copied); assert.equal(prompts.length, count);

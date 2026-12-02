@@ -23,7 +23,7 @@ export const VIDEO = "Source video (people get replaced)";
 
 export function nodeByTitle(graph: ApiGraph, title: string) {
   const ids = Object.keys(graph).filter((id) => graph[id]._meta?.title === title);
-  if (ids.length !== 1) throw new Error(`Expected one "${title}" node in the workflow, found ${ids.length}.`);
+  if (ids.length !== 1) throw new Error(`Se esperaba un nodo "${title}" en el workflow y hay ${ids.length}.`);
   return ids[0];
 }
 
@@ -39,7 +39,7 @@ function ordinal(i: number, count: number) {
 export function pruneAdvanced(source: ApiGraph, pictures: number, settings: AdvancedSettings): ApiGraph {
   const graph: ApiGraph = structuredClone(source);
   const available = pictureCount(graph);
-  if (pictures < 1 || pictures > available) throw new Error(`This mode takes 1-${available} character photos.`);
+  if (pictures < 1 || pictures > available) throw new Error(`Este modo admite de 1 a ${available} fotos de personaje.`);
 
   const removed = new Set<string>();
   // Unused pictures: the photo, its shrink and its describer go; inputs that read them are dropped.
@@ -64,7 +64,7 @@ export function pruneAdvanced(source: ApiGraph, pictures: number, settings: Adva
       if (!isLink(value) || !removed.has(value[0])) continue;
       if (bypass.has(value[0])) node.inputs[name] = bypass.get(value[0]);
       else if (/^picture_\d/.test(name) || name.startsWith("ref_images.")) delete node.inputs[name];
-      else throw new Error(`Node ${id}.${name} still links to removed node ${value[0]}.`);
+      else throw new Error(`El nodo ${id}.${name} sigue enlazado al nodo eliminado ${value[0]}.`);
     }
   }
   if (!settings.noLipSync) dropNoLipSync(graph);

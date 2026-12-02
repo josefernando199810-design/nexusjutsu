@@ -38,7 +38,7 @@ let unique = 0;
 const mp4 = () => new File([new Uint8Array([0, 0, 0, 0x18]), "ftypisom", `clip ${++unique}`], "clip.mp4", { type: "video/mp4" });
 const png = () => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), `photo ${++unique}`], "photo.png", { type: "image/png" });
 const SIMPLE = { mode: "simple", role: "una bailarina", resolution: "480p", motion: "512", seed: "1", clip_seconds: "6", steps: "8", model: "base.safetensors" };
-const params = (id: string, extra: object = {}) => ({ params: Promise.resolve({ id, ...extra }) });
+const params = <T extends object = object>(id: string, extra?: T) => ({ params: Promise.resolve({ id, ...extra } as { id: string } & T) });
 
 function post(fields: Record<string, string | File>) {
   const form = new FormData();

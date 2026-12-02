@@ -13,7 +13,7 @@ const photo = await import("../app/api/characters/[id]/photos/[file]/route.ts");
 
 const url = (path: string) => `http://127.0.0.1:3000${path}`;
 const json = (method: string, path: string, body: unknown) => new Request(url(path), { method, body: JSON.stringify(body), headers: { "Content-Type": "application/json" } });
-const params = (value: object) => ({ params: Promise.resolve(value) });
+const params = <T extends object>(value: T) => ({ params: Promise.resolve(value) });
 let unique = 0;
 const png = (extra = 0) => new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), `foto ${++unique}`, "x".repeat(extra)], "mi foto.png", { type: "image/png" });
 const jpg = () => new File([new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), `jpg ${++unique}`], "cara.jpg", { type: "image/jpeg" });

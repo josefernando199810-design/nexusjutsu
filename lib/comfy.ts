@@ -75,8 +75,8 @@ function jobErrorMessage(error: unknown) {
     ? (Reflect.get(error, "message") as string)
     : typeof error === "string" ? error : "";
   const missingNode = message.match(/Node ['"]([^'"]+)['"] not found/i)?.[1];
-  if (missingNode) return `ComfyUI is missing the "${missingNode}" node. Install the custom nodes listed in the README and restart ComfyUI.`;
-  return message || "ComfyUI could not run this workflow. Check the ComfyUI console.";
+  if (missingNode) return `A ComfyUI le falta el nodo "${missingNode}". Instala los nodos personalizados que indica el README y reinicia ComfyUI.`;
+  return message || "ComfyUI no pudo ejecutar este workflow. Revisa la consola de ComfyUI.";
 }
 
 export function publicJob(job: Job): PublicJob {
@@ -250,17 +250,17 @@ export async function submitPeople(video: StoredFile, section: Section, roles: s
 export async function comfyUi(path: string, timeout: number) {
   const url = (process.env.COMFYUI_URL?.trim() || "http://127.0.0.1:8188").replace(/\/+$/, "");
   const response = await fetch(`${url}${path}`, { cache: "no-store", signal: AbortSignal.timeout(timeout) });
-  if (!response.ok) throw new Error(`ComfyUI answered ${path} with HTTP ${response.status}.`);
+  if (!response.ok) throw new Error(`ComfyUI respondió a ${path} con HTTP ${response.status}.`);
   return response.json();
 }
 
-export const MODELS_UNAVAILABLE = "Could not read the model lists from ComfyUI. Make sure it is running and COMFYUI_URL points to it, then try again.";
+export const MODELS_UNAVAILABLE = "No se pudieron leer las listas de modelos de ComfyUI. Comprueba que está en marcha y que COMFYUI_URL apunta a él, e inténtalo de nuevo.";
 
 // The pickers read ComfyUI's own node info; when that fails, the page falls back to typed file names.
 export async function listModels(): Promise<ModelFiles> {
   const options = async (node: string, input: string) => {
     const names = (await comfyUi(`/object_info/${node}`, 5000))?.[node]?.input?.required?.[input]?.[0];
-    if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) throw new Error(`ComfyUI sent no ${input} list.`);
+    if (!Array.isArray(names) || names.some((name) => typeof name !== "string")) throw new Error(`ComfyUI no envió la lista ${input}.`);
     return names as string[];
   };
   try {
@@ -297,7 +297,7 @@ export async function getOutput(jobId: string, outputId: string, range: string |
   // A running job lists no outputs yet; its mask previews arrive as live output events, so any other id must name an
   // asset this job produced. Uploaded inputs have no producing job.
   const asset = output ? null : await low().getAsset(outputId).catch(() => null);
-  if (!output && (!asset || asset.job_id !== job.id)) throw new HttpError(404, "This job has no such output.");
+  if (!output && (!asset || asset.job_id !== job.id)) throw new HttpError(404, "Este trabajo no tiene esa salida.");
   const { url } = output ? await output.getDownloadUrl() : await low().getAssetContentUrl(outputId);
   return { name: output?.name ?? asset?.file_path ?? outputId, response: await fetch(url, { headers: range ? { Range: range } : {} }) };
 }

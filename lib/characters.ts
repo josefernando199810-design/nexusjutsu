@@ -148,7 +148,7 @@ export async function createFromRequest(request: Request) {
   try {
     const name = cleanName(upload.form.get("name"));
     const description = cleanDescription(upload.form.get("description") ?? "");
-    const files = upload.form.getAll("photo").filter((entry) => entry instanceof StoredFile && entry.size > 0);
+    const files = upload.form.getAll("photo").filter((entry): entry is StoredFile => entry instanceof StoredFile && entry.size > 0);
     if (files.length > MAX_PHOTOS) throw new HttpError(400, `Un personaje admite como máximo ${MAX_PHOTOS} fotos.`);
     if (files.some((file) => file.size > MAX_PHOTO_BYTES)) throw new HttpError(413, "Cada foto debe pesar como máximo 25 MB.");
     const character = await createCharacter(name, description);

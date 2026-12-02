@@ -177,7 +177,7 @@ test("the fit check gets the placement and tracks people in the part", () => {
   assert.equal(node(pruned, "Check the fit").inputs.placement, JSON.stringify(placement));
   assert.equal(node(pruned, "SAM: people").inputs.text, "person");
   assert.equal(node(fit, "Check the fit").inputs.placement, "", "the source graph is not modified");
-  assert.throws(() => pruneFit(fit, []), /placement area/);
+  assert.throws(() => pruneFit(fit, []), /área donde va el objeto/);
 });
 
 
