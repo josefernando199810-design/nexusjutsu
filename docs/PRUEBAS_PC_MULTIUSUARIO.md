@@ -17,6 +17,7 @@ Lista para comprobar en el PC del dueño lo programado en las fases 2 a 7 (ver [
 - [ ] **Configuración → Mis dispositivos:** activa el ajuste (puerto 47860) y **reinicia la app**. El estado dice «activo en el puerto 47860».
 - [ ] En una terminal del PC: `tailscale serve --bg 47860`. **Nunca `tailscale funnel`.**
 - [ ] En el celular, con Tailscale activado, abre `https://<nombre-del-pc>.<tu-red>.ts.net`. Debe aparecer **Entrar**.
+- [ ] Al entrar por primera vez con la contraseña que dio la administración, aparece el diálogo «Cambiar contraseña» sin X de cierre y con el texto «Tu contraseña es temporal. Elige una nueva para continuar.»; no deja usar nada más hasta cambiarla, y después todo funciona.
 - [ ] Una contraseña incorrecta da error; tras varios intentos, pide esperar.
 - [ ] Entra como `amigo1`. El menú **no** muestra Modelos de IA, Configuración ni Usuarios.
 - [ ] Escribir a mano `/modelos` o `/usuarios` en la dirección te devuelve a Inicio.

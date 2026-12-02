@@ -2,7 +2,7 @@
 
 // Usuarios (solo administración): asistente para crear la cuenta de administración principal y gestión de cuentas.
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { PublicUser, Role } from "../../lib/auth/users.ts";
 import type { Me } from "../shell/AccountMenu.tsx";
 import { api, errorText, useRemote } from "../ui/api.ts";
@@ -86,7 +86,7 @@ export function Users() {
   const [files, setFiles] = useState<"conservar" | "borrar">("conservar");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useState<ReactNode>(null);
   const self = me.data?.principal.userId ?? null;
 
   function open(next: Editing) {
@@ -94,7 +94,7 @@ export function Users() {
     setEditing(next);
   }
 
-  async function run(work: () => Promise<unknown>, done: string) {
+  async function run(work: () => Promise<unknown>, done: ReactNode) {
     setBusy(true); setError(null); setMessage(null);
     try { await work(); setEditing(null); setMessage(done); users.reload(); }
     catch (err) { setError(errorText(err)); }
@@ -107,7 +107,7 @@ export function Users() {
   function submitDialog() {
     if (!editing) return;
     if (editing.kind !== "delete" && password !== repeat) { setError("Las dos contraseñas no coinciden."); return; }
-    if (editing.kind === "new") run(() => api.post("/api/users", { username, password, role }), `Cuenta «${username.trim().toLowerCase()}» creada.`);
+    if (editing.kind === "new") run(() => api.post("/api/users", { username, password, role }), <>Cuenta «{username.trim().toLowerCase()}» creada con la contraseña temporal <strong>{password}</strong>. Dale esta contraseña a tu amigo: la cambiará al entrar por primera vez.</>);
     if (editing.kind === "reset") patch(editing.user, { password }, `Contraseña de «${editing.user.username}» restablecida. Tendrá que cambiarla al entrar.`);
     if (editing.kind === "delete") run(() => api.del(`/api/users/${encodeURIComponent(editing.user.id)}?archivos=${files}`), `Cuenta «${editing.user.username}» eliminada.`);
   }

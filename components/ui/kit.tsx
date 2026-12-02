@@ -101,8 +101,8 @@ export function LinkButton({ href, children, variant = "primary", size = "md", i
 }
 
 /** Diálogo modal nativo (<dialog>): gestiona el foco, Escape y el fondo. */
-export function Dialog({ open, onClose, title, children, wide = false, className = "" }: {
-  open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; className?: string;
+export function Dialog({ open, onClose, title, children, wide = false, className = "", closable = true }: {
+  open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; className?: string; closable?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -123,7 +123,7 @@ export function Dialog({ open, onClose, title, children, wide = false, className
         <div className="dialog-inner">
           <header className="dialog-head">
             <h2 id={titleId}>{title}</h2>
-            <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Icon name="close" /></button>
+            {closable && <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar"><Icon name="close" /></button>}
           </header>
           {children}
         </div>

@@ -84,8 +84,9 @@ const activeAdmins = (users: User[]) => users.filter((user) => user.role === "ad
 /**
  * Crea una cuenta. `first: true` (solo POST /api/auth/setup) exige que no haya ninguna; en otro caso exige que ya
  * exista el administrador principal, para que nadie pueda saltarse el asistente creando antes una cuenta de invitado.
+ * `temporary: true` (cuentas que crea la administración) marca la contraseña como temporal: se cambia al entrar.
  */
-export async function createUser(input: { username: unknown; password: unknown; role: unknown }, { first = false } = {}) {
+export async function createUser(input: { username: unknown; password: unknown; role: unknown }, { first = false, temporary = false } = {}) {
   const username = normalizeUsername(input.username);
   const password = validatePassword(input.password);
   const role = first ? "admin" : validateRole(input.role);
@@ -95,7 +96,7 @@ export async function createUser(input: { username: unknown; password: unknown; 
     if (first && users.length > 0) throw new HttpError(409, "Ya existe una cuenta de administración. Entra con ella para gestionar las demás.");
     if (!first && users.length === 0) throw new HttpError(409, "Primero crea tu cuenta de administrador en Usuarios.");
     if (users.some((user) => user.id === username)) throw new HttpError(409, `Ya existe una cuenta llamada «${username}».`);
-    created = { id: username, username, role, passwordHash, disabled: false, createdAt: new Date().toISOString() };
+    created = { id: username, username, role, passwordHash, disabled: false, createdAt: new Date().toISOString(), ...(temporary && !first ? { mustChangePassword: true } : {}) };
     users.push(created);
   });
   return created! as User;

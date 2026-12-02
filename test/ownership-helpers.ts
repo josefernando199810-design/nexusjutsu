@@ -58,12 +58,27 @@ let adminCookie: string | null = null;
 /** Administración sin cuenta (equipo local sin cuentas, contraseña Basic o desarrollo): para crear registros sin dueño. */
 export const LEGACY_ADMIN = { kind: "dev", role: "admin", userId: null, username: null } as const;
 
+/**
+ * Reproduce el flujo real de una cuenta creada por la administración: nace con contraseña temporal (entra, pero todo da
+ * 403 hasta cambiarla), así que se inicia sesión con la temporal y se cambia por `password` vía PUT /api/auth/password.
+ * Devuelve la cookie válida resultante.
+ */
 export async function createGuest(username: string, password = "contraseña-invitado") {
   const users = await import("../app/api/users/route.ts");
-  const body = { username, password, role: "guest" };
+  const temporary = `${password}-temporal`;
+  const body = { username, password: temporary, role: "guest" };
   const created = await users.POST(adminCookie ? remote(adminCookie, "/api/users", { method: "POST", body }) : local("/api/users", { method: "POST", body }));
   assert.equal(created.status, 201, await created.clone().text());
-  return signIn(username, password);
+  return changeTemporaryPassword(username, temporary, password);
+}
+
+/** Entra con la contraseña temporal y la cambia por la definitiva; devuelve la cookie de la sesión nueva. */
+export async function changeTemporaryPassword(username: string, temporary: string, password: string) {
+  const password_ = await import("../app/api/auth/password/route.ts");
+  const cookie = await signIn(username, temporary);
+  const changed = await password_.PUT(remote(cookie, "/api/auth/password", { method: "PUT", body: { current: temporary, password } }));
+  assert.equal(changed.status, 200, await changed.clone().text());
+  return changed.headers.get("Set-Cookie")!.split(";")[0];
 }
 
 /** Crea el administrador principal y dos invitados, y devuelve sus cookies. */

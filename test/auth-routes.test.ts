@@ -96,9 +96,15 @@ async function usersRouteList() {
 }
 
 test("inicio de sesión: cookie, Secure por https, errores claros y espera progresiva", async () => {
-  const created = await usersRoute.POST(asOwner("/api/users", { method: "POST", body: { username: "amigo", password: "contraseña-2", role: "guest" } }));
+  const created = await usersRoute.POST(asOwner("/api/users", { method: "POST", body: { username: "amigo", password: "temporal-amigo", role: "guest" } }));
   assert.equal(created.status, 201);
-  assert.ok(!("passwordHash" in (await created.json())));
+  const createdBody = await created.json();
+  assert.ok(!("passwordHash" in createdBody));
+  assert.equal(createdBody.mustChangePassword, true, "la cuenta creada por la administración nace con contraseña temporal");
+  // Primer acceso real: entra con la temporal y la cambia por la que usan el resto de pruebas.
+  const firstSession = await signIn("amigo", "temporal-amigo", "100.64.0.59");
+  const firstChange = await password.PUT(remote("/api/auth/password", { method: "PUT", body: { current: "temporal-amigo", password: "contraseña-2" }, headers: { "X-Forwarded-For": "100.64.0.59" } }, firstSession));
+  assert.equal(firstChange.status, 200, await firstChange.clone().text());
 
   const ok = await login.POST(remote("/api/auth/login", { method: "POST", body: { username: " AMIGO ", password: "contraseña-2" } }));
   assert.equal(ok.status, 200);
@@ -253,4 +259,38 @@ test("detrás de tailscale serve: Host pc.tail1234.ts.net, con y sin X-Forwarded
   assert.equal((await projects.POST(req("/api/projects", { ...withProto, Origin: "https://atacante.example" }, "POST", { name: "x" }))).status, 403);
   const anon = await proxy(new Request(`${LOCAL}/biblioteca`, { headers: { Host: host, "X-Forwarded-Proto": "https" } }));
   assert.equal(anon.headers.get("Location"), `${origin}/entrar?next=%2Fbiblioteca`);
+});
+
+test("cuenta creada por la administración: login, 403 en todo salvo me/password/logout y acceso normal tras cambiarla", async () => {
+  const created = await usersRoute.POST(asOwner("/api/users", { method: "POST", body: { username: "nueva", password: "temporal-nueva", role: "guest" } }));
+  assert.equal(created.status, 201);
+  assert.equal((await created.json()).mustChangePassword, true);
+
+  const cookie = await signIn("nueva", "temporal-nueva", "100.64.0.80");
+  assert.equal((await me.GET(remote("/api/auth/me", {}, cookie))).status, 200);
+  assert.equal((await (await me.GET(remote("/api/auth/me", {}, cookie))).json()).mustChangePassword, true);
+  for (const [name, response] of [
+    ["GET /api/settings", await settings.GET(remote("/api/settings", {}, cookie))],
+    ["GET /api/projects", await projects.GET(remote("/api/projects", {}, cookie))],
+    ["GET /api/engine", await engine.GET(remote("/api/engine", {}, cookie))],
+  ] as [string, Response][]) {
+    assert.equal(response.status, 403, name);
+    assert.equal((await response.json()).error, "Cambia tu contraseña temporal para continuar.", name);
+  }
+
+  const changed = await password.PUT(remote("/api/auth/password", { method: "PUT", body: { current: "temporal-nueva", password: "contraseña-nueva" }, headers: { "X-Forwarded-For": "100.64.0.80" } }, cookie));
+  assert.equal(changed.status, 200, await changed.clone().text());
+  const fresh = cookieOf(changed);
+  assert.equal((await (await me.GET(remote("/api/auth/me", {}, fresh))).json()).mustChangePassword, false);
+  assert.equal((await settings.GET(remote("/api/settings", {}, fresh))).status, 200);
+  assert.equal((await projects.GET(remote("/api/projects", {}, fresh))).status, 200);
+  assert.equal((await logout.POST(remote("/api/auth/logout", { method: "POST" }, fresh))).status, 200);
+});
+
+test("el administrador principal del asistente no queda marcado con contraseña temporal", async () => {
+  const owner = await signIn("duenio", "contraseña-1", "100.64.0.81");
+  assert.equal((await (await me.GET(remote("/api/auth/me", {}, owner))).json()).mustChangePassword, false);
+  const list = (await (await usersRoute.GET(asOwner("/api/users"))).json()) as { id: string; mustChangePassword?: boolean }[];
+  assert.notEqual(list.find((user) => user.id === "duenio")?.mustChangePassword, true);
+  assert.equal(list.find((user) => user.id === "nueva")?.mustChangePassword, false);
 });

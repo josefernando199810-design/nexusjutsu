@@ -15,6 +15,7 @@ delete process.env.NEXUSJUTSU_SESSION_TOKEN;
 const login = await import("../app/api/auth/login/route.ts");
 const setup = await import("../app/api/auth/setup/route.ts");
 const usersRoute = await import("../app/api/users/route.ts");
+const passwordRoute = await import("../app/api/auth/password/route.ts");
 const presets = await import("../app/api/configuraciones/route.ts");
 const preset = await import("../app/api/configuraciones/[id]/route.ts");
 const recommend = await import("../app/api/configuraciones/[id]/recomendar/route.ts");
@@ -45,11 +46,18 @@ assert.equal(created.status, 201);
 // no es administración (revisión de seguridad, punto 7).
 const setupCookie = created.headers.get("Set-Cookie")!.split(";")[0];
 for (const name of ["ana", "beto", "carla"]) {
-  assert.equal((await usersRoute.POST(as("/api/users", { method: "POST", body: { username: name, password: "contraseña-2", role: "guest" } }, setupCookie))).status, 201);
+  assert.equal((await usersRoute.POST(as("/api/users", { method: "POST", body: { username: name, password: "temporal-2-abc", role: "guest" } }, setupCookie))).status, 201);
 }
-const ana = await signIn("ana", "contraseña-2");
-const beto = await signIn("beto", "contraseña-2");
-const carla = await signIn("carla", "contraseña-2");
+// Las cuentas que crea la administración nacen con contraseña temporal: se cambia antes de usarlas.
+async function firstLogin(username: string) {
+  const temporary = await signIn(username, "temporal-2-abc");
+  const changed = await passwordRoute.PUT(as("/api/auth/password", { method: "PUT", body: { current: "temporal-2-abc", password: "contraseña-2" } }, temporary));
+  assert.equal(changed.status, 200, await changed.clone().text());
+  return changed.headers.get("Set-Cookie")!.split(";")[0];
+}
+const ana = await firstLogin("ana");
+const beto = await firstLogin("beto");
+const carla = await firstLogin("carla");
 const adminCookie = await signIn("duenio", "contraseña-1");
 
 const params = { quality: "high", format: "16:9", variations: 2, options: {} };

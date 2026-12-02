@@ -106,10 +106,10 @@ export function AccountMenu({ me, collapsed, onChanged }: { me: Me; collapsed: b
         </div>
       )}
 
-      <Dialog open={changing} onClose={closeChange} title="Cambiar contraseña">
+      <Dialog open={changing} onClose={closeChange} title="Cambiar contraseña" closable={!mustChange}>
         <form onSubmit={(e) => { e.preventDefault(); changePassword(); }}>
           <div className="dialog-body">
-            {me.mustChangePassword && !done && <Notice tone="warn">La administración restableció tu contraseña. Elige una nueva para seguir.</Notice>}
+            {me.mustChangePassword && !done && <Notice tone="warn">Tu contraseña es temporal. Elige una nueva para continuar.</Notice>}
             {done ? (
               <Notice tone="ok">Contraseña cambiada. Las demás sesiones abiertas con esta cuenta se han cerrado.</Notice>
             ) : (

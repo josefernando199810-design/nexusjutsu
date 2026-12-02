@@ -15,13 +15,13 @@ export async function GET(request: Request) {
   }
 }
 
-// No hay registro abierto: solo la administración crea cuentas.
+// No hay registro abierto: solo la administración crea cuentas, siempre con contraseña temporal (se cambia al entrar).
 export async function POST(request: Request) {
   const access = await requireAccess(request, { admin: true });
   if (access.response) return access.response;
   try {
     const body = await readJson(request);
-    const user = await createUser({ username: body.username, password: body.password, role: body.role ?? "guest" });
+    const user = await createUser({ username: body.username, password: body.password, role: body.role ?? "guest" }, { temporary: true });
     return Response.json(toPublic(user), { status: 201 });
   } catch (error) {
     return fail(error, "No se pudo crear la cuenta.");
