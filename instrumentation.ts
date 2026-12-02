@@ -20,4 +20,8 @@ export async function register() {
       process.exit(1);
     }
   }
+  // Motor gestionado (lo activa la app de escritorio): arranca ComfyUI en segundo plano, sin bloquear el arranque de Next.
+  if (process.env.NEXT_RUNTIME === "nodejs" && process.env.NEXUSJUTSU_MANAGED_ENGINE === "1") {
+    void import("./lib/engine/supervisor.ts").then((engine) => engine.startManagedEngine()).catch(() => undefined);
+  }
 }
