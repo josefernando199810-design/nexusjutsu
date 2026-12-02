@@ -20,7 +20,7 @@ extraResources:
   - from: build/server
     to: server
     # Sin filtro explícito electron-builder omite node_modules dentro de extraResources (el servidor los necesita).
-    filter: ["**/*"]
+    filter: ["**/*", "node_modules/**/*", "**/node_modules/**/*"]
   - from: patch_proxy.py
     to: patch_proxy.py
 
