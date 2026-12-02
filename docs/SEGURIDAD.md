@@ -127,3 +127,25 @@ instalarse. Recomendado además: publicar releases solo desde un `environment` d
   25.01 verificado por SHA-256 en `build/prepare-server.mjs` (descarga fijada desde 7-zip.org o GitHub de ip7z) y usarlo
   en lugar de 7zip-bin; no se hizo aquí porque requiere descargar y verificar el binario oficial.
 - **nvidia-smi (B3):** en Windows solo se ejecuta por ruta absoluta (System32 o la carpeta NVSMI).
+
+## Revisión de seguridad del modo multiusuario (fases 3 a 7)
+
+Hallazgos de una revisión independiente y su estado. Detalle técnico y pruebas en `docs/DISENO_MULTIUSUARIO.md`,
+«Correcciones de la revisión de seguridad» (`test/security-queue.test.ts` y `test/security-auth.test.ts`).
+
+| # | Gravedad | Hallazgo | Estado |
+|---|---|---|---|
+| 1 | Alta | El registro manual (`POST /api/generations` con JSON) podía crear un trabajo «en espera» que el planificador ejecutaba sin cola, límites, licencia ni modelo instalado, y con la detección de otro usuario | Corregido: registro manual solo de administración, solo etapas terminales y sin claves reservadas; la cola solo ejecuta lo encolado por el servidor (`queuedAt`); la ejecución revalida la detección; un registro a medias no impide liberar la VRAM |
+| 2 | Media | Carrera en `maxQueued` (comprobar y crear no eran atómicos) | Corregido: cerrojo por dueño que abarca comprobación y creación |
+| 3 | Media/baja | Un invitado podía llenar el disco (subidas de hasta 512 MB leídas antes de comprobar nada) | Corregido: hueco y cuota antes de leer; `maxUploadMB` (200 por defecto) y `maxStorageGB` (sin límite por defecto) |
+| 4 | Baja | La contraseña temporal solo se exigía en la interfaz | Corregido: la API responde 403 salvo sesión, cambio de contraseña y salir |
+| 5 | Baja | Rutas del equipo, acceso remoto y autor de configuraciones visibles para invitados | Corregido: vistas reducidas de ajustes, sistema y configuraciones |
+| 6 | Baja | Sesiones ilimitadas y scrypt sin límite de concurrencia | Corregido: 10 sesiones por usuario; 2 cálculos scrypt a la vez |
+| 7 | Media (fuera de Electron) | Sin token ni contraseña, una petición a través de un proxy era administración («dev») | Corregido: «dev» solo sin cuentas y sin proxy; aviso al arrancar si hay cuentas sin token ni contraseña |
+| 8 | Baja | Una creación en curso podía dejar registros con el `ownerId` de una cuenta recién borrada | Corregido: la cuenta se comprueba dentro de la cola del almacén al insertar |
+| 9 | Baja | Un proceso local podía falsificar `X-Forwarded-For` para repartir sus intentos de inicio de sesión | Corregido en lo razonable: sin `X-Forwarded-Proto: https` todos cuentan como el cliente «local» |
+
+**Riesgos residuales:** un proxy local que no añade `X-Forwarded-*` ni `Forwarded` y reescribe `Host` no se distingue de
+una petición local (por eso, con cuentas, ninguna petición sin sesión es administración); un proceso local que falsifica
+también `X-Forwarded-Proto: https` puede repartir sus intentos (queda la bolsa común de 20 fallos); la cuota de
+almacenamiento se comprueba al empezar un trabajo, no mientras produce resultados.
