@@ -1,0 +1,133 @@
+[
+  {
+    "id": "tiny-a",
+    "name": "Tiny A",
+    "vendor": "Prueba",
+    "family": "prueba",
+    "description": "Modelo de prueba.",
+    "tasks": [
+      "text-to-image"
+    ],
+    "files": [
+      {
+        "url": "http://127.0.0.1:{{PORT}}/files/shared-vae.bin",
+        "folder": "vae",
+        "filename": "shared-vae.bin",
+        "sizeBytes": 300000,
+        "sha256": "4c057e14f7b3d31e817c87c7d77b90da08cfdb36ee5e3e7f6d2bf63a3a83a963"
+      },
+      {
+        "url": "http://127.0.0.1:{{PORT}}/files/tiny-a.bin",
+        "folder": "diffusion_models",
+        "filename": "tiny-a.bin",
+        "sizeBytes": 700000,
+        "sha256": "da83a71efd0f99bbf02503f633ffc1f7e10cdb372df22a4f896b58ec045e6cdc"
+      }
+    ],
+    "vramMinMB": 8192,
+    "vramRecMB": 12288,
+    "ramMinMB": 16384,
+    "estimatesSource": "aproximación de prueba",
+    "quality": 3,
+    "speed": 4,
+    "license": {
+      "name": "Apache-2.0",
+      "url": "https://example.test/license",
+      "kind": "open",
+      "personalUse": true,
+      "commercialUse": "yes",
+      "commercialNote": null,
+      "excludedRegions": [],
+      "verifiedAt": "2026-12-02"
+    },
+    "preview": null,
+    "previewCredit": null,
+    "comfyTemplate": null
+  },
+  {
+    "id": "tiny-b",
+    "name": "Tiny B",
+    "vendor": "Prueba",
+    "family": "prueba",
+    "description": "Modelo de prueba.",
+    "tasks": [
+      "text-to-image"
+    ],
+    "files": [
+      {
+        "url": "http://127.0.0.1:{{PORT}}/files/shared-vae.bin",
+        "folder": "vae",
+        "filename": "shared-vae.bin",
+        "sizeBytes": 300000,
+        "sha256": "4c057e14f7b3d31e817c87c7d77b90da08cfdb36ee5e3e7f6d2bf63a3a83a963"
+      },
+      {
+        "url": "http://127.0.0.1:{{PORT}}/files/tiny-b.bin",
+        "folder": "diffusion_models",
+        "filename": "sub/tiny-b.bin",
+        "sizeBytes": 500000,
+        "sha256": "7fd0b145ce7522eab620e04d61abeb427b77d7dd40f1ec1cb812ceece3464323"
+      }
+    ],
+    "vramMinMB": 8192,
+    "vramRecMB": 12288,
+    "ramMinMB": 16384,
+    "estimatesSource": "aproximación de prueba",
+    "quality": 5,
+    "speed": 2,
+    "license": {
+      "name": "Apache-2.0",
+      "url": "https://example.test/license",
+      "kind": "open",
+      "personalUse": true,
+      "commercialUse": "yes",
+      "commercialNote": null,
+      "excludedRegions": [],
+      "verifiedAt": "2026-12-02"
+    },
+    "preview": null,
+    "previewCredit": null,
+    "comfyTemplate": null
+  },
+  {
+    "id": "tiny-blocked",
+    "name": "Tiny Bloqueado",
+    "vendor": "Prueba",
+    "family": "prueba",
+    "description": "Modelo de prueba.",
+    "tasks": [
+      "text-to-image"
+    ],
+    "files": [
+      {
+        "url": "http://127.0.0.1:{{PORT}}/files/tiny-blocked.bin",
+        "folder": "diffusion_models",
+        "filename": "tiny-blocked.bin",
+        "sizeBytes": 100000,
+        "sha256": "835fe3f5e7181debc15255d72692f29d24c54e9caca48ee2b06c945138932894"
+      }
+    ],
+    "vramMinMB": 8192,
+    "vramRecMB": 12288,
+    "ramMinMB": 16384,
+    "estimatesSource": "aproximación de prueba",
+    "quality": 3,
+    "speed": 3,
+    "license": {
+      "name": "Licencia Regional",
+      "url": "https://example.test/license",
+      "kind": "open",
+      "personalUse": true,
+      "commercialUse": "yes",
+      "commercialNote": null,
+      "excludedRegions": [
+        "EU",
+        "US"
+      ],
+      "verifiedAt": "2026-12-02"
+    },
+    "preview": null,
+    "previewCredit": null,
+    "comfyTemplate": null
+  }
+]
