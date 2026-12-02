@@ -7,7 +7,9 @@
 
 ; Carpeta de datos elegida (se guarda en HKCU\Software\Nexusjutsu\DataDir; la app la lee en el primer arranque).
 Var NxDataDir
-Var NxDataText
+!ifndef BUILD_UNINSTALLER
+  Var NxDataText
+!endif
 
 ; Página extra tras elegir la carpeta de instalación: carpeta de datos y modelos.
 !macro customPageAfterChangeDir
@@ -87,23 +89,22 @@ Var NxDataText
 !macro customUnInstall
   ${IfNot} ${isUpdated}
   ${AndIfNot} ${Silent}
-    ReadRegStr $0 HKCU "Software\Nexusjutsu" "DataDir"
-    ${If} $0 == ""
-      StrCpy $0 "$LOCALAPPDATA\Nexusjutsu\datos"
+    ReadRegStr $NxDataDir HKCU "Software\Nexusjutsu" "DataDir"
+    ${If} $NxDataDir == ""
+      StrCpy $NxDataDir "$LOCALAPPDATA\Nexusjutsu\datos"
     ${EndIf}
-    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "¿Quieres borrar también tus datos (generaciones, personajes y modelos)?$\r$\n$\r$\nCarpeta: $0$\r$\n$\r$\nSi eliges «No», se conservarán y podrás reutilizarlos si vuelves a instalar Nexusjutsu." IDNO nx_conservar
-    StrLen $1 $0
-    ; Salvaguarda: nunca se borra una raíz de unidad ni carpetas personales del sistema.
-    ${If} $1 > 3
-    ${AndIf} $0 != "$PROFILE"
-    ${AndIf} $0 != "$DOCUMENTS"
-    ${AndIf} $0 != "$DESKTOP"
-    ${AndIf} $0 != "$LOCALAPPDATA"
-    ${AndIf} $0 != "$APPDATA"
-      RMDir /r "$0"
-      RMDir /r "$APPDATA\Nexusjutsu"
-      DeleteRegKey HKCU "Software\Nexusjutsu"
-    ${EndIf}
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "¿Quieres borrar también tus datos (generaciones, personajes y modelos)?$\r$\n$\r$\nCarpeta: $NxDataDir$\r$\n$\r$\nSi eliges «No», se conservarán y podrás reutilizarlos si vuelves a instalar Nexusjutsu." IDNO nx_conservar
+    ; Salvaguarda: solo se borran las subcarpetas que crea Nexusjutsu, nunca el resto del contenido
+    ; de la carpeta elegida (por si el usuario eligió una carpeta que ya usaba para otras cosas).
+    RMDir /r "$NxDataDir\db"
+    RMDir /r "$NxDataDir\library"
+    RMDir /r "$NxDataDir\characters"
+    RMDir /r "$NxDataDir\models"
+    RMDir /r "$NxDataDir\engine"
+    RMDir /r "$NxDataDir\logs"
+    RMDir "$NxDataDir"
+    RMDir /r "$APPDATA\Nexusjutsu"
+    DeleteRegKey HKCU "Software\Nexusjutsu"
     nx_conservar:
   ${EndIf}
 !macroend
