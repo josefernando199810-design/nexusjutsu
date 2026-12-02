@@ -1,10 +1,10 @@
 "use client";
 
-// Configuración: General, Almacenamiento, Cuentas, Recursos, Motor, Actualizaciones y Acerca de.
+// Configuración: General, Almacenamiento, Cuentas, Mis dispositivos, Límites para invitados, Recursos, Motor, Actualizaciones y Acerca de.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import type { CatalogItem, EngineStatus, Profile, Region, Settings } from "../../lib/contracts.ts";
+import type { CatalogItem, EngineStatus, GuestLimits, Profile, Region, Settings } from "../../lib/contracts.ts";
 import { PROFILES, REGIONS } from "../../lib/contracts.ts";
 import { api, errorText, useRemote } from "../ui/api.ts";
 import { desktop } from "../ui/desktop.ts";
@@ -14,12 +14,13 @@ import { ENGINE_LABEL, ENGINE_TONE, PROFILE_HINT, PROFILE_LABEL, REGION_LABEL, f
 import type { SystemInfo } from "../shell/ResourceMeter.tsx";
 import { DEMO_LIST, demoCredit } from "../demo/images.ts";
 
-type Section = "general" | "almacenamiento" | "cuentas" | "dispositivos" | "recursos" | "motor" | "actualizaciones" | "acerca";
+type Section = "general" | "almacenamiento" | "cuentas" | "dispositivos" | "limites" | "recursos" | "motor" | "actualizaciones" | "acerca";
 const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "almacenamiento", label: "Almacenamiento", icon: "drive" },
   { id: "cuentas", label: "Cuentas", icon: "shield" },
   { id: "dispositivos", label: "Mis dispositivos", icon: "globe" },
+  { id: "limites", label: "Límites para invitados", icon: "users" },
   { id: "recursos", label: "Recursos", icon: "chip" },
   { id: "motor", label: "Motor", icon: "power" },
   { id: "actualizaciones", label: "Actualizaciones", icon: "refresh" },
@@ -406,6 +407,45 @@ SOFTWARE.`}</pre>
   );
 }
 
+// Fase 7: límites de los trabajos de invitados. Vacío = sin límite (salvo el número de trabajos en la cola).
+const LIMIT_FIELDS: { key: keyof GuestLimits; label: string; hint: string; min: number; max: number; optional: boolean }[] = [
+  { key: "maxQueued", label: "Trabajos a la vez en la cola", hint: "Cuántos trabajos puede tener cada invitado esperando o en marcha (1 a 100).", min: 1, max: 100, optional: false },
+  { key: "maxDurationSec", label: "Duración máxima de un vídeo (segundos)", hint: "Vacío: sin límite.", min: 1, max: 3600, optional: true },
+  { key: "maxLongSidePx", label: "Lado largo máximo del resultado (píxeles)", hint: "Vacío: sin límite. También cuenta la ampliación de imágenes y vídeos.", min: 64, max: 16384, optional: true },
+  { key: "maxSteps", label: "Pasos máximos", hint: "Vacío: sin límite. Solo afecta a los modelos cuyos pasos cambian con la calidad (Wan 2.2 5B y Qwen-Image-Edit).", min: 1, max: 1000, optional: true },
+];
+
+function GuestLimitsCard({ s }: { s: ReturnType<typeof useSettings> }) {
+  const d = s.draft;
+  const toText = (limits: GuestLimits) => Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, limits[f.key] === null ? "" : String(limits[f.key])])) as Record<keyof GuestLimits, string>;
+  const [text, setText] = useState<Record<keyof GuestLimits, string> | null>(null);
+  useEffect(() => { if (d) setText(toText(d.guestLimits)); }, [d]);
+  if (!d || !text) return null;
+  const parsed = Object.fromEntries(LIMIT_FIELDS.map((f) => [f.key, text[f.key] === "" ? null : Number(text[f.key])])) as GuestLimits;
+  const invalid = LIMIT_FIELDS.filter((f) => {
+    const value = parsed[f.key];
+    if (value === null) return !f.optional;
+    return !Number.isInteger(value) || value < f.min || value > f.max;
+  });
+  const changed = LIMIT_FIELDS.some((f) => parsed[f.key] !== d.guestLimits[f.key]);
+  return (
+    <Card title="Límites para invitados" text="Se aplican a los trabajos que crean o repiten las cuentas de invitado. Las cuentas de administración no tienen límites.">
+      {LIMIT_FIELDS.map((f) => (
+        <div className="field" key={f.key}>
+          <label className="field-label" htmlFor={`limit-${f.key}`}>{f.label}</label>
+          <input id={`limit-${f.key}`} className="input" inputMode="numeric" value={text[f.key]} disabled={s.saving} style={{ maxWidth: 160 }}
+            onChange={(e) => setText({ ...text, [f.key]: e.target.value.replace(/\D/g, "") })} placeholder={f.optional ? "Sin límite" : undefined} />
+          <span className="field-hint">{f.hint}</span>
+          {invalid.includes(f) && <span className="field-error">{f.optional ? `Déjalo vacío o escribe un número entre ${f.min} y ${f.max}.` : `Escribe un número entre ${f.min} y ${f.max}.`}</span>}
+        </div>
+      ))}
+      <div className="folder-row">
+        <button type="button" className="btn btn-primary" disabled={s.saving || !changed || invalid.length > 0} onClick={() => s.save({ guestLimits: parsed })}>Guardar límites</button>
+      </div>
+    </Card>
+  );
+}
+
 export function SettingsView() {
   const params = useSearchParams();
   const router = useRouter();
@@ -414,7 +454,7 @@ export function SettingsView() {
   const s = useSettings();
   const needsSystem = section === "recursos" || section === "almacenamiento";
   const sys = useRemote<SystemInfo>(needsSystem ? "/api/system" : null, section === "recursos" ? 3000 : 0);
-  const needsSettings = section === "general" || section === "almacenamiento" || section === "cuentas" || section === "dispositivos";
+  const needsSettings = section === "general" || section === "almacenamiento" || section === "cuentas" || section === "dispositivos" || section === "limites";
 
   return (
     <div className="page">
@@ -439,6 +479,7 @@ export function SettingsView() {
           {section === "almacenamiento" && <Storage s={s} sys={sys.data} />}
           {section === "cuentas" && <Accounts s={s} />}
           {section === "dispositivos" && <RemoteAccessCard s={s} />}
+          {section === "limites" && <GuestLimitsCard s={s} />}
           {section === "recursos" && <Resources sys={sys.data} error={sys.error} />}
           {section === "motor" && <Engine developer={!!s.draft?.developerMode} />}
           {section === "actualizaciones" && <Updates />}

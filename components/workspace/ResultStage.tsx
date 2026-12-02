@@ -4,11 +4,11 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { Generation } from "../../lib/contracts.ts";
-import { generationFileUrl } from "../ui/api.ts";
+import type { Generation, QueueEntry } from "../../lib/contracts.ts";
+import { generationFileUrl, useRemote } from "../ui/api.ts";
 import { Icon } from "../ui/icons.tsx";
 import { Bar, DemoBadge } from "../ui/kit.tsx";
-import { STAGE_FLOW, STAGE_LABEL, formatDuration, isActiveStage, percent } from "../ui/labels.ts";
+import { STAGE_FLOW, STAGE_LABEL, formatDuration, isActiveStage, percent, turnText } from "../ui/labels.ts";
 import { mainInput, mainOutput } from "../library/media.tsx";
 import type { DemoImage } from "../demo/images.ts";
 import type { Reference } from "./Dropzone.tsx";
@@ -32,7 +32,7 @@ export function StageSteps({ g }: { g: Generation }) {
   const currentIndex = STAGE_FLOW.indexOf(g.stage);
   return (
     <ol className="stages" aria-label="Etapas">
-      {STAGE_FLOW.filter((s) => s !== "detecting-people" || g.stage === "detecting-people" || currentIndex > STAGE_FLOW.indexOf("detecting-people")).map((s) => {
+      {STAGE_FLOW.filter((s) => s !== "queued" || g.queuedAt).filter((s) => s !== "detecting-people" || g.stage === "detecting-people" || currentIndex > STAGE_FLOW.indexOf("detecting-people")).map((s) => {
         const i = STAGE_FLOW.indexOf(s);
         const state = failed ? (i === 0 ? "done" : "todo") : i < currentIndex ? "done" : i === currentIndex ? "now" : "todo";
         return (
@@ -77,6 +77,10 @@ export function ResultStage({ generation, reference, image, outputKind, onCancel
 }) {
   const elapsed = useElapsed(generation);
   const [comparing, setComparing] = useState(false);
+  // En espera: su turno real en la cola (fase 6), solo mientras espera.
+  const queue = useRemote<QueueEntry[]>(generation?.stage === "queued" ? "/api/queue" : null, 2000);
+  const entry = generation?.stage === "queued" ? queue.data?.find((item) => item.id === generation.id) : undefined;
+  const turn = entry ? turnText(entry) : null;
   useEffect(() => { setComparing(false); }, [generation?.id]);
 
   if (!generation) {
@@ -119,7 +123,9 @@ export function ResultStage({ generation, reference, image, outputKind, onCancel
             {active && <div className="stage-aura" aria-hidden="true" />}
             <div className="stage-progress-copy">
               <h2>{active ? STAGE_LABEL[g.stage] : g.stage === "failed" ? "La generación no se pudo completar" : g.stage === "canceled" ? "Generación cancelada" : "Generación terminada sin archivo"}</h2>
-              <p className="tabular">{formatDuration(elapsed)} transcurridos</p>
+              {g.stage === "queued"
+                ? <p className="tabular">{turn ? `En espera: ${turn.charAt(0).toLowerCase()}${turn.slice(1)}` : "En espera de turno"}. Puedes cerrar la app; tu trabajo seguirá en la cola.</p>
+                : <p className="tabular">{formatDuration(elapsed)} transcurridos</p>}
               {g.progress && active && (
                 <div className="stage-bar">
                   <Bar value={percent(g.progress.value, g.progress.max)} label="Progreso" />

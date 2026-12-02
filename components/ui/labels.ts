@@ -5,6 +5,7 @@ import type {
 } from "../../lib/contracts.ts";
 
 export const STAGE_LABEL: Record<GenerationStage, string> = {
+  queued: "En espera",
   pending: "Pendiente",
   "preparing-model": "Preparando modelo",
   analyzing: "Analizando archivos",
@@ -15,7 +16,7 @@ export const STAGE_LABEL: Record<GenerationStage, string> = {
   failed: "Error",
   canceled: "Cancelado",
 };
-export const STAGE_FLOW: GenerationStage[] = ["pending", "preparing-model", "analyzing", "detecting-people", "generating", "processing", "completed"];
+export const STAGE_FLOW: GenerationStage[] = ["queued", "pending", "preparing-model", "analyzing", "detecting-people", "generating", "processing", "completed"];
 export const TERMINAL_STAGES: GenerationStage[] = ["completed", "failed", "canceled"];
 export const isActiveStage = (stage: GenerationStage) => !TERMINAL_STAGES.includes(stage);
 
@@ -142,6 +143,23 @@ export function formatDuration(ms: number): string {
   if (h > 0) return `${h} h ${String(m).padStart(2, "0")} min`;
   if (m > 0) return `${m} min ${String(s).padStart(2, "0")} s`;
   return `${s} s`;
+}
+
+/** Espera aproximada de la cola (fase 6), redondeada: nunca da una precisión que no tiene. */
+export function formatWait(seconds: number): string {
+  if (seconds < 60) return "menos de 1 min";
+  const minutes = Math.round(seconds / 60);
+  if (minutes < 60) return `unos ${minutes} min`;
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return m ? `unas ${h} h ${m} min` : `unas ${h} h`;
+}
+
+/** «Turno 2 de 5 · empieza en unos 3 min» para un trabajo en espera (GET /api/queue). */
+export function turnText(turn: { position: number | null; total: number | null; etaSeconds: number | null }): string | null {
+  if (turn.position === null || turn.total === null) return null;
+  const eta = turn.etaSeconds === null ? "" : turn.etaSeconds < 1 ? " · empieza enseguida" : ` · empieza en ${formatWait(turn.etaSeconds)}`;
+  return `Turno ${turn.position} de ${turn.total}${eta}`;
 }
 
 const dateFmt = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
