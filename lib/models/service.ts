@@ -1,6 +1,7 @@
 // Capa de servicio de las rutas /api/catalog y /api/downloads.
 import type { CatalogItem, HardwareInfo, ModelEntry } from "../contracts.ts";
-import { apiAccess, HttpError } from "../http.ts";
+import { requireAccess } from "../auth/access.ts";
+import { HttpError } from "../http.ts";
 import { classify } from "./compat.ts";
 import { getContext, type ModelsContext } from "./context.ts";
 import { installInfo, installState, repair, uninstall, verify } from "./state.ts";
@@ -60,10 +61,10 @@ export async function runAction(id: string, action: ModelAction, ctx: ModelsCont
   return buildItem(model, await ctx.env.getHardware(), ctx);
 }
 
-/** Envoltorio común de las rutas: acceso local, errores en español. */
-export async function respond(request: Request, work: () => Promise<unknown>): Promise<Response> {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+/** Envoltorio común de las rutas: acceso (con `admin` para las que modifican modelos), errores en español. */
+export async function respond(request: Request, work: () => Promise<unknown>, { admin = false } = {}): Promise<Response> {
+  const access = await requireAccess(request, { admin });
+  if (access.response) return access.response;
   try {
     return Response.json(await work());
   } catch (error) {
@@ -74,4 +75,4 @@ export async function respond(request: Request, work: () => Promise<unknown>): P
 
 export type IdParams = { params: Promise<{ id: string }> };
 export const modelRoute = (action: ModelAction) => async (request: Request, { params }: IdParams) =>
-  respond(request, async () => runAction((await params).id, action));
+  respond(request, async () => runAction((await params).id, action), { admin: true });

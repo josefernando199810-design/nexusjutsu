@@ -58,6 +58,29 @@ function recordFailure(client: string, now: number) {
   }
 }
 
+const signInClient = (request: Request) => request.headers.get("X-Forwarded-For")?.split(",").at(-1)?.trim() ?? "";
+
+// Espera progresiva compartida por la contraseña Basic y el inicio de sesión de usuarios (/api/auth/login).
+// Devuelve la respuesta 429 si este cliente (o el conjunto) debe esperar antes de volver a intentarlo.
+export function signInThrottled(request: Request) {
+  const now = performance.now();
+  const wait = Math.max(waitAfter(failures.get(signInClient(request)), FREE_FAILURES, now), waitAfter(shared, SHARED_FREE_FAILURES, now));
+  if (wait <= 0) return null;
+  const seconds = Math.ceil(wait / 1000);
+  return Response.json({ error: `Demasiados inicios de sesión fallidos. Inténtalo de nuevo en ${seconds} s.` }, {
+    status: 429,
+    headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" },
+  });
+}
+
+export function signInFailed(request: Request) {
+  recordFailure(signInClient(request), performance.now());
+}
+
+export function signInSucceeded(request: Request) {
+  failures.delete(signInClient(request));
+}
+
 // Desktop app: Electron starts the server with a random per-launch token and sends it as an HttpOnly, SameSite=Strict
 // cookie (or, for its own health checks, a header). Other local users and processes can reach the port but not the token.
 // Keep these names in step with electron/seguridad.ts.
@@ -91,26 +114,18 @@ function authorizeHost(request: Request) {
   const password = configuredPassword();
   if (password) {
     const encoded = request.headers.get("Authorization")?.match(/^Basic\s+(\S+)$/i)?.[1] ?? "";
-    const client = request.headers.get("X-Forwarded-For")?.split(",").at(-1)?.trim() ?? "";
-    const now = performance.now();
+    // Refuse before comparing, or the answer to a correct guess would still leak at full speed.
     if (encoded) {
-      // Refuse before comparing, or the answer to a correct guess would still leak at full speed.
-      const wait = Math.max(waitAfter(failures.get(client), FREE_FAILURES, now), waitAfter(shared, SHARED_FREE_FAILURES, now));
-      if (wait > 0) {
-        const seconds = Math.ceil(wait / 1000);
-        return Response.json({ error: `Demasiados inicios de sesión fallidos. Inténtalo de nuevo en ${seconds} s.` }, {
-          status: 429,
-          headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" },
-        });
-      }
+      const slowed = signInThrottled(request);
+      if (slowed) return slowed;
     }
     const supplied = createHash("sha256").update(Buffer.from(encoded, "base64")).digest();
     const expected = createHash("sha256").update(`nexusjutsu:${password}`).digest();
     if (timingSafeEqual(supplied, expected)) {
-      failures.delete(client);
+      signInSucceeded(request);
     } else {
       // A request without credentials is the browser asking for the sign-in prompt, not a guess.
-      if (encoded) recordFailure(client, now);
+      if (encoded) signInFailed(request);
       return Response.json({ error: "Inicia sesión en Nexusjutsu." }, {
         status: 401,
         headers: { "WWW-Authenticate": 'Basic realm="Nexusjutsu", charset="UTF-8"', "Cache-Control": "no-store" },
@@ -134,19 +149,36 @@ export function loopbackOnly(addresses: (AddressInfo | string | null)[]) {
   return addresses.length > 0 && addresses.every((address) => typeof address === "string" || /^(127\.|::1$|::ffff:127\.)/.test(address?.address ?? ""));
 }
 
-export function apiAccess(request: Request) {
-  const denied = authorize(request);
-  if (denied) return denied;
+// Protección CSRF de la API: Origin del mismo sitio y Sec-Fetch-Site propio. Detrás de un proxy (tailscale serve) el
+// esquema público llega en X-Forwarded-Proto; si falta, basta con que el host del Origin coincida con Host.
+export function crossOriginDenied(request: Request) {
   const url = new URL(request.url);
+  const host = request.headers.get("Host") ?? url.host;
   const protocol = request.headers.get("X-Forwarded-Proto");
-  const scheme = protocol === "http" || protocol === "https" ? `${protocol}:` : url.protocol;
-  const expectedOrigin = new URL(`${scheme}//${request.headers.get("Host") ?? url.host}`).origin;
   const origin = request.headers.get("Origin");
   const site = request.headers.get("Sec-Fetch-Site");
-  if ((origin !== null && origin !== expectedOrigin) || (site !== null && site !== "same-origin" && site !== "none")) {
+  let sameOrigin = origin === null;
+  if (!sameOrigin && (protocol === "http" || protocol === "https")) {
+    sameOrigin = origin === new URL(`${protocol}://${host}`).origin;
+  } else if (!sameOrigin && !protocol) {
+    try {
+      const parsed = new URL(origin!);
+      sameOrigin = (parsed.protocol === "http:" || parsed.protocol === "https:") && parsed.origin === origin
+        && parsed.host === new URL(`${parsed.protocol}//${host}`).host;
+    } catch {
+      sameOrigin = false;
+    }
+  }
+  if (!sameOrigin || (site !== null && site !== "same-origin" && site !== "none")) {
     return Response.json({ error: "No se permiten peticiones a la API desde otro origen." }, { status: 403 });
   }
   return null;
+}
+
+// Comprobación síncrona heredada (equipo local, desarrollo o contraseña Basic) sin cuentas de usuario.
+// Las rutas usan requireAccess (lib/auth/access.ts), que además reconoce las sesiones de usuario y los roles.
+export function apiAccess(request: Request) {
+  return authorize(request) ?? crossOriginDenied(request);
 }
 
 // Total multipart body, including reference pictures and boundaries; the proxy separately caps each file at 500 MB.
