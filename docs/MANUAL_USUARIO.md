@@ -46,7 +46,7 @@ Puedes cambiar todo esto más tarde en **Configuración** y **Modelos de IA**.
 
 ### El motor de generación
 
-Para generar necesitas el **motor** (ComfyUI), el programa que ejecuta los modelos en tu tarjeta gráfica. Nexusjutsu lo gestiona, pero la instalación del motor la lanzas tú: ve a **Configuración → Motor** y pulsa **Instalar motor**. Cuando termina, el motor se arranca y verás «Motor listo». Si algo falla, mira [Solución de problemas](#16-solución-de-problemas).
+Para generar necesitas el **motor** (ComfyUI), el programa que ejecuta los modelos en tu tarjeta gráfica. Nexusjutsu lo instala solo en el paso 5 del asistente inicial (descarga de unos 2 GB, verificada). Si omitiste el asistente o la instalación falló, ve a **Configuración → Motor** y pulsa **Instalar motor**. Cuando termina, el motor se arranca y verás «Motor listo». Si algo falla, mira [Solución de problemas](#16-solución-de-problemas).
 
 ---
 

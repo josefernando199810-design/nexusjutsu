@@ -28,7 +28,7 @@ export const WORKSPACES: Record<WorkspaceKind, WorkspaceRoute> = {
   "control-movimiento": {
     kind: "control-movimiento", href: "/control-movimiento", title: "Control de movimiento",
     lead: "Copia los movimientos de un vídeo y aplícalos a la persona de tu foto.",
-    tools: ["motion-transfer"], image: DEMO.movimientoBailarina,
+    tools: ["motion-transfer", "music-to-dance"], image: DEMO.movimientoBailarina,
   },
   "sustituir-personajes": {
     kind: "sustituir-personajes", href: "/sustituir-personajes", title: "Sustituir personajes",

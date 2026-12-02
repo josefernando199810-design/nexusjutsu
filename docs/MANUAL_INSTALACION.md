@@ -48,7 +48,7 @@ Al terminar, el instalador puede abrir Nexusjutsu.
 ## 4. Primer arranque e instalación del motor
 
 1. Abre **Nexusjutsu** desde su acceso directo. La primera vez aparece el asistente de seis pasos (ver [Manual de usuario](MANUAL_USUARIO.md#1-primer-arranque-y-asistente)).
-2. **Instala el motor** (ComfyUI): ve a **Configuración → Motor** y pulsa **Instalar motor**. Nexusjutsu descarga el ComfyUI portable oficial de NVIDIA en una versión fija, **verifica su huella digital (SHA-256)** antes de extraerlo, instala el proxy local con dependencias verificadas por hash y lo arranca. Una instalación interrumpida no cuenta como instalada: vuelve a pulsar el botón.
+2. **Instalación del motor** (ComfyUI): el asistente inicial la lanza automáticamente en su paso 5; si lo omites, ve a **Configuración → Motor** y pulsa **Instalar motor**. Nexusjutsu descarga el ComfyUI portable oficial de NVIDIA en una versión fija (v0.47.0, unos 2 GB), **verifica su huella digital (SHA-256)** antes de extraerlo, instala el proxy local con dependencias verificadas por hash y lo arranca. Una instalación interrumpida no cuenta como instalada: vuelve a pulsar el botón.
 3. Cuando veas «Motor listo», descarga al menos un modelo desde **Modelos de IA** (o en el paso 3 del asistente).
 
 Todo ello requiere conexión a Internet. El motor se instala en `<carpeta de datos>\engine`.

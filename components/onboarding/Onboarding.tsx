@@ -4,7 +4,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { CatalogItem, DownloadInfo, Settings } from "../../lib/contracts.ts";
+import type { CatalogItem, DownloadInfo, EngineStatus, Settings } from "../../lib/contracts.ts";
 import { api, errorText, useRemote } from "../ui/api.ts";
 import { desktop } from "../ui/desktop.ts";
 import { BrandMark, Icon } from "../ui/icons.tsx";
@@ -139,10 +139,25 @@ function StepStorage({ settings, error, onSave, saving, note }: { settings: Sett
   );
 }
 
-function StepDownload({ chosen, started, errors, downloads }: { chosen: CatalogItem[]; started: boolean; errors: Record<string, string>; downloads: DownloadInfo[] | null }) {
+const ENGINE_LABEL: Record<EngineStatus["state"], string> = {
+  "not-installed": "Sin instalar", installing: "Instalando", stopped: "Detenido", starting: "Arrancando",
+  ready: "Listo", error: "Error", external: "Externo",
+};
+
+function StepDownload({ chosen, started, errors, downloads, engine, engineError }: { chosen: CatalogItem[]; started: boolean; errors: Record<string, string>; downloads: DownloadInfo[] | null; engine: EngineStatus | null; engineError: string | null }) {
   return (
     <div className="ob-step">
       <h1>Descargando e instalando</h1>
+      {engine && (
+        <div className="ob-downloads">
+          <div className="ob-dl-row">
+            <strong>Motor de generación (ComfyUI)</strong>
+            <span className="tabular">{engineError ? "Error" : ENGINE_LABEL[engine.state]}</span>
+          </div>
+          {engine.message && <p className="ob-dl-sub">{engine.message}</p>}
+          {engineError && <p className="field-error">{engineError}</p>}
+        </div>
+      )}
       <p className="ob-lead">{chosen.length === 0 ? "No has elegido ningún modelo nuevo. Puedes descargarlos más tarde desde Modelos de IA." : "Puedes seguir mientras tanto: la descarga continuará en segundo plano."}</p>
       {chosen.length > 0 && (
         <ul className="ob-downloads">
@@ -216,6 +231,15 @@ export function Onboarding() {
   const [started, setStarted] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const downloads = useRemote<DownloadInfo[]>(step === 4 && chosen.length > 0 ? "/api/downloads" : null, 1000);
+  // El motor (ComfyUI) se instala en este mismo paso si la app lo gestiona y todavía no está instalado.
+  const engine = useRemote<EngineStatus>(step === 4 ? "/api/engine" : null, 2000);
+  const [engineRequested, setEngineRequested] = useState(false);
+  const [engineError, setEngineError] = useState<string | null>(null);
+  useEffect(() => {
+    if (step !== 4 || engineRequested || engine.data?.state !== "not-installed") return;
+    setEngineRequested(true);
+    api.post<EngineStatus>("/api/engine/install").catch((err) => setEngineError(errorText(err)));
+  }, [step, engineRequested, engine.data?.state]);
 
   useEffect(() => {
     if (step !== 4 || started || chosen.length === 0) return;
@@ -261,7 +285,7 @@ export function Onboarding() {
           {step === 1 && <StepSystem sys={sys.data} error={sys.error} />}
           {step === 2 && <StepModels catalog={catalog.data} error={catalog.error} selected={selected} toggle={(id) => { setTouched(true); setSelected((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; }); }} />}
           {step === 3 && <StepStorage settings={settings} error={settingsRemote.error} onSave={saveSettings} saving={saving} note={note} />}
-          {step === 4 && <StepDownload chosen={chosen} started={started} errors={errors} downloads={downloads.data} />}
+          {step === 4 && <StepDownload chosen={chosen} started={started} errors={errors} downloads={downloads.data} engine={engine.data ?? null} engineError={engineError} />}
           {step === 5 && <StepDone onGo={(href) => finish(router, settings, href)} />}
         </div>
         <footer className="ob-foot">
