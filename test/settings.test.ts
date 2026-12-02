@@ -12,7 +12,7 @@ const { GET, PUT } = await import("../app/api/settings/route.ts");
 test("los valores por defecto", async () => {
   assert.deepEqual(await getSettings(), {
     schema: 1, region: "US", profile: "auto", onboardingDone: false, translatePrompts: true, developerMode: false,
-    externalApis: false, dataDir: dir, modelsDir: join(dir, "models"), outputsDir: join(dir, "library"),
+    externalApis: false, hasHfToken: false, dataDir: dir, modelsDir: join(dir, "models"), outputsDir: join(dir, "library"),
   });
 });
 
@@ -61,4 +61,31 @@ test("la ruta API devuelve y cambia los ajustes", async () => {
   assert.match((await bad.json()).error, /región/);
   const broken = await PUT(new Request("http://127.0.0.1:3000/api/settings", { method: "PUT", body: "{no" }));
   assert.equal(broken.status, 400);
+});
+
+test("token de Hugging Face: hasHfToken en GET, PUT y DELETE de /api/settings/hf-token, el token nunca se devuelve", async (t) => {
+  const route = await import("../app/api/settings/hf-token/route.ts");
+  const token = "hf_" + "Zz9Yy8Xx7Ww6Vv5Uu4Tt".repeat(2);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => Response.json({ name: "ana" })) as typeof fetch;
+  t.after(() => { globalThis.fetch = realFetch; });
+  const call = (handler: (r: Request) => Promise<Response>, method: string, body?: unknown) =>
+    handler(new Request("http://localhost/api/settings/hf-token", { method, headers: { Host: "localhost", "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) }));
+  const get = async () => (await GET(new Request("http://localhost/api/settings", { headers: { Host: "localhost" } }))).text();
+
+  assert.equal(JSON.parse(await get()).hasHfToken, false);
+  const bad = await call(route.PUT, "PUT", { token: "no-vale" });
+  assert.equal(bad.status, 400);
+  assert.match((await bad.json()).error, /formato/);
+  const ok = await call(route.PUT, "PUT", { token });
+  assert.deepEqual(await ok.json(), { hasHfToken: true, user: "ana" });
+  const text = await get();
+  assert.equal(JSON.parse(text).hasHfToken, true);
+  assert.ok(!text.includes(token));
+  // reenviar el objeto entero (la interfaz lo hace) no cambia nada ni falla
+  const put = await PUT(new Request("http://localhost/api/settings", { method: "PUT", headers: { Host: "localhost", "Content-Type": "application/json" }, body: text }));
+  assert.equal(put.status, 200);
+  assert.ok(!(await put.text()).includes(token));
+  assert.equal((await call(route.DELETE, "DELETE")).status, 200);
+  assert.equal(JSON.parse(await get()).hasHfToken, false);
 });

@@ -17,6 +17,7 @@ export type Settings = {
   outputsDir: string; // carpeta de la biblioteca de generaciones
   translatePrompts: boolean; // traducir internamente las instrucciones cuando el modelo lo necesite
   developerMode: boolean; // muestra el diagnóstico del motor
+  hasHfToken: boolean; // solo lectura: hay un token de Hugging Face guardado (el token nunca sale del servidor)
   externalApis: false; // siempre desactivadas por defecto; ninguna API de pago está integrada
 };
 
@@ -86,6 +87,7 @@ export type ModelEntry = {
   preview: string | null; // ruta pública a una imagen/vídeo demostrativo con licencia de uso clara
   previewCredit: string | null; // origen y licencia del demostrativo; indica si NO lo generó Nexusjutsu
   comfyTemplate: string | null; // plantilla oficial de ComfyUI de la que sale el workflow
+  gated: boolean; // repo de Hugging Face de acceso condicionado: hay que aceptar su licencia con una cuenta y usar un token
 };
 export type Compatibility = "recommended" | "compatible" | "optimized" | "not-recommended" | "incompatible";
 export type InstallState = "not-installed" | "downloading" | "paused" | "verifying" | "installed" | "damaged" | "blocked-license";
@@ -94,6 +96,7 @@ export type CatalogItem = ModelEntry & {
   compatibilityReason: string; // en español
   install: { state: InstallState; downloadedBytes: number; totalBytes: number; error: string | null };
   allowedInRegion: boolean;
+  needsToken: boolean; // gated y sin token de Hugging Face guardado
 };
 
 // ---------- Herramientas ----------

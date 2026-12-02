@@ -3,6 +3,7 @@
 // Modelos de IA: catálogo real con compatibilidad, licencia, estado de instalación y descargas en vivo.
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { CatalogItem, Compatibility, DownloadInfo, Settings, ToolId } from "../../lib/contracts.ts";
 import { api, errorText, useRemote } from "../ui/api.ts";
@@ -19,6 +20,12 @@ type TaskFilter = "" | "image" | "video" | ToolId;
 const IMAGE_TOOLS = Object.keys(TOOL_NAME).filter((t) => t.startsWith("image") || t === "text-to-image") as ToolId[];
 
 function size(m: CatalogItem) { return m.files.reduce((s, f) => s + f.sizeBytes, 0); }
+
+/** Página en Hugging Face del primer repo del modelo (sale de la URL de sus archivos). */
+function repoUrl(m: CatalogItem) {
+  const [owner, repo] = new URL(m.files[0]?.url ?? "https://huggingface.co").pathname.split("/").filter(Boolean);
+  return owner && repo ? `https://huggingface.co/${owner}/${repo}` : "https://huggingface.co";
+}
 
 function Rating({ label, value }: { label: string; value: number }) {
   return (
@@ -76,6 +83,16 @@ function ModelCard({ m, dl, region, highlighted, onAction, busy }: {
           )}
         </div>
 
+        {m.gated && st !== "installed" && (
+          <div className="model-gated">
+            <Icon name="shield" size={18} />
+            <div>
+              <strong>Requiere aceptar la licencia en Hugging Face</strong>
+              <span>Abre <a href={repoUrl(m)} target="_blank" rel="noreferrer">el repositorio del modelo<Icon name="external" size={14} /></a>, acepta las condiciones con tu cuenta y guarda tu token en Configuración.{m.needsToken ? "" : " Ya tienes un token guardado."}</span>
+              {m.needsToken && <Link className="btn btn-ghost" href="/configuracion?seccion=cuentas"><Icon name="settings" size={16} />Añadir mi token</Link>}
+            </div>
+          </div>
+        )}
         {(st === "downloading" || st === "paused" || st === "verifying") && (
           <div className="model-progress">
             <Bar value={percent(done, total)} label={`Descarga de ${m.name}`} tone={st === "paused" ? "warn" : "brand"} />

@@ -7,7 +7,7 @@ Uso:
   python3 -I tools/catalog/build_catalog.py <cache> lib/models/catalog.json
 
 <cache> contiene las respuestas de https://huggingface.co/api/models/<repo>?blobs=true guardadas
-como JSON (una por repo). El script toma de ahí el nombre canónico del repo, el commit de `main`,
+como JSON (una por repo). El script toma de ahí el nombre canónico del repo, el commit de `main`, si el repo es de acceso condicionado (`gated`),
 el tamaño y el sha256 LFS de cada archivo, y fija cada URL al commit. No descarga nada.
 Las licencias, cifras de memoria y valoraciones están justificadas en docs/INVENTARIO_*.md.
 """
@@ -396,11 +396,14 @@ def build(cache):
     out, missing = [], []
     for e in E:
         files = []
+        gated = False
         for repo, path, folder, filename in e["files"]:
             j = idx.get(repo)
             if j is None:
                 missing.append(f"{repo} (sin respuesta de la API en la caché)")
                 continue
+            # "gated" de la API: False (libre) o "auto"/"manual" (hay que aceptar la licencia con una cuenta y usar un token).
+            gated = gated or j.get("gated", False) is not False
             sib = next((s for s in j["siblings"] if s["rfilename"] == path), None)
             if sib is None or not (sib.get("lfs") or {}).get("sha256"):
                 missing.append(f"{repo}/{path}")
@@ -420,6 +423,7 @@ def build(cache):
             "estimatesSource": e["est"] + ("" if e.get("ram") else " RAM mínima por regla: 1,25 × tamaño total de archivos + 4 GB."),
             "quality": e["q"], "speed": e["s"], "license": L[e["lic"]],
             "preview": None, "previewCredit": None, "comfyTemplate": e["template"],
+            "gated": gated,
         })
     return out, missing
 
