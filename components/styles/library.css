@@ -6,7 +6,7 @@
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 
 .lib-toolbar { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: center; justify-content: space-between; position: sticky; top: 0; z-index: 10; padding: 12px 0; margin: -12px 0; background: linear-gradient(var(--bg) 70%, rgb(5 7 15 / 0)); }
-.lib-toolbar > .field { flex: none; }
+.lib-toolbar > .field { flex: none; max-width: 100%; }
 .lib-filters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; flex: 1 1 520px; justify-content: flex-end; }
 .lib-filters .search { flex: 1 1 240px; max-width: 360px; }
 .lib-filters .select { width: auto; min-width: 190px; max-width: 240px; }
