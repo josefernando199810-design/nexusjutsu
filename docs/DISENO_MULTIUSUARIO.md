@@ -98,12 +98,25 @@ En `proxy.ts`, una página sin principal redirige a `/entrar?next=…`. Con cont
 ## Ajustes por usuario (fase 5)
 - Colección `db/user-presets.json`:
   ```ts
-  { id, ownerId: string | null, tool, name, params, recommended: boolean, submittedToAdmin: boolean, createdAt }
+  { id, ownerId: string | null, tool, name, params, recommended: boolean, submittedToAdmin: boolean, createdAt, updatedAt }
   ```
 - **Rutas:** en `/api/configuraciones`, porque `/api/presets` ya existe y sirve los tonos DCTL.
+
+  | Ruta | Quién | Qué hace |
+  |---|---|---|
+  | `GET /api/configuraciones?tool=` | cualquiera con acceso | `{ role, presets }`; cada una con `mine` y `ownerName` |
+  | `POST /api/configuraciones` | cualquiera | `{tool, name, params}`; 201 |
+  | `PATCH` / `DELETE /api/configuraciones/[id]` | dueño o administración | `{name?, params?}`; ajena → 404 |
+  | `POST` / `DELETE …/[id]/recomendar` | solo administración | marca o desmarca (403 a un invitado) |
+  | `POST …/[id]/enviar` | invitado dueño | pone `submittedToAdmin: true` |
 - **Permisos:**
-  - un invitado ve sus configuraciones y las recomendadas;
-  - el administrador ve todas, marca y desmarca recomendadas, y ve las enviadas.
+  - un invitado ve sus configuraciones y las recomendadas; solo edita y borra las suyas (una ajena o una recomendada ajena responde 404);
+  - el administrador ve todas (con dueño y si fue enviada), edita o borra cualquiera y marca o desmarca recomendadas;
+  - **recomendar la de un invitado crea una COPIA con `ownerId: null`** y `recommended: true`; la original sigue siendo del invitado. Repetir la acción no duplica. Recomendar una propia del administrador la marca en el sitio;
+  - un principal sin `userId` (local sin administrador creado, contraseña, desarrollo) guarda con `ownerId: null`; si hay administrador principal, el equipo local usa su id.
+- **Validación:** nombre de 1 a 60 caracteres (se recorta), herramienta de `TOOL_IDS`, `params` objeto JSON de hasta 32 KB (413 si se pasa) y máximo 50 por usuario (409). Las copias recomendadas con `ownerId: null` no cuentan.
+- **Qué se guarda** (decisión): solo parámetros técnicos y el modelo, **nunca archivos de entrada, personajes ni personas elegidas ni la semilla**. Son: `profile`, `modelId` (solo si se eligió a mano), `quality`, `durationSeconds` (si la herramienta lo usa), `format`, `negativePrompt`, `variations` y `options` (las opciones propias de cada herramienta, `tool-specs.ts`). Las instrucciones (`prompt`) solo si quien guarda marca «Guardar también las instrucciones». Al aplicar se valida cada valor contra lo que admite esa herramienta y lo desconocido se ignora, así una configuración vieja no rompe la página.
+- **Interfaz:** `PresetPicker({ tool, params, prompt?, onApply })`, con grupos Recomendadas / Mías / Enviadas por invitados (y De otros usuarios, solo administración). Acciones: Guardar como…, Actualizar, Eliminar, Restaurar recomendada (la más reciente de la herramienta, o los valores por defecto si no hay), Enviar al administrador (invitado) y Marcar como recomendada (administración). Las seis páginas de creación comparten `components/workspace/Workspace.tsx`, así que se montó una sola vez ahí (`presetParams` y `applyPreset`).
 
 ## Cola por turnos y límites (fases 6 y 7)
 **Planificador** en `lib/queue/scheduler.ts` para las herramientas nuevas (flujo B, `lib/tools/runner.ts`):

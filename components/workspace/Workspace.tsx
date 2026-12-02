@@ -19,6 +19,7 @@ import { mainOutput } from "../library/media.tsx";
 import { GenerationThumb } from "../library/media.tsx";
 import { WORKSPACES, type WorkspaceKind } from "./routes.ts";
 import { DURATION_OPTIONS, FORMAT_OPTIONS, QUALITY_OPTIONS, TOOL_SPECS, type SlotSpec, type ToolSpec } from "./tool-specs.ts";
+import { PresetPicker } from "../presets/PresetPicker.tsx";
 import { Dropzone, type Reference } from "./Dropzone.tsx";
 import { PeoplePicker, type DetectionState, type PersonChoice } from "./PeoplePicker.tsx";
 import { ResultStage } from "./ResultStage.tsx";
@@ -252,6 +253,34 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
     });
   }
 
+  // Configuraciones con nombre: se guardan los parámetros técnicos y el modelo elegido a mano, nunca los archivos ni la semilla.
+  const presetParams = {
+    profile, modelId: manualModel, quality, ...(spec.duration ? { durationSeconds: Number(duration) } : {}), format,
+    negativePrompt: negative, variations: Number(variations), options: JSON.parse(paramsJson()).options as Record<string, unknown>,
+  };
+  function applyPreset(saved: Record<string, unknown> | null) {
+    const p = saved ?? {};
+    const pick = <T extends string>(value: unknown, allowed: readonly string[], fallback: T): T => (typeof value === "string" && allowed.includes(value) ? (value as T) : fallback);
+    profileTouched.current = true;
+    setProfile(pick(p.profile, PROFILES, settings.data && PROFILES.includes(settings.data.profile) ? settings.data.profile : "auto"));
+    setManualModel(typeof p.modelId === "string" && models.some((m) => m.id === p.modelId) ? p.modelId : null);
+    setQuality(pick(p.quality, QUALITY_OPTIONS.map((o) => o.value), "standard"));
+    const durations = (spec.durations ?? DURATION_OPTIONS).map((o) => o.value);
+    setDuration(pick(p.durationSeconds === undefined ? undefined : String(p.durationSeconds), durations, durations.includes("5") ? "5" : durations[0]));
+    setFormat(pick(p.format, [...FORMAT_OPTIONS.map((o) => o.value), ...(spec.slots.some((s) => s.accept !== "audio" && s.required) ? ["original"] : [])], spec.format ? "16:9" : "original") as Format);
+    setNegative(typeof p.negativePrompt === "string" ? p.negativePrompt.slice(0, 500) : "");
+    setVariations(pick(p.variations === undefined ? undefined : String(p.variations), ["1", "2", "3", "4"], "1"));
+    const base = initialOptions(spec);
+    const savedOptions = p.options && typeof p.options === "object" ? (p.options as Record<string, unknown>) : {};
+    for (const o of spec.options ?? []) {
+      const value = savedOptions[o.key];
+      if (o.type === "toggle" && typeof value === "boolean") base[o.key] = value;
+      if (o.type === "choice" && value !== undefined && o.choices.some((c) => c.value === String(value))) base[o.key] = String(value);
+    }
+    setOptions(base);
+    if (typeof p.prompt === "string") setPrompt(p.prompt.slice(0, 2000));
+  }
+
   // Comprobación previa (modelo, memoria y traducción), sin esperar a pulsar Generar.
   const firstMediaRef = spec.slots.map((s) => refs[s.id]?.[0]).find((r) => r && r.kind !== "audio") ?? null;
   const checkKey = JSON.stringify([toolId, manualModel, profile, quality, duration, format, variations, firstMediaRef?.key ?? null, prompt.trim().length > 0, options]);
@@ -415,6 +444,8 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
               {tool?.description && <p className="field-hint">{tool.description}</p>}
             </div>
           )}
+
+          <PresetPicker tool={toolId} params={presetParams} prompt={spec.prompt === "none" ? undefined : prompt} onApply={applyPreset} />
 
           {block && <Notice tone={block.tone} title={block.title} action={block.action}>{block.text}</Notice>}
 
