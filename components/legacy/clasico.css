@@ -1,4 +1,4 @@
-/* Estilos heredados de Openjutsu, aislados bajo .legacy para la ruta /clasico.
+/* Estilos heredados de Nexusjutsu, aislados bajo .legacy para la ruta /clasico.
    Se retirarán cuando sus funciones pasen a las herramientas nuevas. */
 .legacy {
 
@@ -67,6 +67,7 @@ h1 { margin: 0; font-size: 28px; letter-spacing: -0.02em; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .hint { margin: 0; color: var(--muted); font-size: 0.86em; }
 .error { margin: 0; color: var(--danger); }
+.legacy-notice { margin: 0 0 12px; padding: 10px 14px; border: 1px solid var(--accent); border-radius: 8px; background: var(--panel-2); color: var(--text); font-size: 0.9em; }
 .setup { border-color: var(--danger); }
 .setup ul { margin: 0; padding-left: 20px; display: grid; gap: 10px; }
 .setup a { color: var(--accent); }
