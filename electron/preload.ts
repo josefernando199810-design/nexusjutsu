@@ -8,9 +8,11 @@ export type ResultadoActualizacion = {
 };
 export type ResultadoSimple = { ok: boolean; mensaje: string };
 export type ResultadoCarpetaDatos = ResultadoSimple & { ruta?: string };
+export type ResultadoElegirCarpeta = { ok: boolean; ruta?: string; mensaje?: string };
 
 const api = {
-  chooseFolder: (titulo: string): Promise<string | null> => ipcRenderer.invoke("nx:choose-folder", String(titulo ?? "")),
+  // Mismo contrato que components/ui/desktop.ts: { ok, ruta?, mensaje? } (cancelar = { ok: false }).
+  chooseFolder: (titulo: string): Promise<ResultadoElegirCarpeta> => ipcRenderer.invoke("nx:choose-folder", String(titulo ?? "")),
   openPath: (ruta: string): Promise<ResultadoSimple> => ipcRenderer.invoke("nx:open-path", String(ruta ?? "")),
   appVersion: (): Promise<string> => ipcRenderer.invoke("nx:app-version"),
   checkForUpdates: (): Promise<ResultadoActualizacion> => ipcRenderer.invoke("nx:check-updates"),

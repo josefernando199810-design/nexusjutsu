@@ -270,3 +270,44 @@ test("upload names are safe as file names everywhere", () => {
   assert.equal(uploadName("clip.mp4. "), "clip.mp4");
   assert.equal(uploadName(""), "upload");
 });
+
+test("with NEXUSJUTSU_SESSION_TOKEN (desktop app) every page and API call needs the per-launch token", (t) => {
+  const previous = { token: process.env.NEXUSJUTSU_SESSION_TOKEN, password: process.env.OPENJUTSU_PASSWORD };
+  const token = "a1".repeat(32);
+  process.env.NEXUSJUTSU_SESSION_TOKEN = token;
+  delete process.env.OPENJUTSU_PASSWORD;
+  t.after(() => {
+    for (const [key, value] of [["NEXUSJUTSU_SESSION_TOKEN", previous.token], ["OPENJUTSU_PASSWORD", previous.password]] as const) {
+      if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
+  });
+  const url = "http://127.0.0.1:41234";
+  const base = { Host: "127.0.0.1:41234", Origin: url, "Sec-Fetch-Site": "same-origin" };
+  for (const path of ["/", "/api/settings", "/api/jobs/job_1/events"]) {
+    assert.equal(authorize(new Request(`${url}${path}`, { headers: { Host: "127.0.0.1:41234" } }))?.status, 403, `${path} without token`);
+    assert.equal(apiAccess(new Request(`${url}${path}`, { headers: { ...base, Cookie: `nexusjutsu_session=${token}` } })), null, `${path} with cookie`);
+    assert.equal(apiAccess(new Request(`${url}${path}`, { headers: { ...base, "X-Nexusjutsu-Session": token } })), null, `${path} with header`);
+  }
+  assert.equal(authorize(new Request(url, { headers: { Cookie: `otra=1; nexusjutsu_session=${token}; tema=oscuro` } })), null, "the cookie is found among others");
+  for (const wrong of ["", "a1", "b2".repeat(32), `${token}x`, token.toUpperCase()]) {
+    assert.equal(authorize(new Request(url, { headers: { Cookie: `nexusjutsu_session=${wrong}` } }))?.status, 403, `cookie ${JSON.stringify(wrong)}`);
+    assert.equal(authorize(new Request(url, { headers: { "X-Nexusjutsu-Session": wrong } }))?.status, 403, `header ${JSON.stringify(wrong)}`);
+  }
+  assert.equal(authorize(new Request(url, { headers: { Cookie: `nexusjutsu_session_x=${token}` } }))?.status, 403, "only the exact cookie name counts");
+  // The token does not replace the host check: DNS rebinding with the cookie still fails.
+  assert.equal(authorize(new Request(url, { headers: { Host: "evil.example:41234", Cookie: `nexusjutsu_session=${token}` } }))?.status, 403);
+  // Cross-site requests carrying the token are still refused by apiAccess.
+  assert.equal(apiAccess(new Request(`${url}/api/settings`, { headers: { Host: "127.0.0.1:41234", Origin: "https://attacker.example", Cookie: `nexusjutsu_session=${token}` } }))?.status, 403);
+  const refused = authorize(new Request(url))!;
+  assert.equal(refused.headers.get("Cache-Control"), "no-store");
+});
+
+test("without NEXUSJUTSU_SESSION_TOKEN (browser / development) no session token is required", () => {
+  const previous = process.env.NEXUSJUTSU_SESSION_TOKEN;
+  delete process.env.NEXUSJUTSU_SESSION_TOKEN;
+  try {
+    assert.equal(authorize(new Request("http://127.0.0.1:3000/", { headers: { Host: "127.0.0.1:3000" } })), null);
+  } finally {
+    if (previous !== undefined) process.env.NEXUSJUTSU_SESSION_TOKEN = previous;
+  }
+});

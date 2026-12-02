@@ -58,7 +58,36 @@ function recordFailure(client: string, now: number) {
   }
 }
 
+// Desktop app: Electron starts the server with a random per-launch token and sends it as an HttpOnly, SameSite=Strict
+// cookie (or, for its own health checks, a header). Other local users and processes can reach the port but not the token.
+// Keep these names in step with electron/seguridad.ts.
+export const SESSION_COOKIE = "nexusjutsu_session";
+export const SESSION_HEADER = "X-Nexusjutsu-Session";
+
+const digest = (value: string) => createHash("sha256").update(value).digest();
+
+function sessionDenied(request: Request) {
+  const expected = process.env.NEXUSJUTSU_SESSION_TOKEN;
+  if (!expected) return null;
+  const supplied = [request.headers.get(SESSION_HEADER) ?? ""];
+  for (const part of (request.headers.get("Cookie") ?? "").split(";")) {
+    const [name, ...value] = part.trim().split("=");
+    if (name === SESSION_COOKIE) supplied.push(value.join("="));
+  }
+  // Hash first so the constant-time comparison never depends on the token's length.
+  const wanted = digest(expected);
+  let ok = false;
+  for (const candidate of supplied) ok = timingSafeEqual(digest(candidate), wanted) || ok;
+  if (ok) return null;
+  return Response.json({ error: "Esta sesión de Nexusjutsu no es válida. Abre Nexusjutsu desde su acceso directo." }, { status: 403, headers: { "Cache-Control": "no-store" } });
+}
+
 export function authorize(request: Request) {
+  const denied = authorizeHost(request);
+  return denied ?? sessionDenied(request);
+}
+
+function authorizeHost(request: Request) {
   const password = configuredPassword();
   if (password) {
     const encoded = request.headers.get("Authorization")?.match(/^Basic\s+(\S+)$/i)?.[1] ?? "";

@@ -6,7 +6,9 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { CRASH_LOOP_MESSAGE, EngineSupervisor, isPortFree, type Ports, type SupervisorConfig } from "../lib/engine/supervisor.ts";
+import { CRASH_LOOP_MESSAGE, EngineSupervisor, isPortFree, lockManagedUrls, managedConfig, randomFreePort, type Ports, type SupervisorConfig } from "../lib/engine/supervisor.ts";
+import { enginePaths } from "../lib/engine/paths.ts";
+import { MANAGED_PORT_RANGE, UNASSIGNED_ENGINE_URL } from "../lib/engine/versions.ts";
 import { createLogger, tailLog } from "../lib/engine/log.ts";
 import { freeMemory } from "../lib/engine/free.ts";
 import type { EngineStatus } from "../lib/contracts.ts";
@@ -179,4 +181,59 @@ test("freeMemory envía unload_models y free_memory a /free y nunca lanza", asyn
   assert.deepEqual(JSON.parse(body), { unload_models: true, free_memory: true });
   fake.close();
   assert.equal(await freeMemory(`http://127.0.0.1:${port}`), false, "sin servidor devuelve false, no lanza");
+});
+
+test("con puerto preferido 0 elige puertos aleatorios del rango alto, distintos entre sí, y avisa al liberar", async () => {
+  const { config: cfg } = config("ok", { comfyPort: 0, proxyPort: 0 });
+  let announced: Ports | null = null;
+  let released = 0;
+  const supervisor = new EngineSupervisor({ ...cfg, onPorts: (ports) => (announced = ports), onRelease: () => (released += 1) });
+  try {
+    await supervisor.start();
+    const ready = await waitFor(supervisor, (status) => status.state === "ready");
+    const ports = announced as unknown as Ports;
+    for (const port of [ports.comfy, ports.proxy]) assert.ok(port >= MANAGED_PORT_RANGE[0] && port < MANAGED_PORT_RANGE[1], `puerto ${port} fuera del rango`);
+    assert.notEqual(ports.comfy, ports.proxy);
+    assert.notEqual(ports.comfy, 8188);
+    assert.equal(ready.url, `http://127.0.0.1:${ports.comfy}`);
+  } finally {
+    await supervisor.stop();
+  }
+  assert.ok(released >= 1, "onRelease se llama al detener");
+});
+
+test("randomFreePort no repite un puerto evitado ni uno ocupado", async () => {
+  const blocker = net.createServer();
+  await new Promise<void>((resolve) => blocker.listen(0, "127.0.0.1", resolve));
+  const busy = (blocker.address() as net.AddressInfo).port;
+  try {
+    // Rango de dos puertos: uno ocupado y otro evitado → no hay ninguno libre.
+    await assert.rejects(randomFreePort("127.0.0.1", [busy + 1], [busy, busy + 2]), /ningún puerto/);
+    const port = await randomFreePort("127.0.0.1", [], [busy, busy + 2]);
+    assert.equal(port, busy + 1);
+  } finally {
+    blocker.close();
+  }
+});
+
+test("el motor gestionado usa puertos aleatorios y, sin puertos, los clientes apuntan a una URL que no conecta", async () => {
+  const keys = ["COMFYUI_URL", "COMFY_BASE_URL"] as const;
+  const previous = keys.map((key) => process.env[key]);
+  try {
+    const managed = managedConfig(enginePaths(mkdtempSync(path.join(tmpdir(), "nexus-managed-"))));
+    assert.equal(managed.comfyPort, 0);
+    assert.equal(managed.proxyPort, 0);
+    process.env.COMFYUI_URL = "http://127.0.0.1:8188";
+    lockManagedUrls();
+    assert.equal(process.env.COMFYUI_URL, UNASSIGNED_ENGINE_URL);
+    assert.equal(process.env.COMFY_BASE_URL, UNASSIGNED_ENGINE_URL);
+    await assert.rejects(fetch(`${UNASSIGNED_ENGINE_URL}/system_stats`));
+    managed.onPorts?.({ comfy: 23456, proxy: 34567 });
+    assert.equal(process.env.COMFYUI_URL, "http://127.0.0.1:23456");
+    assert.equal(process.env.COMFY_BASE_URL, "http://127.0.0.1:34567");
+    managed.onRelease?.();
+    assert.equal(process.env.COMFYUI_URL, UNASSIGNED_ENGINE_URL);
+  } finally {
+    keys.forEach((key, index) => (previous[index] === undefined ? delete process.env[key] : (process.env[key] = previous[index])));
+  }
 });

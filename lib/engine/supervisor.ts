@@ -1,4 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
+import { randomInt } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -6,14 +7,14 @@ import type { EngineStatus } from "../contracts.ts";
 import { writeExtraModelPaths } from "./install.ts";
 import { createLogger, type Logger } from "./log.ts";
 import { enginePaths, isInstalled, readEngineSettings, readMarker, type EnginePaths } from "./paths.ts";
-import { DEFAULT_COMFY_PORT, DEFAULT_PROXY_PORT, ENGINE_HOST, COMFYUI_TAG } from "./versions.ts";
+import { ENGINE_HOST, COMFYUI_TAG, MANAGED_PORT_RANGE, UNASSIGNED_ENGINE_URL } from "./versions.ts";
 
 export type ProcessSpec = { command: string; args: string[]; cwd?: string; env?: Record<string, string> };
 export type Ports = { comfy: number; proxy: number };
 
 export type SupervisorConfig = {
   host: string;
-  comfyPort: number; // preferido; si está ocupado se elige el siguiente libre
+  comfyPort: number; // preferido; si está ocupado se elige el siguiente libre. 0 = aleatorio en MANAGED_PORT_RANGE
   proxyPort: number;
   comfy: (ports: Ports) => ProcessSpec;
   proxy: ((ports: Ports) => ProcessSpec) | null;
@@ -23,6 +24,7 @@ export type SupervisorConfig = {
   version: string | null;
   prepare?: () => Promise<void>; // p. ej. reescribir extra_model_paths.yaml
   onPorts?: (ports: Ports) => void; // p. ej. exportar COMFYUI_URL y COMFY_BASE_URL
+  onRelease?: () => void; // los procesos se han detenido: sus puertos ya no son nuestros
   pidFile?: string;
   startupTimeoutMs?: number;
   healthPollMs?: number;
@@ -45,8 +47,19 @@ export async function isPortFree(port: number, host: string): Promise<boolean> {
   });
 }
 
+// Puerto aleatorio libre en el rango alto: imposible de adivinar de antemano (a diferencia de 8188/8189), lo que dificulta
+// el DNS rebinding y que otro programa se adelante a ocuparlo.
+export async function randomFreePort(host: string, avoid: number[] = [], range: readonly [number, number] = MANAGED_PORT_RANGE): Promise<number> {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const port = randomInt(range[0], range[1]);
+    if (!avoid.includes(port) && (await isPortFree(port, host))) return port;
+  }
+  throw new Error("No se encontró ningún puerto local libre para el motor.");
+}
+
 async function pickPorts(host: string, comfyPref: number, proxyPref: number, hasProxy: boolean): Promise<Ports> {
   const free = async (start: number, avoid: number[]) => {
+    if (start === 0) return randomFreePort(host, avoid);
     for (let port = start; port < start + 50; port++) if (!avoid.includes(port) && (await isPortFree(port, host))) return port;
     throw new Error(`No hay ningún puerto libre a partir del ${start}.`);
   };
@@ -155,6 +168,7 @@ export class EngineSupervisor {
     this.running = [];
     await Promise.all(running.map(({ child }) => killTree(child, this.config.stopGraceMs)));
     if (this.config.pidFile) rmSync(this.config.pidFile, { force: true });
+    this.config.onRelease?.();
   }
 
   private spawnProcess(name: Running["name"], spec: ProcessSpec, generation: number): Running {
@@ -247,6 +261,7 @@ export class EngineSupervisor {
       this.set("error", CRASH_LOOP_MESSAGE);
       return;
     }
+    this.ports = null; // el reinicio elige puertos nuevos: los anteriores pudo ocuparlos otro proceso
     const delay = this.config.backoffBaseMs * 2 ** this.restartTimes.length;
     this.restartTimes.push(now);
     this.set("starting", `El motor se cerró; reiniciando en ${Math.round(delay / 1000)} s (intento ${this.restartTimes.length} de ${this.config.maxRestarts})…`);
@@ -257,13 +272,22 @@ export class EngineSupervisor {
 // ---------- Singleton del motor gestionado ----------
 const KEY = Symbol.for("nexusjutsu.engine.supervisor");
 
+// Mientras el motor gestionado no tenga puertos, los clientes (lib/comfy.ts, app/api/picture, lib/engine/status.ts y
+// cualquier módulo nuevo, que deben leer process.env en CADA llamada) apuntan a una dirección que no conecta nunca: así
+// no hablan con un ComfyUI ajeno que otro usuario haya levantado en 8188 ni con la nube de Comfy por defecto.
+export function lockManagedUrls(): void {
+  process.env.COMFYUI_URL = UNASSIGNED_ENGINE_URL;
+  process.env.COMFY_BASE_URL = UNASSIGNED_ENGINE_URL;
+}
+
 export function managedConfig(paths: EnginePaths = enginePaths()): SupervisorConfig {
   const env: Record<string, string> = { AIOHTTP_NOSENDFILE: "1", PYTHONIOENCODING: "utf-8", PYTHONUNBUFFERED: "1" };
   const host = ENGINE_HOST;
   return {
     host,
-    comfyPort: DEFAULT_COMFY_PORT,
-    proxyPort: DEFAULT_PROXY_PORT,
+    // Puertos aleatorios en cada arranque (ver randomFreePort); ComfyUI y el proxy no tienen autenticación propia.
+    comfyPort: 0,
+    proxyPort: 0,
     comfyHealthPath: "/system_stats",
     proxyHealthPath: "/api/v2/health",
     logFile: paths.logFile,
@@ -275,6 +299,7 @@ export function managedConfig(paths: EnginePaths = enginePaths()): SupervisorCon
       process.env.COMFYUI_URL = `http://${host}:${ports.comfy}`;
       process.env.COMFY_BASE_URL = `http://${host}:${ports.proxy}`;
     },
+    onRelease: lockManagedUrls,
     comfy: (ports) => ({
       command: paths.python,
       args: ["-s", paths.comfyMain, "--listen", host, "--port", String(ports.comfy), "--disable-auto-launch", "--extra-model-paths-config", paths.extraModelPaths],

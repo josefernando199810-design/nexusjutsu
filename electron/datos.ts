@@ -1,9 +1,11 @@
 // Carpeta de datos y configuración de la app de escritorio (userData/config.json).
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { accessSync, constants, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { userInfo } from "node:os";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { app } from "electron";
+import { argumentosIcacls, estadoCarpetaDatos, MARCADOR_DATOS } from "./seguridad";
 
 export type Configuracion = { dataDir?: string; developerMode?: boolean };
 
@@ -64,8 +66,57 @@ export function escribirRegistro(ruta: string) {
   }
 }
 
-/** Devuelve null si la carpeta sirve como carpeta de datos; si no, el motivo en español. */
-export function validarCarpeta(ruta: string): string | null {
+/** Deja constancia de un problema no fatal en <datos>/logs/app-avisos.log (y en la consola). */
+function avisar(carpeta: string, texto: string) {
+  console.warn(texto);
+  try {
+    mkdirSync(join(carpeta, "logs"), { recursive: true });
+    appendFileSync(join(carpeta, "logs", "app-avisos.log"), `${new Date().toISOString()} ${texto}\n`, "utf8");
+  } catch {
+    // sin registro posible: basta la consola
+  }
+}
+
+/**
+ * Windows: ACL propia (usuario actual, SYSTEM y Administradores, sin herencia). Si icacls falla, se registra un aviso
+ * y se sigue: la app funciona igual, solo sin el endurecimiento.
+ */
+function protegerCarpeta(carpeta: string) {
+  if (process.platform !== "win32") return;
+  const icacls = join(process.env.SystemRoot || "C:\\Windows", "System32", "icacls.exe");
+  const dominio = process.env.USERDOMAIN;
+  const usuario = dominio ? `${dominio}\\${userInfo().username}` : userInfo().username;
+  for (const args of argumentosIcacls(carpeta, usuario)) {
+    try {
+      execFileSync(icacls, args, { windowsHide: true, timeout: 60_000, stdio: "ignore" });
+    } catch (error) {
+      avisar(carpeta, `Aviso: no se pudieron ajustar los permisos de la carpeta de datos (icacls ${args.slice(1).join(" ")}): ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+  }
+}
+
+/**
+ * Marca la carpeta como carpeta de datos de Nexusjutsu (el desinstalador solo borra carpetas marcadas) y, la primera vez,
+ * le pone permisos solo para el usuario actual.
+ */
+export function marcarCarpetaDatos(carpeta: string) {
+  const marcador = join(carpeta, MARCADOR_DATOS);
+  if (existsSync(marcador)) return;
+  protegerCarpeta(carpeta);
+  try {
+    writeFileSync(marcador, "Carpeta de datos de Nexusjutsu. No borres este archivo: el desinstalador lo usa para reconocerla.\r\n", "utf8");
+  } catch (error) {
+    avisar(carpeta, `Aviso: no se pudo crear ${MARCADOR_DATOS}: ${error instanceof Error ? error.message : String(error)}`);
+  }
+}
+
+/**
+ * Devuelve null si la carpeta sirve como carpeta de datos; si no, el motivo en español. Con `nueva` (cambio desde
+ * Configuración) además exige que esté vacía o que ya sea una carpeta de datos de Nexusjutsu (tenga el marcador), para
+ * que el desinstalador nunca pueda borrar carpetas ajenas como «models» de otro programa.
+ */
+export function validarCarpeta(ruta: string, nueva = false): string | null {
   if (typeof ruta !== "string" || !ruta.trim() || ruta.includes("\0")) return "La ruta no es válida.";
   if (!isAbsolute(ruta)) return "La ruta debe ser absoluta.";
   const normal = resolve(ruta);
@@ -74,6 +125,13 @@ export function validarCarpeta(ruta: string): string | null {
     if (!statSync(normal).isDirectory()) return "La ruta no es una carpeta.";
   } catch {
     return "La carpeta no existe.";
+  }
+  if (nueva) {
+    try {
+      if (estadoCarpetaDatos(normal) === "ocupada") return "Elige una carpeta vacía (o una carpeta de datos de Nexusjutsu): esta ya contiene otros archivos.";
+    } catch {
+      return "No se puede leer el contenido de esa carpeta.";
+    }
   }
   try {
     accessSync(normal, constants.W_OK);
@@ -100,6 +158,7 @@ export function resolverCarpetaDatos(): string {
     elegida = carpetaDatosPorDefecto();
     mkdirSync(elegida, { recursive: true });
   }
+  marcarCarpetaDatos(elegida);
   if (config.dataDir !== elegida) guardarConfig({ ...config, dataDir: elegida });
   escribirRegistro(elegida);
   return elegida;
