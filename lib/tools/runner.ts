@@ -10,6 +10,7 @@ import { enginePaths, isManaged } from "../engine/paths.ts";
 import { comfyUrl } from "../engine/status.ts";
 import { allGenerations, generationDir, getGeneration, isFinished, updateGeneration } from "../library/generations.ts";
 import { kindOf } from "../library/serve.ts";
+import { kick, schedulerLoop } from "../queue/scheduler.ts";
 import { loadCatalog } from "../models/env.ts";
 import { buildDetection, detectionGraph, detectionName, translationFromHistory, translationGraph, type Detection } from "./aux-graphs.ts";
 import { bindingFor, type BindInput, type ToolOptions } from "./bindings.ts";
@@ -55,9 +56,32 @@ const defaults: RunnerDeps = {
 const state = ((globalThis as { [key: symbol]: unknown })[Symbol.for("nexusjutsu.tool-runs")] ??= { runs: new Map(), deps: { ...defaults } }) as {
   runs: Map<string, { controller: AbortController; done: Promise<void> }>;
   deps: RunnerDeps;
+  /** Ids que se están cancelando mientras esperan en la cola: el planificador no debe arrancarlos. */
+  blocked?: Set<string>;
+  /** resumeRuns ya revisó los trabajos huérfanos en este proceso. */
+  resumed?: boolean;
 };
 export function setRunnerDeps(deps: Partial<RunnerDeps>) { state.deps = { ...defaults, ...deps }; }
-export const runsIdle = () => Promise.all([...state.runs.values()].map((run) => run.done));
+const blocked = () => (state.blocked ??= new Set());
+export const activeRunIds = () => [...state.runs.keys()];
+export const isBlocked = (id: string) => blocked().has(id);
+
+/** Espera a que terminen los trabajos en curso y a que el planificador no tenga nada más que arrancar. */
+export async function runsIdle() {
+  for (;;) {
+    const waits: Promise<unknown>[] = [...state.runs.values()].map((run) => run.done);
+    const loop = schedulerLoop();
+    if (loop) waits.push(loop);
+    if (!waits.length) return;
+    await Promise.all(waits);
+  }
+}
+
+/** Solo pruebas: olvida que ya se reanudó, como si el proceso acabara de arrancar. */
+export function simulateRestart() {
+  if (state.runs.size) throw new Error("No se puede simular un reinicio con trabajos en curso.");
+  state.resumed = false;
+}
 
 // ---------- etapas ----------
 export function stageForClass(classType: string): GenerationStage | null {
@@ -76,8 +100,10 @@ async function patch(id: string, values: Partial<Generation>) {
 }
 
 // ---------- arranque, cancelación y reanudación ----------
-export function startRun(id: string): void {
-  if (state.runs.has(id)) return;
+/** Lo llama solo el planificador (lib/queue/scheduler.ts). La promesa nunca rechaza. */
+export function startRun(id: string): Promise<void> {
+  const existing = state.runs.get(id);
+  if (existing) return existing.done;
   const controller = new AbortController();
   const done = execute(id, controller.signal)
     .catch(async (error) => {
@@ -85,6 +111,7 @@ export function startRun(id: string): void {
     })
     .finally(() => { state.runs.delete(id); });
   state.runs.set(id, { controller, done });
+  return done;
 }
 
 export async function cancelRun(id: string): Promise<Generation> {
@@ -93,18 +120,38 @@ export async function cancelRun(id: string): Promise<Generation> {
     run.controller.abort();
     await run.done;
   } else {
-    await finishRun(id, "canceled");
+    // En espera (o huérfano): se marca sin tocar ComfyUI. Mientras, el planificador no puede arrancarlo.
+    blocked().add(id);
+    try {
+      const current = await getGeneration(id);
+      if (current.stage === "queued") await patch(id, { stage: "canceled", finishedAt: new Date().toISOString(), progress: null });
+      else await finishRun(id, "canceled");
+    } finally {
+      blocked().delete(id);
+    }
+    // Si justo lo arrancó el planificador antes de bloquearlo, se interrumpe como uno en curso.
+    const started = state.runs.get(id);
+    if (started) { started.controller.abort(); await started.done; }
   }
   return getGeneration(id);
 }
 
-/** Tras reiniciar el servidor, un trabajo sin ejecutor no se puede seguir: se marca como fallido para repetirlo. */
+/**
+ * Tras reiniciar el servidor (una vez por proceso):
+ * - lo que esperaba en la cola (stage "queued") sigue en ella y el planificador lo retoma en su turno;
+ * - un trabajo que se estaba ejecutando ya no tiene ejecutor y no se puede seguir: se marca como fallido para repetirlo.
+ * Solo la primera llamada del proceso busca huérfanos: después, un "pending" sin ejecutor es uno que se está creando.
+ */
 export async function resumeRuns() {
-  for (const generation of await allGenerations()) {
-    if (!isFinished(generation) && isToolGeneration(generation) && !state.runs.has(generation.id)) {
-      await finishRun(generation.id, "failed", { error: "Nexusjutsu se reinició mientras se generaba. Usa Repetir para volver a empezar." });
+  if (!state.resumed) {
+    state.resumed = true;
+    for (const generation of await allGenerations()) {
+      if (!isFinished(generation) && isToolGeneration(generation) && generation.stage !== "queued" && !state.runs.has(generation.id)) {
+        await finishRun(generation.id, "failed", { error: "Nexusjutsu se reinició mientras se generaba. Usa Repetir para volver a empezar." });
+      }
     }
   }
+  void kick();
 }
 
 async function finishRun(id: string, stage: "completed" | "failed" | "canceled", extra: Partial<Generation> = {}) {
@@ -123,13 +170,15 @@ const messageOf = (error: unknown) => error instanceof Error ? error.message : "
 type Uploaded = { slot: string; name: string; local: string };
 
 async function execute(id: string, signal: AbortSignal) {
-  const generation = await getGeneration(id);
+  // Empieza su turno: startedAt marca también al dueño como «atendido» para la rotación de la cola.
+  const generation = await patch(id, { stage: "pending", startedAt: new Date().toISOString() });
+  if (!generation) return; // se canceló justo antes de empezar
   const params = generation.params as unknown as ToolParams;
   const client = state.deps.client();
   const uploads: string[] = [];
   try {
     if (!(await client.alive())) throw new Error(`El motor de generación no responde en ${client.baseUrl}. Arráncalo desde Ajustes y vuelve a intentarlo.`);
-    await patch(id, { stage: "preparing-model", startedAt: new Date().toISOString() });
+    await patch(id, { stage: "preparing-model" });
     const folder = await generationDir(generation);
     const inputs = await localInputs(folder, generation, params);
     const upload = async (local: string, name: string) => {

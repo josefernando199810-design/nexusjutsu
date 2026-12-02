@@ -177,15 +177,18 @@ test("un error de ComfyUI deja la generación fallida con el mensaje real", asyn
   assert.match(done.error!, /CUDA out of memory/);
 });
 
-test("cancelar: /interrupt si se ejecuta y borrado de la cola si espera", async () => {
+// Fase 6: el segundo ya no llega a ComfyUI; espera su turno en la cola por turnos y se cancela sin tocar el motor.
+test("cancelar: /interrupt si se ejecuta; en espera de turno, sin llamar a ComfyUI", async () => {
   installed = new Set(["real-esrgan-x4plus"]);
   fake.mode = "hold";
   const first: Generation = await (await post({ tool: "image-upscale", params: "{}", "input.image": file(png, "a.png", "image/png") })).json();
   const second: Generation = await (await post({ tool: "image-upscale", params: "{}", "input.image": file(png, "b.png", "image/png") })).json();
-  for (let i = 0; i < 100 && fake.prompts.filter((j) => j.state !== "done").length < 2; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(second.stage, "queued");
+  for (let i = 0; i < 100 && !fake.prompts.some((j) => j.state === "running"); i++) await new Promise((r) => setTimeout(r, 20));
+  const calls = fake.calls.length;
   const pending = await cancel.POST(new Request(url(`/api/generations/${second.id}/cancel`), { method: "POST" }), params({ id: second.id }));
   assert.equal((await pending.json()).stage, "canceled");
-  assert.ok(fake.calls.includes("POST /queue"));
+  assert.deepEqual(fake.calls.slice(calls), []);
   const running = await cancel.POST(new Request(url(`/api/generations/${first.id}/cancel`), { method: "POST" }), params({ id: first.id }));
   assert.equal((await running.json()).stage, "canceled");
   assert.ok(fake.calls.includes("POST /interrupt"));

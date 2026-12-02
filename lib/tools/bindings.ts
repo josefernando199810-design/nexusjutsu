@@ -50,7 +50,8 @@ export type ToolOptions = {
   amplitude?: number;
 };
 
-export type Plan = { size: Size | null; seconds: number | null; frames: number | null };
+/** `steps`: pasos de muestreo solo cuando dependen de la petición (límites de invitados, fase 7); el resto los fija la plantilla. */
+export type Plan = { size: Size | null; seconds: number | null; frames: number | null; steps?: number };
 export type Bound = { graph: ApiGraph; output: "image" | "video"; saveIds: string[]; notes: string[]; plan: Plan };
 
 export type Binding = {
@@ -227,7 +228,8 @@ const qwenEdit: Binding = {
   tools: ["image-to-image", "image-edit", "image-person-swap", "image-outfit", "image-object-remove", "image-background", "image-face-restore"],
   requires: (tool) => tool === "image-person-swap" ? ["image", "person"] : tool === "image-outfit" ? ["image", "outfit"] : ["image"],
   batch: false, multilingual: true,
-  plan: () => ({ size: null, seconds: null, frames: null }),
+  // LoRA Lightning (4 pasos) salvo en calidad alta (40 pasos), como la plantilla.
+  plan: (input) => ({ size: null, seconds: null, frames: null, steps: input.quality === "high" ? 40 : 4 }),
   bind(template, input) {
     const graph = cloneGraph(template);
     applyModelFiles(graph, input.modelFiles);
@@ -344,7 +346,7 @@ const wan5b: Binding = {
   requires: (tool) => tool === "image-to-video" ? ["image"] : [], batch: false, multilingual: false,
   plan: (input) => {
     const s = input.durationSeconds ?? 5;
-    return { size: sizeFor(ratioOf(input.format, input.imageSize), WAN5B_MP[input.quality], 32), seconds: s, frames: wanFrames(s, 24) };
+    return { size: sizeFor(ratioOf(input.format, input.imageSize), WAN5B_MP[input.quality], 32), seconds: s, frames: wanFrames(s, 24), steps: WAN5B_STEPS[input.quality] };
   },
   bind(template, input) {
     const graph = cloneGraph(template);
@@ -355,7 +357,7 @@ const wan5b: Binding = {
     set(graph, "55", "width", plan.size!.width);
     set(graph, "55", "height", plan.size!.height);
     set(graph, "55", "length", plan.frames);
-    set(graph, "3", "steps", WAN5B_STEPS[input.quality]);
+    set(graph, "3", "steps", plan.steps!);
     if (input.tool === "image-to-video") {
       addNode(graph, "nx_start", "LoadImage", { image: file(input, "image") }, "Imagen inicial");
       node(graph, "55").inputs.start_image = ["nx_start", 0];

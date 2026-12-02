@@ -1,14 +1,39 @@
 import { isAbsolute, join, normalize } from "node:path";
-import { PROFILES, REGIONS, type Profile, type Region, type RemoteAccess, type RemoteAccessStatus, type Settings } from "./contracts.ts";
+import { PROFILES, REGIONS, type GuestLimits, type Profile, type Region, type RemoteAccess, type RemoteAccessStatus, type Settings } from "./contracts.ts";
 import { readHfToken } from "./models/hf-token.ts";
 import { primaryAdmin } from "./auth/users.ts";
 import { HttpError } from "./http.ts";
 import { dataDir, readDoc, writeDoc } from "./store/index.ts";
 
 // Solo lo que el usuario cambia se guarda; dataDir, externalApis y las carpetas por defecto se derivan al leer.
-type Stored = Partial<Pick<Settings, "region" | "profile" | "onboardingDone" | "translatePrompts" | "developerMode" | "modelsDir" | "outputsDir" | "remoteAccess">>;
+type Stored = Partial<Pick<Settings, "region" | "profile" | "onboardingDone" | "translatePrompts" | "developerMode" | "modelsDir" | "outputsDir" | "remoteAccess" | "guestLimits">>;
 
 export const DEFAULT_REMOTE_PORT = 47860;
+export const DEFAULT_GUEST_LIMITS: GuestLimits = { maxQueued: 10, maxDurationSec: null, maxLongSidePx: null, maxSteps: null };
+
+// Límites para invitados (fase 7): enteros dentro de un rango razonable; null = sin límite (salvo maxQueued, siempre fijo).
+const LIMIT_RANGES = {
+  maxQueued: { min: 1, max: 100, nullable: false, text: "El máximo de trabajos en la cola debe ser un número entero entre 1 y 100." },
+  maxDurationSec: { min: 1, max: 3600, nullable: true, text: "La duración máxima debe ser un número entero de segundos entre 1 y 3600, o vacía (sin límite)." },
+  maxLongSidePx: { min: 64, max: 16384, nullable: true, text: "El lado largo máximo debe ser un número entero de píxeles entre 64 y 16384, o vacío (sin límite)." },
+  maxSteps: { min: 1, max: 1000, nullable: true, text: "Los pasos máximos deben ser un número entero entre 1 y 1000, o vacíos (sin límite)." },
+} as const;
+type LimitKey = keyof typeof LIMIT_RANGES;
+const validLimit = (key: LimitKey, value: unknown) => {
+  const range = LIMIT_RANGES[key];
+  if (value === null) return range.nullable;
+  return typeof value === "number" && Number.isInteger(value) && value >= range.min && value <= range.max;
+};
+
+/** Lo guardado, tolerante: un valor dañado vuelve al predeterminado. */
+function guestLimitsOf(value: unknown): GuestLimits {
+  const stored = value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+  const limits = { ...DEFAULT_GUEST_LIMITS };
+  for (const key of Object.keys(LIMIT_RANGES) as LimitKey[]) {
+    if (key in stored && validLimit(key, stored[key])) (limits as Record<LimitKey, number | null>)[key] = stored[key] as number | null;
+  }
+  return limits;
+}
 
 const BOOLEANS = ["onboardingDone", "translatePrompts", "developerMode"] as const;
 const PATHS = ["modelsDir", "outputsDir"] as const;
@@ -58,6 +83,7 @@ function withDefaults(stored: Stored, hasHfToken = false): Settings {
     externalApis: false,
     remoteAccess: remoteOf(stored.remoteAccess),
     remoteAccessStatus: remoteStatus(remoteOf(stored.remoteAccess)),
+    guestLimits: guestLimitsOf(stored.guestLimits),
   };
 }
 
@@ -93,6 +119,15 @@ async function validate(patch: unknown, current: Settings): Promise<Stored> {
       if (!validPort(port)) throw new HttpError(400, "El puerto debe ser un número entero entre 1024 y 65535.");
       if (enabled && !current.remoteAccess.enabled && !(await primaryAdmin())) throw new HttpError(400, "Crea primero tu cuenta de administrador en Usuarios.");
       clean.remoteAccess = { enabled, port };
+    } else if (key === "guestLimits") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "El ajuste guestLimits debe ser un objeto.");
+      const limits = { ...current.guestLimits };
+      for (const [name, limit] of Object.entries(value as Record<string, unknown>)) {
+        if (!(name in LIMIT_RANGES)) throw new HttpError(400, `El límite ${name} no existe.`);
+        if (!validLimit(name as LimitKey, limit)) throw new HttpError(400, LIMIT_RANGES[name as LimitKey].text);
+        (limits as Record<LimitKey, number | null>)[name as LimitKey] = limit as number | null;
+      }
+      clean.guestLimits = limits;
     } else {
       throw new HttpError(400, `El ajuste ${key} no existe.`);
     }

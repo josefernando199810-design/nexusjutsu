@@ -16,6 +16,7 @@ test("los valores por defecto", async () => {
     externalApis: false, hasHfToken: false, dataDir: dir, modelsDir: join(dir, "models"), outputsDir: join(dir, "library"),
     remoteAccess: { enabled: false, port: 47860 },
     remoteAccessStatus: { activePort: null, matches: false, restartNeeded: false, portBusy: false },
+    guestLimits: { maxQueued: 10, maxDurationSec: null, maxLongSidePx: null, maxSteps: null },
   });
 });
 

@@ -10,7 +10,7 @@ import * as store from "../store/index.ts";
 import { getProjectFor } from "./projects.ts";
 
 export const GENERATIONS = "generations";
-export const STAGES: readonly GenerationStage[] = ["pending", "preparing-model", "analyzing", "detecting-people", "generating", "processing", "completed", "failed", "canceled"];
+export const STAGES: readonly GenerationStage[] = ["queued", "pending", "preparing-model", "analyzing", "detecting-people", "generating", "processing", "completed", "failed", "canceled"];
 export const FINISHED: readonly GenerationStage[] = ["completed", "failed", "canceled"];
 export const isFinished = (generation: Pick<Generation, "stage">) => FINISHED.includes(generation.stage);
 

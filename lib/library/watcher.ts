@@ -35,6 +35,9 @@ export async function resumeWatchers() {
   }
 }
 
+/** Hay algún trabajo del flujo heredado (modo clásico) vigilado ahora: la cola por turnos espera a que termine. */
+export const legacyActive = () => watchers.size > 0;
+
 // Para las pruebas: espera a que terminen los vigilantes activos.
 export const idle = () => Promise.all([...watchers.values()]);
 

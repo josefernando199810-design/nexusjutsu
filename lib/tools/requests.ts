@@ -19,7 +19,9 @@ import { TRANSLATORS } from "./aux-graphs.ts";
 import { bindingFor, DANCE_AMPLITUDES, DANCE_STYLES, hasBinding, type BindInput, type Plan, type ToolOptions } from "./bindings.ts";
 import { probeVideo } from "./media.ts";
 import { imageSize } from "./image-size.ts";
-import { DETECT_TOOL, detectionSamples, ENGINE_TAG, readDetection, startRun, type ToolParams } from "./runner.ts";
+import { DETECT_TOOL, detectionSamples, ENGINE_TAG, readDetection, type ToolParams } from "./runner.ts";
+import { assertQueueRoom, assertWithinLimits } from "../queue/limits.ts";
+import { enqueue } from "../queue/scheduler.ts";
 import { FORMATS, QUALITIES, scailSegments, type Format, type Quality, type Size } from "./sizes.ts";
 
 /** Error con datos extra para la interfaz (modelo recomendado, avisos que confirmar). */
@@ -288,6 +290,7 @@ export async function createFromRequest(principal: Principal, request: Request):
 export async function createFromForm(principal: Principal, form: FormData): Promise<Generation> {
   const fields = fieldsOf(form);
   const parsed = parseToolForm(fields);
+  await assertQueueRoom(principal);
   const { model, explanation, hardware } = await resolveModel(parsed.tool, parsed.modelId, parsed.profile);
   const binding = bindingFor(parsed.tool, model.id)!;
   const settings = await getSettings();
@@ -346,7 +349,9 @@ export async function createFromForm(principal: Principal, form: FormData): Prom
   const video = collected.inputs.find((item) => item.kind === "video");
   const media = video ? await probeVideo(join(folder, video.name)) : null;
   const image = collected.inputs.find((item) => item.kind === "image");
-  const plan = planOf({ ...parsed, options: { ...parsed.options, fixedSize: detection?.size ?? null } }, model, media, image ? await imageSize(join(folder, image.name)) : null);
+  const inputSize = image ? await imageSize(join(folder, image.name)) : null;
+  const plan = planOf({ ...parsed, options: { ...parsed.options, fixedSize: detection?.size ?? null } }, model, media, inputSize);
+  await assertWithinLimits(principal, workload(parsed.tool, parsed.options, plan, media ?? inputSize));
   const output = /video|dance|swap|motion|interpolate/.test(parsed.tool) && parsed.tool !== "image-person-swap" ? "video" : "image";
   const warnings = fitWarnings(model, plan, hardware, output);
   if (warnings.length && !parsed.confirmWarnings) {
@@ -365,9 +370,13 @@ export async function createFromForm(principal: Principal, form: FormData): Prom
     inputs: collected.inputs, params: { ...params, ...(typeof fields.fromGeneration === "string" && fields.fromGeneration ? { fromGeneration: fields.fromGeneration } : {}) },
     title: `${TITLES[parsed.tool] ?? parsed.tool} · ${new Date().toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}`,
   });
-  startRun(saved.id);
-  return saved;
+  return enqueue(saved.id);
   });
+}
+
+/** Lo que se comprueba contra los límites de invitados: el plan y, si no da el tamaño, la entrada (× ampliación). */
+function workload(tool: ToolId, options: ToolOptions, plan: Plan, input: Size | null) {
+  return { plan, input: input ? { width: input.width, height: input.height } : null, upscaleFactor: /upscale$/.test(tool) ? options.upscaleFactor ?? 4 : null };
 }
 
 /** Si algo falla antes de arrancar, el registro a medio crear no se queda en la biblioteca. */
@@ -393,6 +402,8 @@ const TITLES: Partial<Record<ToolId, string>> = {
 // La copia es de quien la repite (la ruta ya comprobó que puede ver el original).
 export async function retryToolGeneration(principal: Principal, original: Generation): Promise<Generation> {
   const params = original.params as unknown as ToolParams;
+  await assertQueueRoom(principal);
+  if (original.tool !== DETECT_TOOL) await assertWithinLimits(principal, await retryWorkload(original, params));
   const copy = await createGeneration({
     tool: original.tool, title: original.title, stage: "pending", prompt: original.prompt, modelId: original.modelId, profile: original.profile,
     characterIds: original.characterIds, projectId: original.projectId, ...ownerIdOf(principal),
@@ -406,9 +417,27 @@ export async function retryToolGeneration(principal: Principal, original: Genera
   } catch {
     throw new HttpError(409, "Faltan los archivos originales de esta generación; no se puede repetir.");
   }
-  const saved = await updateGeneration(copy.id, { inputs: original.inputs });
-  startRun(saved.id);
-  return saved;
+  await updateGeneration(copy.id, { inputs: original.inputs });
+  return enqueue(copy.id);
+}
+
+/** Recalcula el plan de una generación guardada (para los límites al repetir) con sus archivos originales. */
+async function retryWorkload(original: Generation, params: ToolParams) {
+  const model = deps.catalog().find((item) => item.id === original.modelId);
+  const binding = model ? bindingFor(original.tool as ToolId, model.id) : null;
+  if (!model || !binding) throw new HttpError(409, "La herramienta o el modelo de esta generación ya no están disponibles.");
+  const folder = join(await generationDir(original), "inputs");
+  const video = original.inputs.find((item) => item.kind === "video");
+  const image = original.inputs.find((item) => item.kind === "image");
+  const media = video ? await probeVideo(join(folder, video.name)).catch(() => null) : null;
+  const inputSize = image ? await imageSize(join(folder, image.name)).catch(() => null) : null;
+  const detection = params.detectionId ? await readDetection(params.detectionId).catch(() => null) : null;
+  const plan = binding.plan({
+    generationId: original.id, tool: original.tool as ToolId, prompt: original.prompt ?? "", negativePrompt: params.negativePrompt, files: {}, format: params.format,
+    quality: params.quality, durationSeconds: params.durationSeconds, seed: params.seed, batch: params.variations, modelFiles: model.files,
+    options: { ...params.options, fixedSize: detection?.size ?? null }, media, imageSize: inputSize,
+  });
+  return workload(original.tool as ToolId, params.options, plan, media ?? inputSize);
 }
 
 // ---------- detectar personas ----------
@@ -417,6 +446,7 @@ export async function detectFromRequest(principal: Principal, request: Request):
   try {
     const fields = fieldsOf(form);
     const parsed = parseToolForm({ ...fields, tool: fields.tool || "character-swap" });
+    await assertQueueRoom(principal);
     if (!["character-swap", "multi-character-swap", "motion-transfer"].includes(parsed.tool)) throw new HttpError(400, "Detectar personas solo sirve para sustituir personajes o copiar movimiento.");
     const [settings, installed] = await Promise.all([getSettings(), deps.installed()]);
     const scail = deps.catalog().find((model) => model.id === "scail-2-int8");
@@ -437,9 +467,8 @@ export async function detectFromRequest(principal: Principal, request: Request):
       translation: null, persons: null, detectionId: null, audioInputs: [], notes: media ? [] : ["No se pudo leer la duración del vídeo; se supuso 24 fps."],
       detection: { size: plan.size!, seconds: parsed.durationSeconds, samples },
     };
-    const saved = await updateGeneration(generation.id, { inputs: collected.inputs, params });
-    startRun(saved.id);
-    return saved;
+    await updateGeneration(generation.id, { inputs: collected.inputs, params });
+    return enqueue(generation.id);
     });
   } finally {
     await dispose();

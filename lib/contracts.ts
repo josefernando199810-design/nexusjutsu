@@ -21,6 +21,13 @@ export type Settings = {
   externalApis: false; // siempre desactivadas por defecto; ninguna API de pago está integrada
   remoteAccess: RemoteAccess; // acceso desde los dispositivos del dueño (Tailscale); cambiarlo exige reiniciar la app
   remoteAccessStatus: RemoteAccessStatus; // solo lectura: puerto real en uso (lo fija la app de escritorio)
+  guestLimits: GuestLimits; // límites de los trabajos de invitados (fase 7); la administración no tiene límites
+};
+export type GuestLimits = {
+  maxQueued: number; // trabajos propios en espera o en curso a la vez
+  maxDurationSec: number | null; // duración máxima de un vídeo; null = sin límite
+  maxLongSidePx: number | null; // lado largo máximo del resultado; null = sin límite
+  maxSteps: number | null; // pasos de muestreo máximos (solo modelos cuyos pasos dependen de la petición); null = sin límite
 };
 export type RemoteAccess = { enabled: boolean; port: number };
 export type RemoteAccessStatus = {
@@ -129,7 +136,7 @@ export type ToolInfo = {
 
 // ---------- Biblioteca ----------
 export type GenerationStage =
-  | "pending" | "preparing-model" | "analyzing" | "detecting-people" | "generating" | "processing" | "completed" | "failed" | "canceled";
+  | "queued" | "pending" | "preparing-model" | "analyzing" | "detecting-people" | "generating" | "processing" | "completed" | "failed" | "canceled";
 export type GenerationFile = { name: string; kind: "image" | "video" | "json"; bytes: number };
 export type Generation = {
   id: string;
@@ -153,6 +160,15 @@ export type Generation = {
   projectId: string | null;
   characterIds: string[];
   ownerId?: string; // userId del dueño (fase 4); sin él, solo lo ve la administración
+  queuedAt?: string | null; // cuándo entró en la cola por turnos (fase 6, solo herramientas nuevas)
+  priority?: number | null; // adelantado por la administración: más alto, antes (fase 6)
+};
+/** Elemento de GET /api/queue: en espera lleva su turno real en la cola global (sin revelar trabajos ajenos). */
+export type QueueEntry = Generation & {
+  position: number | null; // 1 = el siguiente en empezar; null si no está en espera
+  total: number | null; // trabajos en espera en toda la cola (de todos los dueños)
+  etaSeconds: number | null; // espera aproximada hasta que empiece; null si no hay datos
+  ownerName: string | null; // solo para la administración: dueño del trabajo (null = administración / sin dueño)
 };
 export type Character = {
   id: string;
