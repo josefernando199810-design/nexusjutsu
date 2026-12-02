@@ -17,10 +17,11 @@ directories:
 # El servidor standalone de Next (con .next/static, public y workflows) y el parche del proxy van fuera
 # del asar, en resources/. No se incluye ningún modelo de IA.
 extraResources:
-  - from: build/server
-    to: server
-    # Sin filtro explícito electron-builder omite node_modules dentro de extraResources (el servidor los necesita).
-    filter: ["**/*", "node_modules/**/*", "**/node_modules/**/*"]
+  # electron-builder siempre excluye el node_modules que está en la RAÍZ del origen copiado (util/filter.js), así que
+  # se copia desde build/ filtrando server/**: server/node_modules ya no es la raíz y se conserva.
+  - from: build
+    to: .
+    filter: ["server/**/*"]
   - from: patch_proxy.py
     to: patch_proxy.py
 
