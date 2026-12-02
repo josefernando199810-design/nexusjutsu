@@ -148,6 +148,20 @@ def subgraph_workflow():
 
 
 class SubgraphTests(unittest.TestCase):
+    def test_entrada_promovida_sin_valor_en_instancia_usa_el_widget_interno_para_otros_destinos(self):
+        # Como en la plantilla SCAIL-2: la entrada `value` del subgrafo alimenta el widget de un nodo interno (que guarda
+        # el valor, 333) y además otra entrada enlazada; la instancia no trae widgets_values.
+        workflow = subgraph_workflow()
+        inner = workflow["definitions"]["subgraphs"][0]
+        inner["nodes"].append(node(12, "EmptyLatentImage", [inp("width", "INT", 9, widget=True), inp("height", "INT", 5)], [333, 0, 1]))
+        inner["nodes"][0]["widgets_values"] = ["scale dimensions", 333, 222, "center", "area"]
+        inner["links"].append({"id": 5, "origin_id": -10, "origin_slot": 1, "target_id": 12, "target_slot": 1, "type": "INT"})
+        inner["links"].append({"id": 9, "origin_id": -10, "origin_slot": 1, "target_id": 12, "target_slot": 0, "type": "INT"})
+        inner["inputs"][1]["linkIds"] = [2, 5, 9]
+        workflow["nodes"][1]["widgets_values"] = []
+        api, _ = convert(workflow, OBJECT_INFO)
+        self.assertEqual(api["5:12"]["inputs"]["height"], 333, "el destino enlazado recibe el valor del widget interno")
+
     def test_aplana_subgrafo_con_ids_compuestos_y_valores_de_la_instancia(self):
         api, warnings = convert(subgraph_workflow(), OBJECT_INFO)
         self.assertEqual(warnings, [])

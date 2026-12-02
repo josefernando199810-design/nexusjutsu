@@ -220,7 +220,25 @@ class Converter:
                     link = parent.links.get(item["link"])
                     return self.resolve_output(parent, link.origin_id, link.origin_slot) if link else None
                 break
-        return self.instance_widget_value(parent, instance, ctx.subgraph, slot)
+        value = self.instance_widget_value(parent, instance, ctx.subgraph, slot)
+        return value if value is not None else self.inner_widget_value(ctx, slot)
+
+    def inner_widget_value(self, ctx: Context, slot: int) -> Ref | None:
+        """Entrada de subgrafo promovida sin valor en la instancia: su valor vive en el widget del nodo interno al que
+        también alimenta (proxyWidgets). Se usa ese valor para el resto de destinos de la misma entrada (p. ej. un
+        ComfyMathExpression que recibe `length` del mismo subgrafo)."""
+        for link in ctx.links.values():
+            if link.origin_id != SUBGRAPH_INPUT or link.origin_slot != slot:
+                continue
+            target = ctx.nodes.get(link.target_id)
+            inputs = node_inputs(target) if target else []
+            if link.target_slot >= len(inputs) or not inputs[link.target_slot].get("widget"):
+                continue
+            name = inputs[link.target_slot]["widget"].get("name")
+            values = parse_widgets(target, self.object_info.get(target["type"]), f"{ctx.prefix}{target['id']}", [])
+            if name in values:
+                return ("const", values[name])
+        return None
 
     def subgraph_context(self, ctx: Context, node: dict) -> Context:
         sg = self.subgraphs[node["type"]]
