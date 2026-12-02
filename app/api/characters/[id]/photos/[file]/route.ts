@@ -13,7 +13,7 @@ export async function GET(request: Request, { params }: Context) {
   if (access.response) return access.response;
   try {
     const { id, file } = await params;
-    return await serveFile(request, await photoPath(id, file), file);
+    return await serveFile(request, await photoPath(access.principal, id, file), file);
   } catch (error) {
     return fail(error, "No se pudo leer la foto.");
   }
@@ -24,7 +24,7 @@ export async function DELETE(request: Request, { params }: Context) {
   if (access.response) return access.response;
   try {
     const { id, file } = await params;
-    return Response.json(await removePhoto(id, file));
+    return Response.json(await removePhoto(access.principal, id, file));
   } catch (error) {
     return fail(error, "No se pudo borrar la foto.");
   }

@@ -3,11 +3,13 @@
 import { randomInt } from "node:crypto";
 import { copyFile, mkdir, open, stat } from "node:fs/promises";
 import { extname, join } from "node:path";
-import { photoPath, getCharacter } from "../characters.ts";
+import { ownerIdOf } from "../auth/ownership.ts";
+import type { Principal } from "../auth/principal.ts";
+import { getCharacterFor, photoPath } from "../characters.ts";
 import { PROFILES, TOOL_IDS, type Generation, type GenerationFile, type HardwareInfo, type ModelEntry, type Profile, type ToolId } from "../contracts.ts";
 import { HttpError, IMAGE_SIGNATURE, readFormData, StoredFile, VIDEO_SIGNATURE } from "../http.ts";
 import { allowedInRegion } from "../licensing.ts";
-import { createGeneration, deleteGeneration, generationDir, getGeneration, resolveFile, updateGeneration } from "../library/generations.ts";
+import { createGeneration, deleteGeneration, generationDir, getGeneration, getGenerationFor, resolveFile, updateGeneration } from "../library/generations.ts";
 import { checkFit, classify, pickModel } from "../models/compat.ts";
 import { loadCatalog } from "../models/env.ts";
 import { installedModelIds } from "../models/state.ts";
@@ -226,7 +228,8 @@ async function addInput(folder: string, collected: Collected, slot: string, sour
   else collected.inputs.push({ name, kind: kind as "image" | "video", bytes });
 }
 
-async function collectInputs(form: FormData, folder: string, characterSlots: Map<string, string>): Promise<Collected> {
+// Las referencias de la biblioteca y los personajes deben ser del principal (o la administración): lo ajeno no existe.
+async function collectInputs(principal: Principal, form: FormData, folder: string, characterSlots: Map<string, string>): Promise<Collected> {
   await mkdir(folder, { recursive: true });
   const collected: Collected = { inputs: [], audio: [], slots: new Map() };
   for (const [field, value] of form.entries()) {
@@ -242,20 +245,22 @@ async function collectInputs(form: FormData, folder: string, characterSlots: Map
       await addInput(folder, collected, slot, value.path, value.name);
     } else {
       const [id, name] = String(value).split("/");
-      const found = id && name ? await resolveFile(id, name).catch(() => null) : null;
+      const found = id && name ? await resolveFile(principal, id, name).catch(() => null) : null;
       if (!found) throw new HttpError(400, "No se encontró el archivo de la biblioteca que usas como referencia.");
       await addInput(folder, collected, slot, found.path, found.file.name);
     }
   }
   for (const [slot, characterId] of characterSlots) {
     if (collected.slots.has(slot)) continue;
-    const character = await getCharacter(characterId).catch(() => { throw new HttpError(400, "Ese personaje ya no existe."); });
+    const character = await usableCharacter(principal, characterId);
     const photo = character.photos.find((item) => item.main) ?? character.photos[0];
     if (!photo) throw new HttpError(400, `El personaje ${character.name} no tiene fotos.`);
-    await addInput(folder, collected, slot, await photoPath(character.id, photo.file), photo.file);
+    await addInput(folder, collected, slot, await photoPath(principal, character.id, photo.file), photo.file);
   }
   return collected;
 }
+
+const usableCharacter = (principal: Principal, id: string) => getCharacterFor(principal, id).catch(() => { throw new HttpError(400, "Ese personaje ya no existe."); });
 
 // ---------- crear ----------
 function parseJsonList(raw: unknown, what: string): unknown[] {
@@ -271,16 +276,16 @@ function parseJsonList(raw: unknown, what: string): unknown[] {
 
 const fieldsOf = (form: FormData) => Object.fromEntries([...form.entries()].filter(([, value]) => typeof value === "string")) as Record<string, string>;
 
-export async function createFromRequest(request: Request): Promise<Generation> {
+export async function createFromRequest(principal: Principal, request: Request): Promise<Generation> {
   const { form, dispose } = await readFormData(request);
   try {
-    return await createFromForm(form);
+    return await createFromForm(principal, form);
   } finally {
     await dispose();
   }
 }
 
-export async function createFromForm(form: FormData): Promise<Generation> {
+export async function createFromForm(principal: Principal, form: FormData): Promise<Generation> {
   const fields = fieldsOf(form);
   const parsed = parseToolForm(fields);
   const { model, explanation, hardware } = await resolveModel(parsed.tool, parsed.modelId, parsed.profile);
@@ -311,6 +316,12 @@ export async function createFromForm(form: FormData): Promise<Generation> {
   if (persons.length && !replaced.length) throw new HttpError(400, "Elige al menos una persona que sustituir (o desmarca «conservar original»).");
   if (parsed.tool !== "multi-character-swap" && replaced.length > 1) throw new HttpError(400, "Esta herramienta sustituye a una sola persona; usa «Cambiar varios personajes».");
   if (replaced.length > 4) throw new HttpError(400, "Se pueden sustituir como máximo 4 personas.");
+  // Todo lo que se cita por id debe ser del principal: personajes, detección y generación de origen.
+  for (const id of [...characterIds, ...characterSlots.values()]) await usableCharacter(principal, id);
+  if (detectionId) await getGenerationFor(principal, detectionId).catch(() => { throw new HttpError(400, "La detección de personas no está lista. Vuelve a detectar."); });
+  if (typeof fields.fromGeneration === "string" && fields.fromGeneration) {
+    await getGenerationFor(principal, fields.fromGeneration).catch(() => { throw new HttpError(400, "No se encontró la generación de origen."); });
+  }
   const detection = detectionId ? await readDetection(detectionId).catch(() => { throw new HttpError(400, "La detección de personas no está lista. Vuelve a detectar."); }) : null;
   for (const person of replaced) {
     const found = detection?.people.find((item) => item.index === person.index);
@@ -318,10 +329,10 @@ export async function createFromForm(form: FormData): Promise<Generation> {
     if (!found.firstFrameVisible) throw new HttpError(400, `La persona ${found.label} no aparece en el primer fotograma: SAM 3 necesita verla al principio para seguirla.`);
   }
 
-  const generation = await createGeneration({ tool: parsed.tool, title: "Preparando…", stage: "pending", prompt: parsed.prompt || null, modelId: model.id, profile: parsed.profile, characterIds });
+  const generation = await createGeneration({ tool: parsed.tool, title: "Preparando…", stage: "pending", prompt: parsed.prompt || null, modelId: model.id, profile: parsed.profile, characterIds, ...ownerIdOf(principal) });
   return discardOnError(generation.id, async () => {
-  const folder = join(await generationDir(generation.id), "inputs");
-  const collected = await collectInputs(form, folder, characterSlots);
+  const folder = join(await generationDir(generation), "inputs");
+  const collected = await collectInputs(principal, form, folder, characterSlots);
 
   // Huecos obligatorios.
   for (const slot of binding.requires(parsed.tool)) {
@@ -379,15 +390,16 @@ const TITLES: Partial<Record<ToolId, string>> = {
 };
 
 // ---------- repetir ----------
-export async function retryToolGeneration(original: Generation): Promise<Generation> {
+// La copia es de quien la repite (la ruta ya comprobó que puede ver el original).
+export async function retryToolGeneration(principal: Principal, original: Generation): Promise<Generation> {
   const params = original.params as unknown as ToolParams;
   const copy = await createGeneration({
     tool: original.tool, title: original.title, stage: "pending", prompt: original.prompt, modelId: original.modelId, profile: original.profile,
-    characterIds: original.characterIds, projectId: original.projectId,
+    characterIds: original.characterIds, projectId: original.projectId, ...ownerIdOf(principal),
     params: { ...original.params, translation: params.translation ? { ...params.translation, translated: params.translation.translated } : null, notes: [] },
   });
-  const from = join(await generationDir(original.id), "inputs");
-  const to = join(await generationDir(copy.id), "inputs");
+  const from = join(await generationDir(original), "inputs");
+  const to = join(await generationDir(copy), "inputs");
   await mkdir(to, { recursive: true });
   try {
     for (const name of [...original.inputs.map((file) => file.name), ...(params.audioInputs ?? [])]) await copyFile(join(from, name), join(to, name));
@@ -400,7 +412,7 @@ export async function retryToolGeneration(original: Generation): Promise<Generat
 }
 
 // ---------- detectar personas ----------
-export async function detectFromRequest(request: Request): Promise<Generation> {
+export async function detectFromRequest(principal: Principal, request: Request): Promise<Generation> {
   const { form, dispose } = await readFormData(request);
   try {
     const fields = fieldsOf(form);
@@ -410,10 +422,10 @@ export async function detectFromRequest(request: Request): Promise<Generation> {
     const scail = deps.catalog().find((model) => model.id === "scail-2-int8");
     if (!scail || !allowedInRegion(scail.license, settings.region)) throw new ToolRequestError(403, "SCAIL-2 no está permitido en tu región.");
     if (!installed.has(scail.id)) throw new ToolRequestError(409, "Para detectar y elegir personas necesitas SCAIL-2 (incluye SAM 3.1). Descárgalo desde Modelos de IA.", { recommendedModelId: scail.id });
-    const generation = await createGeneration({ tool: DETECT_TOOL, title: "Detectando personas…", stage: "pending", modelId: "sam-3.1" });
+    const generation = await createGeneration({ tool: DETECT_TOOL, title: "Detectando personas…", stage: "pending", modelId: "sam-3.1", ...ownerIdOf(principal) });
     return await discardOnError(generation.id, async () => {
-    const folder = join(await generationDir(generation.id), "inputs");
-    const collected = await collectInputs(form, folder, new Map());
+    const folder = join(await generationDir(generation), "inputs");
+    const collected = await collectInputs(principal, form, folder, new Map());
     const video = collected.inputs.find((item) => item.kind === "video");
     if (!video) throw new HttpError(400, "Añade el vídeo antes de detectar personas.");
     const media = await probeVideo(join(folder, video.name));

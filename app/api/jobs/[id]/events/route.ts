@@ -1,5 +1,6 @@
 import { validateJobId } from "../../../../../lib/http.ts";
 import { requireAccess } from "../../../../../lib/auth/access.ts";
+import { assertJobVisible } from "../../../../../lib/library/generations.ts";
 import { NotFound } from "@comfyorg/sdk";
 import { getJob, JOB_KINDS, loadGraph, publicJob, rawJobEvents, TERMINAL, type JobKind } from "../../../../../lib/comfy.ts";
 import { nodeDescriber } from "../../../../../lib/progress.ts";
@@ -17,6 +18,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     validateJobId(id);
   } catch {
     return Response.json({ error: "ID de trabajo no válido." }, { status: 400 });
+  }
+  try {
+    await assertJobVisible(access.principal, id);
+  } catch {
+    return Response.json({ error: "No se encontró ese trabajo." }, { status: 404 });
   }
   const kind = new URL(request.url).searchParams.get("kind") ?? "simple";
   const describe = nodeDescriber(await loadGraph(JOB_KINDS.includes(kind as JobKind) ? (kind as JobKind) : "simple"));

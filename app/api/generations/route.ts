@@ -15,7 +15,7 @@ export async function GET(request: Request) {
     const filters = parseFilters(new URL(request.url).searchParams);
     void resumeWatchers();
     void resumeRuns().catch(() => {});
-    return Response.json(await listGenerations(filters));
+    return Response.json(await listGenerations(access.principal, filters));
   } catch (error) {
     return fail(error, "No se pudo leer la biblioteca.");
   }
@@ -28,13 +28,13 @@ export async function POST(request: Request) {
   if (access.response) return access.response;
   if (/^multipart\/form-data/i.test(request.headers.get("Content-Type") ?? "")) {
     try {
-      return Response.json(await createFromRequest(request), { status: 202 });
+      return Response.json(await createFromRequest(access.principal, request), { status: 202 });
     } catch (error) {
       return failTool(error, "No se pudo iniciar la generación.");
     }
   }
   try {
-    return Response.json(await createManual(await readJson(request)), { status: 201 });
+    return Response.json(await createManual(access.principal, await readJson(request)), { status: 201 });
   } catch (error) {
     return fail(error, "No se pudo crear el registro.");
   }

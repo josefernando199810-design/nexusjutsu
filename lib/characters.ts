@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { copyFile, mkdir, open, rm } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 import { validateRecordId } from "./api.ts";
+import { assertVisible, ownerFolder, ownerIdOf, visibleTo, type Owned } from "./auth/ownership.ts";
+import type { Principal } from "./auth/principal.ts";
 import type { Character } from "./contracts.ts";
 import { HttpError, IMAGE_SIGNATURE, readFormData, StoredFile } from "./http.ts";
 import * as store from "./store/index.ts";
@@ -16,7 +18,13 @@ const NAME_MAX = 120;
 const DESCRIPTION_MAX = 2000;
 export const PHOTO_CHECK = { photo: { signature: IMAGE_SIGNATURE, error: "Las fotos deben ser imágenes PNG, JPEG o WebP." } };
 
-export const characterDir = (id: string) => join(dataDir(), CHARACTERS, id);
+const MISSING = "No se encontró ese personaje.";
+
+// Con dueño: <dataDir>/characters/usuarios/<userId>/<id>; sin dueño, la ruta de siempre.
+export function characterDir(character: Pick<Character, "id"> & Owned) {
+  validateRecordId(character.id);
+  return join(dataDir(), CHARACTERS, ...ownerFolder(character), character.id);
+}
 
 function cleanName(value: unknown) {
   if (typeof value !== "string" || !value.trim() || value.trim().length > NAME_MAX) throw new HttpError(400, `El nombre debe tener entre 1 y ${NAME_MAX} caracteres.`);
@@ -29,13 +37,22 @@ function cleanDescription(value: unknown) {
   return value.trim();
 }
 
-export const listCharacters = () => store.list<Character>(CHARACTERS);
+export const listCharacters = async (principal: Principal) => visibleTo(principal, await store.list<Character>(CHARACTERS));
 
-export async function getCharacter(id: string) {
+/** Todos, sin filtrar por dueño: solo para el servidor (borrar una cuenta). */
+export const allCharacters = () => store.list<Character>(CHARACTERS);
+
+// Sin comprobar el dueño: las rutas usan getCharacterFor.
+async function getCharacter(id: string) {
   validateRecordId(id);
   const character = await store.get<Character>(CHARACTERS, id);
-  if (!character) throw new HttpError(404, "No se encontró ese personaje.");
+  if (!character) throw new HttpError(404, MISSING);
   return character;
+}
+
+/** El personaje si el principal puede verlo; si no, el mismo 404 que si no existiera. */
+export async function getCharacterFor(principal: Principal, id: string) {
+  return assertVisible(principal, await getCharacter(id), MISSING);
 }
 
 async function save(id: string, patch: Partial<Omit<Character, "id">>) {
@@ -44,13 +61,13 @@ async function save(id: string, patch: Partial<Omit<Character, "id">>) {
   return updated;
 }
 
-export async function createCharacter(name: unknown, description: unknown) {
+export async function createCharacter(principal: Principal, name: unknown, description: unknown) {
   const now = new Date().toISOString();
-  return store.insert<Character>(CHARACTERS, { name: cleanName(name), description: cleanDescription(description), photos: [], createdAt: now, updatedAt: now });
+  return store.insert<Character>(CHARACTERS, { name: cleanName(name), description: cleanDescription(description), photos: [], createdAt: now, updatedAt: now, ...ownerIdOf(principal) });
 }
 
-export async function patchCharacter(id: string, body: Record<string, unknown>) {
-  const character = await getCharacter(id);
+export async function patchCharacter(principal: Principal, id: string, body: Record<string, unknown>) {
+  const character = await getCharacterFor(principal, id);
   const patch: Partial<Character> = {};
   for (const [key, value] of Object.entries(body)) {
     if (key === "name") patch.name = cleanName(value);
@@ -63,10 +80,14 @@ export async function patchCharacter(id: string, body: Record<string, unknown>) 
   return save(id, patch);
 }
 
-export async function deleteCharacter(id: string) {
-  await getCharacter(id);
-  await store.remove(CHARACTERS, id);
-  await rm(characterDir(id), { recursive: true, force: true });
+export async function deleteCharacter(principal: Principal, id: string) {
+  await removeCharacter(await getCharacterFor(principal, id));
+}
+
+/** Sin comprobar el dueño (rutas: deleteCharacter; servidor: borrar una cuenta). */
+export async function removeCharacter(character: Character) {
+  await store.remove(CHARACTERS, character.id);
+  await rm(characterDir(character), { recursive: true, force: true });
 }
 
 // La extensión sale del contenido (ya comprobado con IMAGE_SIGNATURE), no del nombre que dé el usuario.
@@ -82,8 +103,8 @@ async function extensionOf(path: string) {
   }
 }
 
-// Valida todo antes de escribir nada: una petición rechazada no deja fotos sueltas.
-export async function addPhotos(id: string, form: FormData) {
+// Valida todo antes de escribir nada: una petición rechazada no deja fotos sueltas. Sin comprobar el dueño.
+async function addPhotos(id: string, form: FormData) {
   const character = await getCharacter(id);
   const files = form.getAll("photo").filter((entry): entry is StoredFile => entry instanceof StoredFile && entry.size > 0);
   if (files.length === 0) throw new HttpError(400, "Añade al menos una foto (campo photo).");
@@ -93,7 +114,7 @@ export async function addPhotos(id: string, form: FormData) {
   if (!KINDS.includes(kind)) throw new HttpError(400, "El tipo de foto debe ser face, body o outfit.");
   const makeMain = form.get("main") === "true";
 
-  const folder = characterDir(id);
+  const folder = characterDir(character);
   await mkdir(folder, { recursive: true });
   const added: Character["photos"] = [];
   try {
@@ -113,27 +134,27 @@ export async function addPhotos(id: string, form: FormData) {
   return save(id, { photos });
 }
 
-export async function removePhoto(id: string, file: string) {
-  const character = await getCharacter(id);
+export async function removePhoto(principal: Principal, id: string, file: string) {
+  const character = await getCharacterFor(principal, id);
   if (!character.photos.some((photo) => photo.file === file)) throw new HttpError(404, "El personaje no tiene esa foto.");
   let photos = character.photos.filter((photo) => photo.file !== file);
   if (photos.length > 0 && !photos.some((photo) => photo.main)) photos = photos.map((photo, index) => ({ ...photo, main: index === 0 }));
-  await rm(join(characterDir(id), file), { force: true });
+  await rm(join(characterDir(character), file), { force: true });
   return save(id, { photos });
 }
 
 // Solo las fotos registradas, y siempre dentro de la carpeta del personaje.
-export async function photoPath(id: string, file: string) {
-  const character = await getCharacter(id);
+export async function photoPath(principal: Principal, id: string, file: string) {
+  const character = await getCharacterFor(principal, id);
   if (!character.photos.some((photo) => photo.file === file)) throw new HttpError(404, "El personaje no tiene esa foto.");
-  const root = resolve(characterDir(id));
+  const root = resolve(characterDir(character));
   const path = resolve(root, file);
   if (!path.startsWith(root + sep)) throw new HttpError(404, "El personaje no tiene esa foto.");
   return path;
 }
 
 // POST /api/characters acepta JSON o multipart (nombre, descripción y fotos juntos).
-export async function createFromRequest(request: Request) {
+export async function createFromRequest(principal: Principal, request: Request) {
   if (!request.headers.get("Content-Type")?.startsWith("multipart/form-data")) {
     let body: unknown;
     try {
@@ -142,7 +163,7 @@ export async function createFromRequest(request: Request) {
       throw new HttpError(400, "El cuerpo de la petición no es JSON válido.");
     }
     const data = (body ?? {}) as Record<string, unknown>;
-    return createCharacter(data.name, data.description);
+    return createCharacter(principal, data.name, data.description);
   }
   const upload = await readFormData(request, PHOTO_CHECK, MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024);
   try {
@@ -151,12 +172,12 @@ export async function createFromRequest(request: Request) {
     const files = upload.form.getAll("photo").filter((entry): entry is StoredFile => entry instanceof StoredFile && entry.size > 0);
     if (files.length > MAX_PHOTOS) throw new HttpError(400, `Un personaje admite como máximo ${MAX_PHOTOS} fotos.`);
     if (files.some((file) => file.size > MAX_PHOTO_BYTES)) throw new HttpError(413, "Cada foto debe pesar como máximo 25 MB.");
-    const character = await createCharacter(name, description);
+    const character = await createCharacter(principal, name, description);
     if (files.length === 0) return character;
     try {
       return await addPhotos(character.id, upload.form);
     } catch (error) {
-      await deleteCharacter(character.id).catch(() => {});
+      await removeCharacter(character).catch(() => {});
       throw error;
     }
   } finally {
@@ -164,8 +185,8 @@ export async function createFromRequest(request: Request) {
   }
 }
 
-export async function addPhotosFromRequest(id: string, request: Request) {
-  await getCharacter(id);
+export async function addPhotosFromRequest(principal: Principal, id: string, request: Request) {
+  await getCharacterFor(principal, id);
   const upload = await readFormData(request, PHOTO_CHECK, MAX_PHOTOS * MAX_PHOTO_BYTES + 1024 * 1024);
   try {
     return await addPhotos(id, upload.form);

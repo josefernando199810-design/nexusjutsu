@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   const access = await requireAccess(request);
   if (access.response) return access.response;
   try {
-    return Response.json(await detectFromRequest(request), { status: 202 });
+    return Response.json(await detectFromRequest(access.principal, request), { status: 202 });
   } catch (error) {
     return failTool(error, "No se pudo detectar a las personas.");
   }

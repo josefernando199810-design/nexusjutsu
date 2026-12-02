@@ -143,6 +143,7 @@ export type Generation = {
   favorite: boolean;
   projectId: string | null;
   characterIds: string[];
+  ownerId?: string; // userId del dueño (fase 4); sin él, solo lo ve la administración
 };
 export type Character = {
   id: string;
@@ -151,8 +152,9 @@ export type Character = {
   photos: { file: string; main: boolean; kind: "face" | "body" | "outfit" }[];
   createdAt: string;
   updatedAt: string;
+  ownerId?: string;
 };
-export type Project = { id: string; name: string; createdAt: string; updatedAt: string };
+export type Project = { id: string; name: string; createdAt: string; updatedAt: string; ownerId?: string };
 
 // ---------- Descargas ----------
 export type DownloadState = "queued" | "downloading" | "paused" | "verifying" | "done" | "failed" | "canceled";

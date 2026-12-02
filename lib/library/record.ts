@@ -1,6 +1,8 @@
 import { openAsBlob } from "node:fs";
 import { copyFile, mkdir } from "node:fs/promises";
 import { join } from "node:path";
+import { ownerIdOf } from "../auth/ownership.ts";
+import type { Principal } from "../auth/principal.ts";
 import type { Generation, GenerationFile } from "../contracts.ts";
 import type { JobKind, PublicJob } from "../comfy.ts";
 import { HttpError, StoredFile } from "../http.ts";
@@ -29,15 +31,16 @@ function paramsOf(form: FormData) {
 const INPUT_NAME = /^([a-z_]+)-\d+\.[A-Za-z0-9]{1,5}$/;
 
 // Registra el envío en la biblioteca: parámetros, copias de los archivos subidos (para poder repetirlo) y un vigilante.
-export async function recordSubmission(kind: JobKind, form: FormData, job: PublicJob, title?: string): Promise<Generation> {
+// El dueño es quien lo envía (principal.userId; sin cuenta, sin dueño).
+export async function recordSubmission(principal: Principal, kind: JobKind, form: FormData, job: PublicJob, title?: string): Promise<Generation> {
   const params = paramsOf(form);
   const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
   const generation = await createGeneration({
     tool: kind, title: title ?? `${TITLES[kind]} · ${new Date().toLocaleString("es-ES", { dateStyle: "short", timeStyle: "short" })}`,
     prompt: first(params.change_to)?.trim() || first(params.role)?.trim() || null, modelId: first(params.model) ?? null,
-    params, jobId: job.id, stage: "pending",
+    params, jobId: job.id, stage: "pending", ...ownerIdOf(principal),
   });
-  const folder = join(await generationDir(generation.id), "inputs");
+  const folder = join(await generationDir(generation), "inputs");
   await mkdir(folder, { recursive: true });
   const inputs: GenerationFile[] = [];
   const counts: Record<string, number> = {};
@@ -56,14 +59,15 @@ export async function recordSubmission(kind: JobKind, form: FormData, job: Publi
 }
 
 // Repite una generación heredada con los mismos parámetros e insumos guardados, por la misma lógica que POST /api/jobs.
-export async function retryGeneration(id: string): Promise<Generation> {
+// Como POST /api/jobs, solo para la administración (lo comprueba la ruta).
+export async function retryGeneration(principal: Principal, id: string): Promise<Generation> {
   const original = await getGeneration(id);
   if (typeof original.params.mode !== "string") throw new HttpError(409, "Esta generación no se puede repetir: no se guardaron sus parámetros.");
   const form = new FormData();
   for (const [name, value] of Object.entries(original.params)) {
     for (const item of Array.isArray(value) ? value : [value]) form.append(name, String(item));
   }
-  const folder = join(await generationDir(id), "inputs");
+  const folder = join(await generationDir(original), "inputs");
   for (const file of original.inputs) {
     const field = file.name.match(INPUT_NAME)?.[1];
     if (!field) continue;
@@ -71,5 +75,5 @@ export async function retryGeneration(id: string): Promise<Generation> {
     form.append(field, new StoredFile(await openAsBlob(path).catch(() => { throw new HttpError(409, "Faltan los archivos originales de esta generación; no se puede repetir."); }), file.name, contentTypeOf(file.name) ?? "", path));
   }
   const { job, kind } = await submitForm(form);
-  return recordSubmission(kind, form, job, original.title);
+  return recordSubmission(principal, kind, form, job, original.title);
 }

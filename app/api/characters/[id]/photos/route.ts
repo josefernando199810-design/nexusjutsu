@@ -9,7 +9,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const access = await requireAccess(request);
   if (access.response) return access.response;
   try {
-    return Response.json(await addPhotosFromRequest((await params).id, request), { status: 201 });
+    return Response.json(await addPhotosFromRequest(access.principal, (await params).id, request), { status: 201 });
   } catch (error) {
     return fail(error, "No se pudieron guardar las fotos.");
   }

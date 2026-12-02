@@ -11,7 +11,7 @@ export async function GET(request: Request) {
   if (access.response) return access.response;
   try {
     void resumeWatchers();
-    return Response.json(await queue());
+    return Response.json(await queue(access.principal));
   } catch (error) {
     return fail(error, "No se pudo leer la cola.");
   }

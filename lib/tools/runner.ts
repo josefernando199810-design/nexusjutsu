@@ -8,7 +8,7 @@ import { pipeline } from "node:stream/promises";
 import type { Generation, GenerationFile, GenerationStage, ToolId } from "../contracts.ts";
 import { enginePaths, isManaged } from "../engine/paths.ts";
 import { comfyUrl } from "../engine/status.ts";
-import { generationDir, getGeneration, isFinished, listGenerations, updateGeneration } from "../library/generations.ts";
+import { allGenerations, generationDir, getGeneration, isFinished, updateGeneration } from "../library/generations.ts";
 import { kindOf } from "../library/serve.ts";
 import { loadCatalog } from "../models/env.ts";
 import { buildDetection, detectionGraph, detectionName, translationFromHistory, translationGraph, type Detection } from "./aux-graphs.ts";
@@ -100,7 +100,7 @@ export async function cancelRun(id: string): Promise<Generation> {
 
 /** Tras reiniciar el servidor, un trabajo sin ejecutor no se puede seguir: se marca como fallido para repetirlo. */
 export async function resumeRuns() {
-  for (const generation of await listGenerations()) {
+  for (const generation of await allGenerations()) {
     if (!isFinished(generation) && isToolGeneration(generation) && !state.runs.has(generation.id)) {
       await finishRun(generation.id, "failed", { error: "Nexusjutsu se reinició mientras se generaba. Usa Repetir para volver a empezar." });
     }
@@ -110,7 +110,7 @@ export async function resumeRuns() {
 async function finishRun(id: string, stage: "completed" | "failed" | "canceled", extra: Partial<Generation> = {}) {
   await patch(id, { stage, finishedAt: new Date().toISOString(), progress: null, ...extra });
   try {
-    const pending = (await listGenerations()).some((item) => !isFinished(item));
+    const pending = (await allGenerations()).some((item) => !isFinished(item));
     if (!pending) await state.deps.free(state.deps.client());
   } catch {
     // Liberar memoria es una mejora; no cambia el resultado.
@@ -130,7 +130,7 @@ async function execute(id: string, signal: AbortSignal) {
   try {
     if (!(await client.alive())) throw new Error(`El motor de generación no responde en ${client.baseUrl}. Arráncalo desde Ajustes y vuelve a intentarlo.`);
     await patch(id, { stage: "preparing-model", startedAt: new Date().toISOString() });
-    const folder = await generationDir(id);
+    const folder = await generationDir(generation);
     const inputs = await localInputs(folder, generation, params);
     const upload = async (local: string, name: string) => {
       const uploaded = await client.upload(local, `${id}-${name}`);
@@ -177,13 +177,14 @@ async function execute(id: string, signal: AbortSignal) {
     const persons = (params.persons ?? []).filter((person) => !person.keep);
     if (persons.length && params.detectionId) {
       const detection = await readDetection(params.detectionId);
+      const detectionDir = await generationDir(await getGeneration(params.detectionId));
       let currentVideo = files.video;
       for (const [step, person] of persons.entries()) {
         const found = detection.people.find((item) => item.index === person.index);
         if (!found) throw new Error(`La persona ${person.index + 1} ya no está en la detección. Vuelve a detectar personas.`);
         const masks: (string | null)[] = [];
         for (const sample of found.frames) {
-          masks.push(sample.area > 0 ? await upload(join(await generationDir(params.detectionId), "outputs", sample.mask), `p${person.index}-${sample.mask}`) : null);
+          masks.push(sample.area > 0 ? await upload(join(detectionDir, "outputs", sample.mask), `p${person.index}-${sample.mask}`) : null);
         }
         const photo = files[`person_${person.index}`];
         if (!photo?.length) throw new Error(`Falta la foto para la persona ${found.label}.`);
@@ -281,7 +282,7 @@ async function runDetection(id: string, params: ToolParams, client: ComfyClient,
   if (result.status === "interrupted" || signal.aborted) throw abortError();
   if (result.status === "error") throw new Error(`SAM 3 no pudo detectar personas: ${result.error ?? "error desconocido"}.`);
   await patch(id, { stage: "processing" });
-  const folder = join(await generationDir(id), "outputs");
+  const folder = join(await generationDir(await getGeneration(id)), "outputs");
   const files = await copyOutputs(client, outputFiles(result.outputs, saveIds), folder, detectionName);
   const buffers = new Map<string, Buffer>();
   for (const file of files) buffers.set(file.name, await readFile(join(folder, file.name)));
@@ -295,7 +296,7 @@ async function runDetection(id: string, params: ToolParams, client: ComfyClient,
 export async function readDetection(detectionId: string): Promise<Detection> {
   const generation = await getGeneration(detectionId);
   if (generation.tool !== DETECT_TOOL || generation.stage !== "completed") throw new Error("La detección de personas no ha terminado.");
-  return JSON.parse(await readFile(join(await generationDir(detectionId), "outputs", "detection.json"), "utf8")) as Detection;
+  return JSON.parse(await readFile(join(await generationDir(generation), "outputs", "detection.json"), "utf8")) as Detection;
 }
 
 /** Fotogramas de muestra de la detección: el inicio de cada tramo de SCAIL-2. */

@@ -9,7 +9,7 @@ import type { Generation, GenerationFile, GenerationStage } from "../contracts.t
 import { getJob, getOutput, JOB_KINDS, loadGraph, publicJob, rawJobEvents, TERMINAL, type JobKind } from "../comfy.ts";
 import { HttpError, uploadName } from "../http.ts";
 import { nodeDescriber } from "../progress.ts";
-import { generationDir, getGeneration, isFinished, listGenerations, updateGeneration } from "./generations.ts";
+import { allGenerations, generationDir, getGeneration, isFinished, updateGeneration } from "./generations.ts";
 import { stageForNode } from "./stages.ts";
 import { freeMemory } from "../engine/free.ts";
 
@@ -28,7 +28,7 @@ export function watchGeneration(id: string) {
 
 // Tras reiniciar el servidor, retoma las generaciones que seguían en curso.
 export async function resumeWatchers() {
-  for (const generation of await listGenerations()) {
+  for (const generation of await allGenerations()) {
     // Las herramientas nuevas (lib/tools) hablan directamente con ComfyUI y tienen su propio ejecutor.
     if ((generation.params as { engine?: unknown }).engine === "nexusjutsu-tools") continue;
     if (!isFinished(generation) && generation.jobId) watchGeneration(generation.id);
@@ -48,7 +48,7 @@ async function finishWith(id: string, stage: "failed" | "canceled" | "completed"
 // Libera VRAM y RAM de ComfyUI cuando ya no queda ningún trabajo pendiente (con cola, los modelos se reutilizan).
 async function releaseWhenIdle() {
   try {
-    const pending = (await listGenerations()).some((generation) => !isFinished(generation));
+    const pending = (await allGenerations()).some((generation) => !isFinished(generation));
     if (!pending) await freeMemory();
   } catch {
     // Liberar memoria es una mejora: un fallo aquí no cambia el resultado del trabajo.
@@ -109,15 +109,15 @@ async function conclude(generation: Generation, job: Job) {
   if (job.status !== "succeeded") return finishWith(id, "failed", { error: job.status === "expired" ? "El trabajo caducó en ComfyUI antes de copiar el resultado." : publicJob(job).error ?? "ComfyUI no pudo ejecutar este trabajo." });
   await setStage(id, "processing");
   try {
-    await finishWith(id, "completed", { outputs: await copyOutputs(id, job) });
+    await finishWith(id, "completed", { outputs: await copyOutputs(generation, job) });
   } catch (error) {
     await finishWith(id, "failed", { error: `El trabajo terminó, pero no se pudo guardar el resultado en la biblioteca: ${error instanceof Error ? error.message : "error desconocido"}.` });
   }
 }
 
-// Copia la salida (vídeo, imagen o JSON) a library/<id>/outputs; el trabajo en ComfyUI caduca, la biblioteca no.
-async function copyOutputs(id: string, job: Job): Promise<GenerationFile[]> {
-  const folder = join(await generationDir(id), "outputs");
+// Copia la salida (vídeo, imagen o JSON) a la carpeta de la generación (outputs/); el trabajo en ComfyUI caduca, la biblioteca no.
+async function copyOutputs(generation: Generation, job: Job): Promise<GenerationFile[]> {
+  const folder = join(await generationDir(generation), "outputs");
   await mkdir(folder, { recursive: true });
   const saved: GenerationFile[] = [];
   for (const output of job.outputs) {

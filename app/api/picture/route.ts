@@ -71,7 +71,8 @@ function failure(error: unknown) {
 let uploading = false;
 
 export async function POST(request: Request) {
-  const access = await requireAccess(request);
+  // Modo clásico: solo administración.
+  const access = await requireAccess(request, { admin: true });
   if (access.response) return access.response;
   if (uploading) return Response.json({ error: "Hay otra petición de imagen en curso. Inténtalo de nuevo en unos instantes." }, { status: 429 });
   uploading = true;
@@ -181,7 +182,8 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const access = await requireAccess(request);
+  // Modo clásico: solo administración.
+  const access = await requireAccess(request, { admin: true });
   if (access.response) return access.response;
   try {
     const url = new URL(request.url), id = url.searchParams.get("id") ?? "";

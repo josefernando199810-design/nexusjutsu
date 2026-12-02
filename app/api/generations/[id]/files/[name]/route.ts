@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (access.response) return access.response;
   try {
     const { id, name } = await params;
-    const found = await resolveFile(id, name);
+    const found = await resolveFile(access.principal, id, name);
     if (!found) return Response.json({ error: "Esa generación no tiene ese archivo." }, { status: 404 });
     const download = new URL(request.url).searchParams.has("download");
     return await serveFile(request, found.path, found.file.name, download ? { "Content-Disposition": `attachment; filename="${found.file.name.replace(/[^\w.\- ]+/g, "_")}"` } : {});

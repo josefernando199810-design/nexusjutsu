@@ -1,5 +1,6 @@
 import { HttpError } from "../../../../../../lib/http.ts";
 import { requireAccess } from "../../../../../../lib/auth/access.ts";
+import { assertJobVisible } from "../../../../../../lib/library/generations.ts";
 import { getOutput } from "../../../../../../lib/comfy.ts";
 
 export const runtime = "nodejs";
@@ -12,6 +13,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (access.response) return access.response;
   try {
     const { id, outputId } = await params;
+    await assertJobVisible(access.principal, id);
     const { name, response } = await getOutput(id, outputId, request.headers.get("Range"));
     if (!response.ok || !response.body) return Response.json({ error: "El resultado todavía no está listo." }, { status: 502 });
 

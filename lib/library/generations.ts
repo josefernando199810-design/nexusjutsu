@@ -1,11 +1,13 @@
 import { mkdir, rm } from "node:fs/promises";
 import { basename, join, resolve, sep } from "node:path";
 import { validateRecordId } from "../api.ts";
+import { assertVisible, canSee, ownerFolder, ownerIdOf, visibleTo, type Owned } from "../auth/ownership.ts";
+import type { Principal } from "../auth/principal.ts";
 import type { Generation, GenerationFile, GenerationStage } from "../contracts.ts";
 import { HttpError } from "../http.ts";
 import { getSettings } from "../settings.ts";
 import * as store from "../store/index.ts";
-import { getProject } from "./projects.ts";
+import { getProjectFor } from "./projects.ts";
 
 export const GENERATIONS = "generations";
 export const STAGES: readonly GenerationStage[] = ["pending", "preparing-model", "analyzing", "detecting-people", "generating", "processing", "completed", "failed", "canceled"];
@@ -17,9 +19,10 @@ export async function libraryDir() {
   return (await getSettings()).outputsDir;
 }
 
-export async function generationDir(id: string) {
-  validateRecordId(id);
-  return join(await libraryDir(), id);
+// Con dueño: <outputsDir>/usuarios/<userId>/<id>; sin dueño, la ruta de siempre (<outputsDir>/<id>).
+export async function generationDir(generation: Pick<Generation, "id"> & Owned) {
+  validateRecordId(generation.id);
+  return join(await libraryDir(), ...ownerFolder(generation), generation.id);
 }
 
 export type NewGeneration = Partial<Omit<Generation, "id" | "createdAt" | "updatedAt">> & { tool: string; title: string };
@@ -31,7 +34,7 @@ export async function createGeneration(init: NewGeneration): Promise<Generation>
     stage: "completed", progress: null, startedAt: null, finishedAt: null, error: null, favorite: false, projectId: null, characterIds: [],
     ...init,
   });
-  await mkdir(await generationDir(generation.id), { recursive: true });
+  await mkdir(await generationDir(generation), { recursive: true });
   return generation;
 }
 
@@ -42,23 +45,50 @@ export async function getGeneration(id: string): Promise<Generation> {
   return generation;
 }
 
+const MISSING = "No se encontró esa generación.";
+
+/** Como getGeneration, pero con el mismo 404 si el principal no puede verla. */
+export async function getGenerationFor(principal: Principal, id: string): Promise<Generation> {
+  return assertVisible(principal, await getGeneration(id), MISSING);
+}
+
+/** La generación de un trabajo de ComfyUI (rutas heredadas /api/jobs/[id]). */
+export async function findByJobId(jobId: string): Promise<Generation | null> {
+  return (await store.list<Generation>(GENERATIONS)).find((item) => item.jobId === jobId) ?? null;
+}
+
+/**
+ * Rutas heredadas por id de trabajo (/api/jobs/[id]): si hay una generación con ese jobId, decide su dueño; si no la
+ * hay, solo pasa la administración. En ambos casos, lo que no se puede ver es un 404.
+ */
+export async function assertJobVisible(principal: Principal, jobId: string) {
+  const generation = await findByJobId(jobId);
+  if (generation ? !canSee(principal, generation) : principal.role !== "admin") throw new HttpError(404, "No se encontró ese trabajo.");
+}
+
 export async function updateGeneration(id: string, patch: Partial<Omit<Generation, "id">>): Promise<Generation> {
   const updated = await store.update<Generation>(GENERATIONS, id, { ...patch, updatedAt: new Date().toISOString() });
   if (!updated) throw new HttpError(404, "No se encontró esa generación.");
   return updated;
 }
 
+// Sin comprobar el dueño: las rutas llaman antes a getGenerationFor.
 export async function deleteGeneration(id: string) {
-  await getGeneration(id);
+  const generation = await getGeneration(id);
   await store.remove(GENERATIONS, id);
-  await rm(await generationDir(id), { recursive: true, force: true });
+  await rm(await generationDir(generation), { recursive: true, force: true });
+}
+
+// Un invitado solo puede usar sus proyectos; uno ajeno se rechaza como si no existiera.
+async function checkProject(principal: Principal, projectId: string) {
+  await getProjectFor(principal, projectId).catch(() => { throw new HttpError(400, "Ese proyecto no existe."); });
 }
 
 const TITLE_MAX = 200;
 
 // Solo estos campos se editan a mano; el resto lo escribe el servidor.
-export async function patchGeneration(id: string, body: Record<string, unknown>) {
-  await getGeneration(id);
+export async function patchGeneration(principal: Principal, id: string, body: Record<string, unknown>) {
+  await getGenerationFor(principal, id);
   const patch: Partial<Generation> = {};
   for (const [key, value] of Object.entries(body)) {
     if (key === "title") {
@@ -69,7 +99,7 @@ export async function patchGeneration(id: string, body: Record<string, unknown>)
       patch.favorite = value;
     } else if (key === "projectId") {
       if (value !== null && typeof value !== "string") throw new HttpError(400, "El proyecto debe ser un id o null.");
-      if (typeof value === "string") await getProject(value).catch(() => { throw new HttpError(400, "Ese proyecto no existe."); });
+      if (typeof value === "string") await checkProject(principal, value);
       patch.projectId = value;
     } else {
       throw new HttpError(400, `El campo ${key} no se puede modificar.`);
@@ -78,7 +108,7 @@ export async function patchGeneration(id: string, body: Record<string, unknown>)
   return updateGeneration(id, patch);
 }
 
-export async function createManual(body: Record<string, unknown>) {
+export async function createManual(principal: Principal, body: Record<string, unknown>) {
   const text = (key: string, max: number) => {
     const value = body[key];
     if (value === undefined || value === null) return null;
@@ -93,13 +123,13 @@ export async function createManual(body: Record<string, unknown>) {
   const projectId = body.projectId ?? null;
   if (projectId !== null) {
     if (typeof projectId !== "string") throw new HttpError(400, "El proyecto debe ser un id o null.");
-    await getProject(projectId).catch(() => { throw new HttpError(400, "Ese proyecto no existe."); });
+    await checkProject(principal, projectId);
   }
   const now = new Date().toISOString();
   return createGeneration({
     tool: body.tool.trim(), title: (body.title as string | undefined)?.trim() || body.tool.trim(), prompt: text("prompt", 20_000), modelId: text("modelId", 200),
     params: (body.params as Record<string, unknown> | undefined) ?? {}, stage: stage as GenerationStage, projectId: projectId as string | null,
-    finishedAt: FINISHED.includes(stage as GenerationStage) ? now : null,
+    finishedAt: FINISHED.includes(stage as GenerationStage) ? now : null, ...ownerIdOf(principal),
   });
 }
 
@@ -130,8 +160,16 @@ export function parseFilters(params: URLSearchParams): Filters {
   return filters;
 }
 
-export async function listGenerations(filters: Filters = {}): Promise<Generation[]> {
-  return (await store.list<Generation>(GENERATIONS))
+// Todas, sin filtrar por dueño: solo para el servidor (vigilantes, ejecutor, borrar una cuenta).
+export async function allGenerations(): Promise<Generation[]> {
+  return sortNewest(await store.list<Generation>(GENERATIONS));
+}
+
+// Las más recientes primero; con la misma marca de tiempo, la insertada después va antes (sort es estable).
+const sortNewest = (items: Generation[]) => [...items].reverse().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+export async function listGenerations(principal: Principal, filters: Filters = {}): Promise<Generation[]> {
+  return sortNewest(visibleTo(principal, await store.list<Generation>(GENERATIONS))
     .filter((item) =>
       (filters.tool === undefined || item.tool === filters.tool)
       && (filters.model === undefined || item.modelId === filters.model)
@@ -139,17 +177,15 @@ export async function listGenerations(filters: Filters = {}): Promise<Generation
       && (filters.project === undefined || item.projectId === filters.project)
       && (filters.kind === undefined || item.outputs.some((file) => file.kind === filters.kind))
       && (filters.status === undefined || filters.status.includes(item.stage))
-      && (filters.q === undefined || `${item.title}\n${item.prompt ?? ""}`.toLowerCase().includes(filters.q)))
-    // Las más recientes primero; con la misma marca de tiempo, la insertada después va antes (sort es estable).
-    .reverse()
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      && (filters.q === undefined || `${item.title}\n${item.prompt ?? ""}`.toLowerCase().includes(filters.q))));
 }
 
 // El nombre debe ser exactamente uno de los registrados y quedarse dentro de la carpeta de la generación.
-export async function resolveFile(id: string, name: string): Promise<{ path: string; file: GenerationFile } | null> {
-  const generation = await getGeneration(id);
+// Solo de una generación que el principal puede ver (si no, 404).
+export async function resolveFile(principal: Principal, id: string, name: string): Promise<{ path: string; file: GenerationFile } | null> {
+  const generation = await getGenerationFor(principal, id);
   if (!name || name !== basename(name) || /[\\/]/.test(name) || name === "." || name === "..") return null;
-  const root = resolve(await generationDir(id));
+  const root = resolve(await generationDir(generation));
   for (const [folder, files] of [["outputs", generation.outputs], ["inputs", generation.inputs]] as const) {
     const file = files.find((candidate) => candidate.name === name);
     if (!file) continue;
@@ -160,7 +196,7 @@ export async function resolveFile(id: string, name: string): Promise<{ path: str
 }
 
 // Las no terminadas primero y, detrás, las 20 últimas terminadas.
-export async function queue(): Promise<Generation[]> {
-  const all = await listGenerations();
+export async function queue(principal: Principal): Promise<Generation[]> {
+  const all = await listGenerations(principal);
   return [...all.filter((item) => !isFinished(item)), ...all.filter(isFinished).slice(0, 20)];
 }
