@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import type { ModelEntry } from "../lib/contracts.ts";
 import { checkFit, classify, pickModel } from "../lib/models/compat.ts";
 import { loadCatalog } from "../lib/models/env.ts";
 import { FIXTURE, gpu, hw } from "./models-helpers.ts";
 
-const base = loadCatalog(FIXTURE.pathname)[0]; // vramMin 8192, vramRec 12288, ramMin 16384, "aproximación de prueba"
+const base = loadCatalog(fileURLToPath(FIXTURE))[0]; // vramMin 8192, vramRec 12288, ramMin 16384, "aproximación de prueba"
 const m = (over: Partial<ModelEntry>): ModelEntry => ({ ...base, ...over });
 const GB = 1024;
 
