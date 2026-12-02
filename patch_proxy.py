@@ -1,4 +1,4 @@
-"""Fix live progress in comfy-api-proxy 0.1.6. start_openjutsu.bat runs this after installing the proxy.
+"""Fix live progress in comfy-api-proxy 0.1.6. start_nexusjutsu.bat runs this after installing the proxy.
 
 The proxy throttles progress frames across nodes, so the next node's start is always dropped and the
 page sits on the last node. It also sends a node's files only when the whole job ends, so mask previews

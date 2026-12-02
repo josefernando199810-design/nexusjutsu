@@ -12,3 +12,7 @@ public/_montage_test
 dist-electron
 release
 .claude/worktrees/
+
+# Escritorio
+build/server
+build/app

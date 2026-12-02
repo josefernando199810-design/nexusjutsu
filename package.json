@@ -1,11 +1,15 @@
 {
-  "name": "openjutsu",
+  "name": "nexusjutsu",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
+    "build:next": "next build && node build/prepare-server.mjs",
+    "build:electron": "tsc -p electron/tsconfig.json && node build/copy-electron-assets.mjs",
     "start": "next start --hostname 127.0.0.1",
+    "start:desktop": "npm run build:electron && electron .",
+    "dist:win": "node build/prepare-app.mjs && electron-builder --win nsis portable --publish never",
     "test": "node --test --experimental-strip-types test/*.test.ts && tsc --noEmit"
   },
   "engines": {
@@ -13,15 +17,24 @@
   },
   "dependencies": {
     "@comfyorg/sdk": "0.5.0",
+    "electron-updater": "^6.8.11",
     "next": "^16.4.6",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
-    "@types/react": "^19.3.3",
+    "@types/node": "^26.6.5",
+    "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
     "typescript": "^7.0.2"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "productName": "Nexusjutsu",
+  "version": "0.2.0",
+  "description": "Nexusjutsu: estudio local de imagen y video con IA sobre ComfyUI, para Windows.",
+  "main": "dist-electron/main.js",
+  "homepage": "https://github.com/josefernando199810-design/nexusjutsu",
+  "author": "Nexusjutsu"
 }
