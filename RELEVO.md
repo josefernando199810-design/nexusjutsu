@@ -1,6 +1,16 @@
 # RELEVO — estado para la próxima sesión
 
-**Última actualización:** 2026-12-02 · **Rama:** `claude/audit-local-ai-windows-qbo0fb`
+**Última actualización:** 2026-12-02 (noche) · **Rama activa:** `ccr-113075ca-qxrbvu`, que parte de `claude/audit-local-ai-windows-qbo0fb` e incluye todo lo de esa rama.
+
+## Multiusuario y acceso remoto (2026-12-02, noche): ÚLTIMO ESTADO
+- **Hecho en `ccr-113075ca-qxrbvu`:**
+  - arreglo de descargas desde la CDN de Hugging Face (`*.hf.co`) y del aviso de RAM;
+  - fases 2 a 7 de [docs/PLAN_MULTIUSUARIO.md](docs/PLAN_MULTIUSUARIO.md): acceso por Tailscale, cuentas (administración e invitado), carpetas privadas, configuraciones por usuario, cola por turnos y límites para invitados.
+- **Diseño y notas de implementación:** [docs/DISENO_MULTIUSUARIO.md](docs/DISENO_MULTIUSUARIO.md). Guía para el dueño: [docs/ACCESO_REMOTO.md](docs/ACCESO_REMOTO.md).
+- **Verificado aquí:** `npm test` 366/366 (incluido tsc) y `npm run build`.
+- **No verificado:** nada de esto se ha probado aún en el PC real con GPU ni con Tailscale real.
+- **Siguiente:** el dueño recorre [docs/PRUEBAS_PC_MULTIUSUARIO.md](docs/PRUEBAS_PC_MULTIUSUARIO.md) con el instalador de Actions de esta rama, y se corrige lo que falle.
+- **Fase 1 (modelos y primera generación en GPU):** la lleva una sesión local en el PC (`D:\claude`), que anota sus resultados en el plan.
 
 ## Decisiones firmes
 1. **Nombre: Nexusjutsu.** Identidad azul eléctrico y violeta; logotipo en `public/brand/nexusjutsu-mark.svg`. Se conserva la atribución MIT del Openjutsu original (D3voz).
