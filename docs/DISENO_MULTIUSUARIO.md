@@ -121,3 +121,12 @@ En `proxy.ts`, una página sin principal redirige a `/entrar?next=…`. Con cont
 - El administrador no tiene límites.
 
 **Flujo legado A** (modo clásico): va directo a ComfyUI y queda fuera del planificador. Solo lo puede usar el administrador.
+
+## Notas de implementación (fase 3)
+- **`requireAccess`** vive en `lib/auth/access.ts` y devuelve `{ principal } | { response }`. `apiAccess` (síncrona) se conserva en `lib/http.ts` solo como comprobación heredada sin cuentas; ninguna ruta la usa ya.
+- **Los modos sin cuenta (`local`, `password`, `dev`) pasan por `authorize()` igual que antes**, incluida la comprobación de Host local con el token de Electron. Por eso, si hay token y contraseña Basic a la vez, siguen haciendo falta los dos (como antes). La cookie de usuario no necesita Host local: el navegador solo la envía al sitio que la creó.
+- **Sin principal:** sin cuentas o con contraseña Basic, la API responde exactamente lo mismo que antes (401/403); con cuentas, 401 «Tu sesión ha terminado».
+- **`proxy.ts` valida la sesión de verdad:** Next 16 ejecuta Proxy en el runtime de Node.js (no edge), así que puede leer `db/users.json` y `db/sessions.json` con `lib/store`. La redirección a `/entrar` usa el Host y `X-Forwarded-Proto` públicos (Next exige URL absoluta y `request.url` lleva la dirección interna). Además devuelve a Inicio a un invitado que abre `/modelos`, `/configuracion`, `/usuarios`, `/clasico` o `/bienvenida`.
+- **`POST /api/users`** exige que ya exista el administrador principal, para que nadie salte el asistente creando antes un invitado.
+- **`PUT /api/auth/password`** también vale para el equipo local (cambia la contraseña del administrador principal) y aplica la misma espera progresiva a la contraseña actual.
+- **Pendiente para la fase 4:** `/api/picture` y `POST /api/jobs` siguen abiertos a invitados (el menú y el proxy ya ocultan el modo clásico); `DELETE /api/users/[id]?archivos=borrar` aún no borra archivos porque los datos no tienen dueño (TODO en la ruta).
