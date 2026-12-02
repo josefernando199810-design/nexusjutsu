@@ -42,10 +42,10 @@ const PACKS = [
   { name: "SolarRenderer", url: "https://github.com/Enderfga/SolarRenderer/tree/main/comfyui", nodes: ["SolarRendererModel", "SolarRendererLoraLoader", "SolarRendererConditioning", "SolarRendererSigmas"] },
   { name: "comfyui_controlnet_aux", url: "https://github.com/Fannovel16/comfyui_controlnet_aux", nodes: ["Metric3D-NormalMapPreprocessor"] },
 ];
-const CORE = { name: "ComfyUI (update required)", url: "https://github.com/Comfy-Org/ComfyUI", nodes: [] as string[] };
+const CORE = { name: "ComfyUI (actualización necesaria)", url: "https://github.com/Comfy-Org/ComfyUI", nodes: [] as string[] };
 // Adds no nodes, so it is found by its route instead. Without it, live progress stops when the proxy reconnects.
 const WEBSOCKET_FIX = { name: "comfyui-websocket-reconnect-fix", url: "https://github.com/D3voz/comfyui-websocket-reconnect-fix", nodes: [] as string[] };
-const PACK_HINT = "Already installed? ComfyUI may be too old for the pack, or the pack failed to load. Update ComfyUI, restart it and check its console for import errors.";
+const PACK_HINT = "¿Ya está instalado? Puede que ComfyUI sea demasiado antiguo para el paquete o que el paquete no haya cargado. Actualiza ComfyUI, reinícialo y revisa su consola por errores de importación.";
 const MODEL_INPUTS: Record<string, Record<string, string>> = {
   UNETLoader: { unet_name: "diffusion_models" },
   LoraLoaderModelOnly: { lora_name: "loras" },
@@ -107,11 +107,11 @@ export async function checkSetup(graph: ApiGraph): Promise<SetupResult> {
       Promise.all(types.map((type) => comfyUi(`/object_info/${encodeURIComponent(type)}`, 8000))),
       comfyUi("/websocket_reconnect_fix", 8000).then(() => true, () => false),
     ]);
-    if (answers.some((info) => !info || typeof info !== "object" || Array.isArray(info))) throw new Error("Invalid node info");
+    if (answers.some((info) => !info || typeof info !== "object" || Array.isArray(info))) throw new Error("Información de nodos no válida");
     const result = inspectSetup(graph, Object.assign({}, ...answers));
     if (!websocketFix) Object.assign(result, { ok: false, error: PACK_HINT, packs: [...result.packs, WEBSOCKET_FIX] });
     return result;
   } catch {
-    return { ok: false, error: "Could not check ComfyUI. Make sure it is running and COMFYUI_URL points to it, then try again.", packs: [], models: [] };
+    return { ok: false, error: "No se pudo comprobar ComfyUI. Comprueba que está en marcha y que COMFYUI_URL apunta a él, e inténtalo de nuevo.", packs: [], models: [] };
   }
 }

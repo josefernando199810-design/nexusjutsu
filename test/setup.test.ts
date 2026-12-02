@@ -46,7 +46,7 @@ test("missing pack nodes also point to an old ComfyUI or a pack that failed to l
   const graph = load("simple");
   const registry = registryFor(graph);
   delete registry.H3OneClickSwapPlan;
-  assert.match(inspectSetup(graph, registry).error!, /ComfyUI may be too old.*Update ComfyUI.*import errors/);
+  assert.match(inspectSetup(graph, registry).error!, /ComfyUI sea demasiado antiguo.*Actualiza ComfyUI.*errores de importación/);
   const core = registryFor(graph);
   delete core.SAM3_VideoTrack;
   const result = inspectSetup(graph, core);

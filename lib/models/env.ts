@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { HardwareInfo, ModelEntry, Region } from "../contracts.ts";
+import { getSettings } from "../settings.ts";
+import { getHardware } from "../system/hardware.ts";
 
 export type StatfsResult = { bavail: number | bigint; bsize: number | bigint };
 export type ModelsEnv = {
@@ -34,40 +36,33 @@ export function resolveDataDir(): string {
   return process.env.NEXUSJUTSU_DATA_DIR || path.resolve(".nexusjutsu-data");
 }
 
-const CATALOG_URL = new URL("./catalog.json", import.meta.url);
+// En la app empaquetada el servidor se ejecuta con cwd = carpeta del servidor, donde build/prepare-server.mjs copia
+// lib/models/catalog.json; en desarrollo y pruebas, cwd es la raíz del proyecto.
+export function catalogPath(): string {
+  return process.env.NEXUSJUTSU_CATALOG || path.join(process.cwd(), "lib", "models", "catalog.json");
+}
 /** Lee el catálogo; si falta o es inválido, devuelve un catálogo vacío. */
 export function loadCatalog(file?: string): ModelEntry[] {
   try {
-    const data: unknown = JSON.parse(readFileSync(file ?? process.env.NEXUSJUTSU_CATALOG ?? CATALOG_URL, "utf8"));
+    const data: unknown = JSON.parse(readFileSync(file ?? catalogPath(), "utf8"));
     return Array.isArray(data) ? (data as ModelEntry[]) : [];
   } catch {
     return [];
   }
 }
 
-// Importación tolerante: los módulos de ajustes y hardware pertenecen a otra área y pueden no existir aún.
-async function settingsModule(): Promise<{ getSettings?: () => unknown } | null> {
-  try {
-    // @ts-ignore el módulo puede no existir todavía
-    return (await import("../settings.ts")) as { getSettings?: () => unknown };
-  } catch { return null; }
-}
 
 export function defaultEnv(overrides: Partial<ModelsEnv> = {}): ModelsEnv {
   const dataDir = overrides.dataDir ?? resolveDataDir();
   const settings = async () => {
-    try { return (await (await settingsModule())?.getSettings?.()) as { modelsDir?: string; region?: Region } | undefined; } catch { return undefined; }
+    try { return await getSettings(); } catch { return undefined; }
   };
   return {
     dataDir,
     getModelsDir: async () => (await settings())?.modelsDir || path.join(dataDir, "models"),
     getRegion: async () => (await settings())?.region ?? "OTHER",
     getHardware: async () => {
-      try {
-        // @ts-ignore el módulo puede no existir todavía
-        const mod = (await import("../system/hardware.ts")) as { getHardware?: () => Promise<HardwareInfo> };
-        return (await mod.getHardware?.()) ?? null;
-      } catch { return null; }
+      try { return await getHardware(); } catch { return null; }
     },
     getCatalog: () => loadCatalog(),
     statfs: (dir) => statfs(dir),

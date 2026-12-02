@@ -6,10 +6,12 @@ import { join } from "node:path";
 import test from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fakeProxy } from "./proxy.ts";
+import { useRegion } from "./region.ts";
 
 // next/server has no exports map, so Node's ESM resolver needs the file name.
 register("data:text/javascript,export const resolve = (specifier, context, next) => next(specifier === 'next/server' ? 'next/server.js' : specifier, context);");
 
+await useRegion();
 const proxy = await fakeProxy();
 const temp = await mkdtemp(join(tmpdir(), "openjutsu-test-"));
 process.env.COMFY_BASE_URL = proxy.url;
@@ -64,12 +66,12 @@ test("files are checked by their first bytes, not their declared type", async ()
   const fake = new File(["<html>not a video</html>"], "clip.mp4", { type: "video/mp4" });
   let response = await post({ mode: "mask", video: fake });
   assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /MP4, MOV, MKV, WebM or AVI/);
+  assert.match((await response.json()).error, /MP4, MOV, MKV, WebM o AVI/);
   response = await post({ ...SIMPLE, video: mp4(), picture: new File(["GIF89a......"], "photo.png", { type: "image/png" }) });
   assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /PNG, JPEG or WebP/);
+  assert.match((await response.json()).error, /PNG, JPEG o WebP/);
   response = await post({ mode: "mask", video: new File([], "clip.mp4", { type: "video/mp4" }) });
-  assert.equal((await response.json()).error, "Drop a source video.");
+  assert.equal((await response.json()).error, "Añade un vídeo de origen.");
   assert.equal(proxy.uploads.length, uploads);
   assert.deepEqual(await leftovers(), []);
 });
@@ -145,7 +147,7 @@ test("outputs are served only for their own job, as video, image or JSON, with n
 test("COMFYUI_URL may end in a slash, and a failed model list is reported instead of skipping the check", async () => {
   assert.deepEqual(await (await getModels(new Request("http://127.0.0.1:3000/api/models"))).json(), { models: ["base.safetensors"], loras: ["style.safetensors", "minimax_h3_DMAD.safetensors"], textEncoders: ["encoder.safetensors"], vaes: ["video.safetensors", "audio.safetensors"] });
   let response = await post({ ...SIMPLE, model: "other.safetensors", video: mp4(), picture: png() });
-  assert.equal((await response.json()).error, "Choose a base model ComfyUI has.");
+  assert.equal((await response.json()).error, "Elige un modelo base que ComfyUI tenga.");
 
   const unet = proxy.models.UNETLoader;
   Reflect.deleteProperty(proxy.models, "UNETLoader");
@@ -181,7 +183,7 @@ test("encoder and VAE selections are validated against ComfyUI before uploads", 
   for (const field of ["text_encoder", "video_vae", "audio_vae"]) {
     const response = await post({ ...SIMPLE, [field]: "missing.safetensors", video: mp4(), picture: png() });
     assert.equal(response.status, 400);
-    assert.match((await response.json()).error, /ComfyUI has/);
+    assert.match((await response.json()).error, /ComfyUI tenga/);
   }
   assert.equal(proxy.uploads.length, uploads);
   const response = await post({ ...SIMPLE, text_encoder: "encoder.safetensors", video_vae: "video.safetensors", audio_vae: "audio.safetensors", acceleration: "spectrum", video: mp4(), picture: png() });
@@ -196,7 +198,7 @@ test("the submission API rejects Spectrum with known or manually marked speed Lo
   ]) {
     const response = await post({ ...SIMPLE, ...fields, lora_strength: "1", acceleration: "spectrum", video: mp4(), picture: png() });
     assert.equal(response.status, 400);
-    assert.match((await response.json()).error, /speed LoRA/);
+    assert.match((await response.json()).error, /LoRA de velocidad/);
   }
   const invalid = await post({ ...SIMPLE, acceleration: "unknown", video: mp4(), picture: png() });
   assert.equal(invalid.status, 400);
@@ -211,7 +213,7 @@ test("visual describers are validated before upload and reach swaps and Find peo
     const uploads = proxy.uploads.length;
     const invalid = await post({ ...SIMPLE, mode, role: "the dancer - white polo, jeans", describer: "../missing.safetensors", video: mp4(), picture: png() });
     assert.equal(invalid.status, 400);
-    assert.match((await invalid.json()).error, /visual describer/);
+    assert.match((await invalid.json()).error, /descriptor visual/);
     assert.equal(proxy.uploads.length, uploads);
     const response = await post({ ...SIMPLE, mode, role: "the dancer - white polo, jeans", describer: "encoder.safetensors", video: mp4(), picture: png() });
     assert.equal(response.status, 202, JSON.stringify(await response.clone().json()));

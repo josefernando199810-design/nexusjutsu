@@ -1,0 +1,39 @@
+import { fail, readJson } from "../../../../lib/api.ts";
+import { apiAccess } from "../../../../lib/http.ts";
+import { deleteProject, getProject, renameProject } from "../../../../lib/library/projects.ts";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type Context = { params: Promise<{ id: string }> };
+
+export async function GET(request: Request, { params }: Context) {
+  const denied = apiAccess(request);
+  if (denied) return denied;
+  try {
+    return Response.json(await getProject((await params).id));
+  } catch (error) {
+    return fail(error, "No se pudo leer el proyecto.");
+  }
+}
+
+export async function PATCH(request: Request, { params }: Context) {
+  const denied = apiAccess(request);
+  if (denied) return denied;
+  try {
+    return Response.json(await renameProject((await params).id, await readJson(request)));
+  } catch (error) {
+    return fail(error, "No se pudo modificar el proyecto.");
+  }
+}
+
+export async function DELETE(request: Request, { params }: Context) {
+  const denied = apiAccess(request);
+  if (denied) return denied;
+  try {
+    await deleteProject((await params).id);
+    return Response.json({ ok: true });
+  } catch (error) {
+    return fail(error, "No se pudo borrar el proyecto.");
+  }
+}

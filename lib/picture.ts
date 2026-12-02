@@ -34,31 +34,31 @@ export function pictureFrames(seconds: number) {
 }
 
 export function parsePictureVideoSettings(value: unknown): PictureVideoSettings {
-  if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value))) throw new Error("Choose video render settings.");
+  if (value !== undefined && (!value || typeof value !== "object" || Array.isArray(value))) throw new Error("Elige los ajustes de renderizado del vídeo.");
   const input = { ...DEFAULT_PICTURE_VIDEO, ...value as Partial<PictureVideoSettings> };
   if (value && !Object.hasOwn(value, "renderer") && Object.keys(value).length) input.renderer = "h3";
-  if (!["h3", "solar"].includes(input.renderer)) throw new Error("Choose H3 or SolarRenderer.");
-  if (![384, 64].includes(input.solarRank)) throw new Error("Choose SolarRenderer rank 384 or rank 64.");
+  if (!["h3", "solar"].includes(input.renderer)) throw new Error("Elige H3 o SolarRenderer.");
+  if (![384, 64].includes(input.solarRank)) throw new Error("Elige SolarRenderer de rango 384 o 64.");
   const seconds = Number(input.seconds), seed = Number(input.seed), steps = Number(input.steps), motion = Number(input.motion);
-  if (!Number.isFinite(seconds) || seconds < 5 / 24 || seconds > 15) throw new Error("Video length must be between 5 frames and 15 seconds.");
-  if (input.renderer === "solar" && pictureFrames(seconds) < 22) throw new Error("SolarRenderer needs at least 22 frames.");
-  if (!Number.isInteger(seed) || seed < 0 || seed > MAX_SEED) throw new Error(`Seed must be a whole number from 0 to ${MAX_SEED}.`);
-  if (!Number.isInteger(steps) || steps < STEPS.min || steps > STEPS.max) throw new Error(`Steps must be ${STEPS.min}-${STEPS.max}.`);
-  if (input.renderer === "solar" && steps > 50) throw new Error("SolarRenderer supports at most 50 steps; use 4 with its four-step LoRA.");
-  if (![0, ...MOTION_SIZES].includes(motion)) throw new Error("Choose a supported motion reference resolution.");
+  if (!Number.isFinite(seconds) || seconds < 5 / 24 || seconds > 15) throw new Error("La duración del vídeo debe estar entre 5 fotogramas y 15 segundos.");
+  if (input.renderer === "solar" && pictureFrames(seconds) < 22) throw new Error("SolarRenderer necesita al menos 22 fotogramas.");
+  if (!Number.isInteger(seed) || seed < 0 || seed > MAX_SEED) throw new Error(`La semilla debe ser un número entero de 0 a ${MAX_SEED}.`);
+  if (!Number.isInteger(steps) || steps < STEPS.min || steps > STEPS.max) throw new Error(`Los pasos deben estar entre ${STEPS.min} y ${STEPS.max}.`);
+  if (input.renderer === "solar" && steps > 50) throw new Error("SolarRenderer admite como máximo 50 pasos; usa 4 con su LoRA de cuatro pasos.");
+  if (![0, ...MOTION_SIZES].includes(motion)) throw new Error("Elige una resolución de referencia de movimiento admitida.");
   let resolution: Resolution;
   if (typeof input.resolution === "string" && RESOLUTIONS.includes(input.resolution)) resolution = input.resolution;
   else {
     const size = input.resolution;
-    if (!size || typeof size !== "object" || ![size.width, size.height].every((side) => Number.isFinite(side) && side > 0)) throw new Error("Choose a video resolution or positive custom dimensions.");
+    if (!size || typeof size !== "object" || ![size.width, size.height].every((side) => Number.isFinite(side) && side > 0)) throw new Error("Elige una resolución de vídeo o dimensiones personalizadas positivas.");
     resolution = { width: Math.max(32, Math.round(size.width / 32) * 32), height: Math.max(32, Math.round(size.height / 32) * 32) };
   }
-  if (typeof input.useLoras !== "boolean" || !Array.isArray(input.loras) || input.loras.length > MAX_LORAS) throw new Error(`Use at most ${MAX_LORAS} LoRAs.`);
+  if (typeof input.useLoras !== "boolean" || !Array.isArray(input.loras) || input.loras.length > MAX_LORAS) throw new Error(`Usa como máximo ${MAX_LORAS} LoRA.`);
   const loras = input.loras.map((lora) => {
-    if (!lora || typeof lora.name !== "string" || !Number.isFinite(lora.strength) || lora.strength < STRENGTH.min || lora.strength > STRENGTH.max) throw new Error(`Choose each LoRA and a strength from ${STRENGTH.min} to ${STRENGTH.max}.`);
+    if (!lora || typeof lora.name !== "string" || !Number.isFinite(lora.strength) || lora.strength < STRENGTH.min || lora.strength > STRENGTH.max) throw new Error(`Elige cada LoRA y una intensidad de ${STRENGTH.min} a ${STRENGTH.max}.`);
     return { name: lora.name.trim(), strength: lora.strength, enabled: lora.enabled !== false };
   });
-  for (const key of ["model", "textEncoder", "videoVae", "audioVae", "solarFourStep", "solarControl"] as const) if (typeof input[key] !== "string" || !input[key].trim()) throw new Error("Choose the model components and both SolarRenderer LoRA files.");
+  for (const key of ["model", "textEncoder", "videoVae", "audioVae", "solarFourStep", "solarControl"] as const) if (typeof input[key] !== "string" || !input[key].trim()) throw new Error("Elige los componentes del modelo y los dos archivos LoRA de SolarRenderer.");
   return { seconds, seed, steps, motion: motion as 0 | MotionSize, resolution, useLoras: input.useLoras, loras,
     renderer: input.renderer, solarRank: input.solarRank, solarFourStep: input.solarFourStep.trim(), solarControl: input.solarControl.trim(),
     model: input.model.trim(), textEncoder: input.textEncoder.trim(), videoVae: input.videoVae.trim(), audioVae: input.audioVae.trim() };

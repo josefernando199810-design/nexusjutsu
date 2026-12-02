@@ -122,7 +122,7 @@ function maskSettings(source: ApiGraph, hatFix: boolean, margin: Margin, target:
   }
   for (const [id, node] of Object.entries(graph)) {
     for (const [name, value] of Object.entries(node.inputs)) {
-      if (isLink(value) && !graph[value[0]]) throw new Error(`Node ${id}.${name} still links to removed node ${value[0]}.`);
+      if (isLink(value) && !graph[value[0]]) throw new Error(`El nodo ${id}.${name} sigue enlazado al nodo eliminado ${value[0]}.`);
     }
   }
   return graph;
@@ -146,7 +146,7 @@ export function dropNoLipSync(graph: ApiGraph) {
       if (!isLink(value) || !through.has(value[0])) continue;
       if (through.get(value[0])) node.inputs[name] = through.get(value[0]);
       else if (["no_lip_sync", "faces", "face_size"].includes(name)) delete node.inputs[name];
-      else throw new Error(`Node ${id}.${name} still links to removed node ${value[0]}.`);
+      else throw new Error(`El nodo ${id}.${name} sigue enlazado al nodo eliminado ${value[0]}.`);
     }
   }
 }
@@ -155,7 +155,7 @@ export function dropNoLipSync(graph: ApiGraph) {
 // (which picks the saved clips a rerun resumes from) does not know the size, so other sizes get their own run.
 export function setMotionSize(graph: ApiGraph, size: MotionSize) {
   const nodes = Object.values(graph).filter((node) => node.class_type === "ImageScaleToMaxDimension" && /motion reference/i.test(node._meta?.title ?? ""));
-  if (!nodes.length) throw new Error("Expected a motion reference resize in the workflow.");
+  if (!nodes.length) throw new Error("Se esperaba un redimensionado de la referencia de movimiento en el workflow.");
   for (const node of nodes) node.inputs.largest_size = size;
   if (size === MOTION_SIZES[0]) return;
   suffixRunName(graph, "motion_run_name", `_motion${size}`, "Run name for this motion reference size");
@@ -164,7 +164,7 @@ export function setMotionSize(graph: ApiGraph, size: MotionSize) {
 // Settings the Swap Plan's run name does not know get their own run, so a rerun never resumes from clips made without them.
 export function suffixRunName(graph: ApiGraph, id: string, suffix: string, title: string) {
   const plans = Object.values(graph).filter((node) => node.class_type === "MiniMaxH3ChainPlanModern");
-  if (plans.length !== 1) throw new Error(`Expected one Production Plan node in the workflow, found ${plans.length}.`);
+  if (plans.length !== 1) throw new Error(`Se esperaba un nodo Production Plan en el workflow y hay ${plans.length}.`);
   graph[id] = { class_type: "StringConcatenate", inputs: { string_a: plans[0].inputs.run_name, string_b: suffix, delimiter: "" }, _meta: { title } };
   plans[0].inputs.run_name = [id, 0];
 }

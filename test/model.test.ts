@@ -95,7 +95,7 @@ test("Spectrum stays absent by default and rejects speed LoRAs before changing t
   for (const lora of [DEFAULT_MODEL.loras[0], { name: "renamed.safetensors", strength: 1, speed: true }]) {
     const graph = load("simple");
     const before = structuredClone(graph);
-    assert.throws(() => applyModel(graph, { ...DEFAULT_MODEL, loras: [lora], acceleration: "spectrum" }), /speed LoRA/);
+    assert.throws(() => applyModel(graph, { ...DEFAULT_MODEL, loras: [lora], acceleration: "spectrum" }), /LoRA de velocidad/);
     assert.deepEqual(graph, before);
   }
   assert.equal(hasSpeedLora([{ ...DEFAULT_MODEL.loras[0], strength: 0 }]), false);

@@ -36,8 +36,8 @@ export function hasSpeedLora(loras: Lora[]) {
 }
 
 export function checkAcceleration(settings: ModelSettings) {
-  if (!ACCELERATIONS.includes(settings.acceleration ?? "none")) throw new Error("Choose a supported acceleration option.");
-  if (settings.acceleration === "spectrum" && hasSpeedLora(settings.loras)) throw new Error("Turn off Spectrum or remove the speed LoRA.");
+  if (!ACCELERATIONS.includes(settings.acceleration ?? "none")) throw new Error("Elige una opción de aceleración admitida.");
+  if (settings.acceleration === "spectrum" && hasSpeedLora(settings.loras)) throw new Error("Desactiva Spectrum o quita la LoRA de velocidad.");
 }
 
 export function applyDescriber(graph: ApiGraph, name = DEFAULT_DESCRIBER) {
@@ -54,7 +54,7 @@ export function applyModel(graph: ApiGraph, settings: ModelSettings) {
     ["Audio VAE", "vae_name", settings.audioVae ?? DEFAULT_MODEL.audioVae],
   ]) graph[nodeByTitle(graph, title)].inputs[input] = value;
   const plans = Object.values(graph).filter((node) => ["H3OneClickSwapPlan", "H3AdvancedSwapPlan", "H3MontagePlan", "H3ObjectSwapPlan"].includes(node.class_type));
-  if (plans.length > 1) throw new Error(`Expected one Swap Plan node in the workflow, found ${plans.length}.`);
+  if (plans.length > 1) throw new Error(`Se esperaba un nodo Swap Plan en el workflow y hay ${plans.length}.`);
   (plans[0] ?? graph[nodeByTitle(graph, "Schedule")]).inputs.steps = settings.steps;
   const unet = nodeByTitle(graph, "H3 Diffusion Model");
   const lora = nodeByTitle(graph, "DMAD LoRA");

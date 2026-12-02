@@ -19,6 +19,8 @@ cpSync(join(raiz, "public"), join(destino, "public"), opciones);
 // Los flujos se leen con process.cwd()/workflows: se fijan siempre desde el repositorio.
 rmSync(join(destino, "workflows"), { recursive: true, force: true });
 cpSync(join(raiz, "workflows"), join(destino, "workflows"), opciones);
+// Catálogo de modelos: lib/models/env.ts lo lee desde <cwd>/lib/models/catalog.json.
+cpSync(join(raiz, "lib", "models", "catalog.json"), join(destino, "lib", "models", "catalog.json"), opciones);
 // 7zip-bin se carga con import() dinámico y su binario no lo rastrea Next: se copia entero (solo Windows x64).
 const sieteZip = join(raiz, "node_modules", "7zip-bin");
 const sieteZipDestino = join(destino, "node_modules", "7zip-bin");

@@ -15,11 +15,13 @@ export class HttpError extends Error {
 }
 
 export function validateJobId(id: string) {
-  if (!/^[A-Za-z0-9_-]+$/.test(id) || id.startsWith("http")) throw new HttpError(400, "Invalid job ID.");
+  if (!/^[A-Za-z0-9_-]+$/.test(id) || id.startsWith("http")) throw new HttpError(400, "ID de trabajo no válido.");
 }
 
+// NEXUSJUTSU_PASSWORD, y OPENJUTSU_PASSWORD por compatibilidad con instalaciones anteriores.
+export const configuredPassword = () => process.env.NEXUSJUTSU_PASSWORD || process.env.OPENJUTSU_PASSWORD;
 export const MIN_PASSWORD_LENGTH = 12;
-export const PASSWORD_TOO_SHORT = `OPENJUTSU_PASSWORD must be at least ${MIN_PASSWORD_LENGTH} characters. Choose a longer password and start again.`;
+export const PASSWORD_TOO_SHORT = `NEXUSJUTSU_PASSWORD debe tener al menos ${MIN_PASSWORD_LENGTH} caracteres. Elige una contraseña más larga y vuelve a empezar.`;
 
 // Failed sign-ins back off per client: 5 free tries, then 1 s doubling to 5 min, forgotten after an hour without failures.
 // Next fills X-Forwarded-For with the socket address only when the request has none, so its last entry names the client
@@ -57,7 +59,7 @@ function recordFailure(client: string, now: number) {
 }
 
 export function authorize(request: Request) {
-  const password = process.env.OPENJUTSU_PASSWORD;
+  const password = configuredPassword();
   if (password) {
     const encoded = request.headers.get("Authorization")?.match(/^Basic\s+(\S+)$/i)?.[1] ?? "";
     const client = request.headers.get("X-Forwarded-For")?.split(",").at(-1)?.trim() ?? "";
@@ -67,22 +69,22 @@ export function authorize(request: Request) {
       const wait = Math.max(waitAfter(failures.get(client), FREE_FAILURES, now), waitAfter(shared, SHARED_FREE_FAILURES, now));
       if (wait > 0) {
         const seconds = Math.ceil(wait / 1000);
-        return Response.json({ error: `Too many failed sign-ins. Try again in ${seconds} s.` }, {
+        return Response.json({ error: `Demasiados inicios de sesión fallidos. Inténtalo de nuevo en ${seconds} s.` }, {
           status: 429,
           headers: { "Retry-After": String(seconds), "Cache-Control": "no-store" },
         });
       }
     }
     const supplied = createHash("sha256").update(Buffer.from(encoded, "base64")).digest();
-    const expected = createHash("sha256").update(`openjutsu:${password}`).digest();
+    const expected = createHash("sha256").update(`nexusjutsu:${password}`).digest();
     if (timingSafeEqual(supplied, expected)) {
       failures.delete(client);
     } else {
       // A request without credentials is the browser asking for the sign-in prompt, not a guess.
       if (encoded) recordFailure(client, now);
-      return Response.json({ error: "Sign in to Openjutsu." }, {
+      return Response.json({ error: "Inicia sesión en Nexusjutsu." }, {
         status: 401,
-        headers: { "WWW-Authenticate": 'Basic realm="Openjutsu", charset="UTF-8"', "Cache-Control": "no-store" },
+        headers: { "WWW-Authenticate": 'Basic realm="Nexusjutsu", charset="UTF-8"', "Cache-Control": "no-store" },
       });
     }
   } else {
@@ -90,13 +92,13 @@ export function authorize(request: Request) {
     const local = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
     const hosts = [new URL(request.url).host, request.headers.get("Host"), request.headers.get("X-Forwarded-Host")];
     if (hosts.some((host) => host !== null && !local.test(host))) {
-      return Response.json({ error: "Set OPENJUTSU_PASSWORD before exposing Openjutsu outside localhost." }, { status: 403 });
+      return Response.json({ error: "Define NEXUSJUTSU_PASSWORD antes de exponer Nexusjutsu fuera de localhost." }, { status: 403 });
     }
   }
   return null;
 }
 
-export const PASSWORD_REQUIRED = "Set OPENJUTSU_PASSWORD before serving Openjutsu on a network address.";
+export const PASSWORD_REQUIRED = "Define NEXUSJUTSU_PASSWORD antes de servir Nexusjutsu en una dirección de red.";
 
 // Any peer can fake a localhost Host header, so password-free use needs every listening socket on loopback or a local pipe.
 export function loopbackOnly(addresses: (AddressInfo | string | null)[]) {
@@ -113,7 +115,7 @@ export function apiAccess(request: Request) {
   const origin = request.headers.get("Origin");
   const site = request.headers.get("Sec-Fetch-Site");
   if ((origin !== null && origin !== expectedOrigin) || (site !== null && site !== "same-origin" && site !== "none")) {
-    return Response.json({ error: "Cross-origin API requests are not allowed." }, { status: 403 });
+    return Response.json({ error: "No se permiten peticiones a la API desde otro origen." }, { status: 403 });
   }
   return null;
 }
@@ -150,11 +152,11 @@ type Part = { name: string; text?: Buffer[]; file?: { name: string; type: string
 
 // Streams a multipart body to temp files, checking each file's first bytes as they arrive. Call dispose() when done.
 export async function readFormData(request: Request, checks: Record<string, FileCheck> = {}, limit = MAX_UPLOAD_BYTES) {
-  const tooLarge = () => new HttpError(413, `Uploads must total no more than ${Math.round(limit / 1024 / 1024)} MB.`);
+  const tooLarge = () => new HttpError(413, `Las subidas deben sumar como máximo ${Math.round(limit / 1024 / 1024)} MB.`);
   if (Number(request.headers.get("Content-Length")) > limit) throw tooLarge();
   const boundary = request.headers.get("Content-Type")?.match(/^multipart\/form-data\s*;.*?\bboundary=(?:"([^"]+)"|([^\s;]+))/i);
-  if (!boundary || !request.body) throw new HttpError(400, "Send the upload as multipart/form-data.");
-  const malformed = () => new HttpError(400, "The upload is not a valid multipart form.");
+  if (!boundary || !request.body) throw new HttpError(400, "Envía la subida como multipart/form-data.");
+  const malformed = () => new HttpError(400, "La subida no es un formulario multipart válido.");
   const delimiter = Buffer.from(`\r\n--${boundary[1] ?? boundary[2]}`);
   const dir = await mkdtemp(join(tmpdir(), "openjutsu-"));
   const dispose = () => rm(dir, { recursive: true, force: true });
@@ -171,7 +173,7 @@ export async function readFormData(request: Request, checks: Record<string, File
     const name = param("name") ?? "";
     const filename = param("filename");
     if (filename === undefined) return { name, text: [] };
-    if (++files > MAX_FILES) throw new HttpError(400, `Send no more than ${MAX_FILES} files.`);
+    if (++files > MAX_FILES) throw new HttpError(400, `Envía como máximo ${MAX_FILES} archivos.`);
     const path = join(dir, String(files), uploadName(filename));
     await mkdir(dirname(path));
     const type = headers.match(/^content-type:[ \t]*([^\r\n]*)$/im)?.[1].trim() ?? "";
@@ -184,7 +186,7 @@ export async function readFormData(request: Request, checks: Record<string, File
   const write = async ({ text, file }: Part, chunk: Buffer) => {
     if (text) {
       fieldBytes += chunk.length;
-      if (fieldBytes > MAX_FIELD_BYTES) throw new HttpError(413, `Form fields must total no more than ${MAX_FIELD_BYTES / 1024 / 1024} MB.`);
+      if (fieldBytes > MAX_FIELD_BYTES) throw new HttpError(413, `Los campos del formulario deben sumar como máximo ${MAX_FIELD_BYTES / 1024 / 1024} MB.`);
       text.push(Buffer.from(chunk));
     } else if (file && chunk.length > 0) {
       if (file.head.length < HEAD_BYTES) file.head = Buffer.concat([file.head, chunk.subarray(0, HEAD_BYTES - file.head.length)]);

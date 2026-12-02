@@ -78,7 +78,7 @@ test("a configured password protects local and hosted access, including media an
   const previous = process.env.OPENJUTSU_PASSWORD;
   process.env.OPENJUTSU_PASSWORD = "review-test-password";
   t.after(() => { if (previous === undefined) delete process.env.OPENJUTSU_PASSWORD; else process.env.OPENJUTSU_PASSWORD = previous; });
-  const authorization = `Basic ${Buffer.from("openjutsu:review-test-password").toString("base64")}`;
+  const authorization = `Basic ${Buffer.from("nexusjutsu:review-test-password").toString("base64")}`;
   for (const host of ["http://127.0.0.1:3000", "https://openjutsu.example"]) {
     for (const path of ["/", "/api/models", "/api/jobs/job_123/events", "/api/jobs/job_123/outputs/asset_1"]) {
       const url = `${host}${path}`;
@@ -102,7 +102,7 @@ test("failed sign-ins back off per client and across forged clients; the right p
   t.mock.method(performance, "now", () => now);
   const signIn = (password: string | null, client = "203.0.113.7") => {
     const headers: Record<string, string> = { "X-Forwarded-For": `198.51.100.1, ${client}` };
-    if (password !== null) headers.Authorization = `Basic ${Buffer.from(`openjutsu:${password}`).toString("base64")}`;
+    if (password !== null) headers.Authorization = `Basic ${Buffer.from(`nexusjutsu:${password}`).toString("base64")}`;
     return authorize(new Request("https://openjutsu.example/api/models", { headers }));
   };
   const status = (password: string | null, client?: string) => signIn(password, client)?.status ?? 200;

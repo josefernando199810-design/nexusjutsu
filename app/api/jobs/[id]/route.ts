@@ -11,7 +11,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     const { id } = await params;
     return NextResponse.json(publicJob(await getJob(id)));
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to check the job." }, { status: error instanceof HttpError ? error.status : 502 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "No se pudo comprobar el trabajo." }, { status: error instanceof HttpError ? error.status : 502 });
   }
 }
 
@@ -23,6 +23,6 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const job = await getJob(id);
     return NextResponse.json(publicJob(await job.cancel()));
   } catch (error) {
-    return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to cancel the job." }, { status: error instanceof HttpError ? error.status : 502 });
+    return NextResponse.json({ error: error instanceof Error ? error.message : "No se pudo cancelar el trabajo." }, { status: error instanceof HttpError ? error.status : 502 });
   }
 }

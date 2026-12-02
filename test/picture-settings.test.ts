@@ -14,7 +14,7 @@ test("single-clip length is aligned down without exceeding the selected duration
     const frames = pictureFrames(seconds);
     assert.equal(frames % 17, 5); assert.ok(frames / 24 <= seconds + 1e-6);
   }
-  assert.throws(() => parsePictureVideoSettings({ seconds: 15.1 }), /15 seconds/);
+  assert.throws(() => parsePictureVideoSettings({ seconds: 15.1 }), /15 segundos/);
 });
 
 test("video and normal-map reference dimensions can be set independently", () => {
@@ -108,6 +108,6 @@ test("SolarRenderer preserves the tested loader order, silent sampling, LCM and 
   assert.equal(parsePictureVideoSettings(undefined).renderer, "solar");
   assert.equal(parsePictureVideoSettings({ seconds: 15 }).renderer, "h3");
   assert.equal(parsePictureVideoSettings({ ...DEFAULT_PICTURE_VIDEO, seconds: 15 }).seconds, 15);
-  assert.throws(() => parsePictureVideoSettings({ ...DEFAULT_PICTURE_VIDEO, seconds: 0.5 }), /at least 22 frames/);
-  assert.throws(() => parsePictureVideoSettings({ ...DEFAULT_PICTURE_VIDEO, solarRank: 12 }), /rank/);
+  assert.throws(() => parsePictureVideoSettings({ ...DEFAULT_PICTURE_VIDEO, seconds: 0.5 }), /al menos 22 fotogramas/);
+  assert.throws(() => parsePictureVideoSettings({ ...DEFAULT_PICTURE_VIDEO, solarRank: 12 }), /rango/);
 });

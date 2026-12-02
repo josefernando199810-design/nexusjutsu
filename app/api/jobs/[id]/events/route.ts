@@ -15,7 +15,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   try {
     validateJobId(id);
   } catch {
-    return Response.json({ error: "Invalid job ID." }, { status: 400 });
+    return Response.json({ error: "ID de trabajo no válido." }, { status: 400 });
   }
   const kind = new URL(request.url).searchParams.get("kind") ?? "simple";
   const describe = nodeDescriber(await loadGraph(JOB_KINDS.includes(kind as JobKind) ? (kind as JobKind) : "simple"));
@@ -44,7 +44,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       } catch (error) {
         // The proxy forgets jobs when it restarts; the page then shows the job as no longer available.
         if (error instanceof NotFound) send({ type: "job", job: { id, status: "expired", queuePosition: null, error: null, video: null, data: null } });
-        else if (!request.signal.aborted) send({ type: "error", message: error instanceof Error ? error.message : "Lost the job stream." });
+        else if (!request.signal.aborted) send({ type: "error", message: error instanceof Error ? error.message : "Se perdió la conexión con el trabajo." });
       }
       if (!request.signal.aborted) controller.close();
     },

@@ -34,6 +34,13 @@ export async function isModelInstalled(id: string, ctx: ModelsContext = getConte
   return !!model && isInstalled(model, ctx);
 }
 
+/** Ids de los modelos del catálogo con todos sus archivos instalados (no mira licencias). */
+export async function installedModelIds(ctx: ModelsContext = getContext()): Promise<string[]> {
+  const ids: string[] = [];
+  for (const model of ctx.env.getCatalog()) if (await isInstalled(model, ctx)) ids.push(model.id);
+  return ids;
+}
+
 export async function installState(model: ModelEntry, ctx: ModelsContext = getContext()): Promise<InstallState> {
   const region = await ctx.env.getRegion();
   if (model.license.excludedRegions.includes(region)) return "blocked-license";
