@@ -208,6 +208,17 @@ button:disabled { cursor: not-allowed; }
   .app:not(.is-collapsed) .resources:not(.resources-empty) .meter-row { flex-direction: column; gap: 0; }
 }
 
+/* Pantallas bajas (p. ej. 1366×768): todo el menú debe verse sin desplazarse. */
+@media (max-height: 800px) and (min-width: 901px) {
+  .sidebar { gap: 4px; padding-top: 10px; padding-bottom: 10px; }
+  .sidebar-top { min-height: 40px; padding-bottom: 2px; }
+  .nav { gap: 6px; padding-bottom: 6px; mask-image: none; }
+  .nav-link { height: 34px; }
+  .nav-heading { padding-bottom: 4px; }
+  .app:not(.is-collapsed) .resources:not(.resources-empty) { padding: 8px 10px; gap: 4px 10px; }
+  .app:not(.is-collapsed) .resources .meter-track { display: none; }
+}
+
 /* ---------- Botones ---------- */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 9px;
