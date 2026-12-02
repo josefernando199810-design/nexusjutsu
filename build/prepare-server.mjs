@@ -19,4 +19,13 @@ cpSync(join(raiz, "public"), join(destino, "public"), opciones);
 // Los flujos se leen con process.cwd()/workflows: se fijan siempre desde el repositorio.
 rmSync(join(destino, "workflows"), { recursive: true, force: true });
 cpSync(join(raiz, "workflows"), join(destino, "workflows"), opciones);
+// 7zip-bin se carga con import() dinámico y su binario no lo rastrea Next: se copia entero (solo Windows x64).
+const sieteZip = join(raiz, "node_modules", "7zip-bin");
+const sieteZipDestino = join(destino, "node_modules", "7zip-bin");
+rmSync(sieteZipDestino, { recursive: true, force: true });
+cpSync(sieteZip, sieteZipDestino, { ...opciones, filter: (ruta) => !/[\\/](linux|mac)([\\/]|$)/.test(ruta.slice(sieteZip.length)) });
+if (!existsSync(join(sieteZipDestino, "win", "x64", "7za.exe"))) {
+  console.error("Falta 7za.exe de 7zip-bin en el servidor preparado.");
+  process.exit(1);
+}
 console.log("Servidor preparado en build/server");

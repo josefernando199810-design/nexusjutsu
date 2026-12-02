@@ -1,0 +1,17 @@
+# Plantillas oficiales de ComfyUI (paquete comfyui-workflow-templates-json) que Nexusjutsu convierte a workflows/tools/<nombre>.api.json.
+# Una por línea; las líneas que empiezan por # se ignoran.
+video_wan21_scail2_character_replacement_int8
+video_wan_animate2
+video_wan_dancer
+video_wan2_2_5B_ti2v
+video_wan2_2_14B_i2v
+image_z_image_turbo_int8
+image_flux2_klein_text_to_image
+image_flux2_klein_image_edit_4b_distilled
+image_qwen_image_edit_2511_int8
+utility_birefnet_remove_background
+utility_seedvr2_3b_int8_upscale_image
+utility_seedvr2_3b_int8_upscale_video
+utility_video_frame_interpolation
+utility_video_segment_sam3
+utility-gan_upscaler
