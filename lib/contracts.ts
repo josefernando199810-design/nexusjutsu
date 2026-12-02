@@ -19,6 +19,15 @@ export type Settings = {
   developerMode: boolean; // muestra el diagnóstico del motor
   hasHfToken: boolean; // solo lectura: hay un token de Hugging Face guardado (el token nunca sale del servidor)
   externalApis: false; // siempre desactivadas por defecto; ninguna API de pago está integrada
+  remoteAccess: RemoteAccess; // acceso desde los dispositivos del dueño (Tailscale); cambiarlo exige reiniciar la app
+  remoteAccessStatus: RemoteAccessStatus; // solo lectura: puerto real en uso (lo fija la app de escritorio)
+};
+export type RemoteAccess = { enabled: boolean; port: number };
+export type RemoteAccessStatus = {
+  activePort: number | null; // puerto en el que escucha el servidor ahora; null fuera de la app de escritorio
+  matches: boolean; // el arranque actual coincide con el ajuste guardado
+  restartNeeded: boolean; // hay que reiniciar la app para aplicar el ajuste
+  portBusy: boolean; // el puerto configurado estaba ocupado al arrancar y se usa otro
 };
 
 // ---------- Hardware y recursos (datos reales; null cuando no se pueden leer) ----------

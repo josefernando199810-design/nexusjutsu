@@ -118,6 +118,6 @@ Mapa completo: [MAPA_PROYECTO.md](MAPA_PROYECTO.md).
 
 ## Documentación
 
-- Usuarios: [Manual de usuario](docs/MANUAL_USUARIO.md), [Manual de instalación](docs/MANUAL_INSTALACION.md), [Requisitos](docs/REQUISITOS.md), [Limitaciones](docs/LIMITACIONES.md), [Cambios](CHANGELOG.md).
+- Usuarios: [Manual de usuario](docs/MANUAL_USUARIO.md), [Manual de instalación](docs/MANUAL_INSTALACION.md), [Requisitos](docs/REQUISITOS.md), [Usar Nexusjutsu desde el celular o con amigos (Tailscale)](docs/ACCESO_REMOTO.md), [Limitaciones](docs/LIMITACIONES.md), [Cambios](CHANGELOG.md).
 - Modelos: [Inventario de modelos](docs/INVENTARIO_MODELOS.md), [Inventario de licencias](docs/INVENTARIO_LICENCIAS.md).
 - Desarrolladores: [Mapa del proyecto](MAPA_PROYECTO.md), [Relevo](RELEVO.md), [Escritorio](docs/ESCRITORIO.md), [Seguridad](docs/SEGURIDAD.md), [Contrato](docs/arquitectura/CONTRATO.md), [Motor](docs/arquitectura/MOTOR.md), [Herramientas](docs/arquitectura/HERRAMIENTAS.md), [Flujos de herramientas](docs/arquitectura/TOOL_WORKFLOWS.md), [Validación de grafos](workflows/tools/VALIDACION.md), [Referencia de diseño](docs/diseno/REFERENCIA_HIGGSFIELD.md), [Informe de auditoría](docs/auditoria/INFORME_AUDITORIA.md).

@@ -71,3 +71,52 @@ test("icacls: concede antes de cortar la herencia, usa SID independientes del id
   for (const sid of ["*S-1-1-0", "*S-1-5-11", "*S-1-5-32-545"]) assert.ok(pasos[2].includes(sid));
   for (const paso of pasos) assert.equal(paso[0], "D:\\Nexusjutsu", "la ruta va como argumento, nunca por shell");
 });
+
+// Acceso remoto (electron/acceso.ts): módulo sin imports relativos, se carga igual que seguridad.ts.
+const acceso: typeof import("../electron/acceso.ts") = await import(
+  `data:text/javascript;base64,${Buffer.from(stripTypeScriptTypes(readFileSync(new URL("../electron/acceso.ts", import.meta.url), "utf8"))).toString("base64")}`
+);
+
+function carpetaConAjustes(contenido?: string) {
+  const carpeta = mkdtempSync(path.join(tmpdir(), "nx-acceso-"));
+  if (contenido !== undefined) {
+    mkdirSync(path.join(carpeta, "db"));
+    writeFileSync(path.join(carpeta, "db", "settings.json"), contenido);
+  }
+  return carpeta;
+}
+
+test("leerAccesoRemoto: tolera archivo ausente o corrupto y valida el puerto", () => {
+  const apagado = { enabled: false, port: 47860 };
+  assert.deepEqual(acceso.leerAccesoRemoto(carpetaConAjustes()), apagado, "sin archivo");
+  assert.deepEqual(acceso.leerAccesoRemoto(carpetaConAjustes("{no es json")), apagado, "corrupto");
+  assert.deepEqual(acceso.leerAccesoRemoto(carpetaConAjustes("[]")), apagado);
+  assert.deepEqual(acceso.leerAccesoRemoto(carpetaConAjustes(JSON.stringify({ region: "EU" }))), apagado, "sin remoteAccess");
+  assert.deepEqual(acceso.leerAccesoRemoto(carpetaConAjustes(JSON.stringify({ remoteAccess: { enabled: true, port: 50123 } }))), { enabled: true, port: 50123 });
+  assert.deepEqual(acceso.leerAccesoRemoto(carpetaConAjustes(JSON.stringify({ remoteAccess: { enabled: true, port: 80 } }))), apagado, "puerto no válido: no se activa");
+  assert.deepEqual(acceso.leerAccesoRemoto(carpetaConAjustes(JSON.stringify({ remoteAccess: { enabled: "true", port: 50000 } }))), { enabled: false, port: 50000 });
+});
+
+test("elegirPuerto: fijo si está libre, aleatorio si está ocupado o desactivado", async () => {
+  const libre = async (p: number) => ({ libre: true, puerto: p || 40001 });
+  const ocupado = async (p: number) => (p === 47860 ? { libre: false, puerto: p } : { libre: true, puerto: 40002 });
+  assert.deepEqual(await acceso.elegirPuerto({ enabled: true, port: 47860 }, libre), { puerto: 47860, modo: "fijo" });
+  assert.deepEqual(await acceso.elegirPuerto({ enabled: true, port: 47860 }, ocupado), { puerto: 40002, modo: "ocupado" });
+  assert.deepEqual(await acceso.elegirPuerto({ enabled: false, port: 47860 }, libre), { puerto: 40001, modo: "local" });
+  await assert.rejects(() => acceso.elegirPuerto({ enabled: false, port: 47860 }, async (p) => ({ libre: false, puerto: p })), /puerto local/);
+});
+
+test("probarPuerto: detecta un puerto real ocupado en 127.0.0.1", async () => {
+  const { createServer } = await import("node:net");
+  const ocupante = createServer();
+  await new Promise<void>((r) => ocupante.listen(0, "127.0.0.1", r));
+  const puerto = (ocupante.address() as { port: number }).port;
+  try {
+    assert.equal((await acceso.probarPuerto(puerto)).libre, false);
+    const otro = await acceso.probarPuerto(0);
+    assert.equal(otro.libre, true);
+    assert.ok(otro.puerto > 0);
+  } finally {
+    ocupante.close();
+  }
+});

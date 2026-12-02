@@ -2,8 +2,8 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { createWriteStream, existsSync, mkdirSync, type WriteStream } from "node:fs";
 import { get } from "node:http";
-import { createServer } from "node:net";
 import { join } from "node:path";
+import { elegirPuerto, leerAccesoRemoto } from "./acceso";
 import { CABECERA_SESION, entornoServidor } from "./seguridad";
 
 export type OpcionesServidor = {
@@ -19,6 +19,8 @@ export type OpcionesServidor = {
 
 export class ServidorNext {
   puerto = 0;
+  /** "fijo": puerto del ajuste; "ocupado": el del ajuste estaba en uso y se usa otro; "local": acceso remoto desactivado. */
+  modoPuerto: "fijo" | "ocupado" | "local" = "local";
   private hijo: ChildProcess | null = null;
   private registro: WriteStream | null = null;
   private cola = "";
@@ -43,11 +45,15 @@ export class ServidorNext {
     if (!existsSync(script)) throw new Error(`No se encuentra el servidor interno (${script}).`);
     this.cerrando = false;
     this.cola = "";
-    this.puerto = await puertoLibre();
+    // Acceso remoto (fase 2): con el ajuste activo se usa el puerto fijo (para `tailscale serve`); siempre en 127.0.0.1.
+    const eleccion = await elegirPuerto(leerAccesoRemoto(carpetaDatos));
+    this.puerto = eleccion.puerto;
+    this.modoPuerto = eleccion.modo;
     const carpetaLogs = join(carpetaDatos, "logs");
     mkdirSync(carpetaLogs, { recursive: true });
     this.registro?.end();
     this.registro = createWriteStream(join(carpetaLogs, "app-servidor.log"), { flags: "a" });
+    if (eleccion.modo === "ocupado") this.registro.write(`[acceso remoto] El puerto configurado ya está en uso: se usa el ${this.puerto}. Cambia el puerto en Configuración o libera el otro.\n`);
     const hijo = spawn(process.execPath, [script], {
       cwd: carpetaServidor, // los flujos se leen con process.cwd()/workflows
       windowsHide: true,
@@ -59,6 +65,9 @@ export class ServidorNext {
           ELECTRON_RUN_AS_NODE: "1",
           HOSTNAME: "127.0.0.1",
           PORT: String(this.puerto),
+          // Estado efectivo para la interfaz (GET /api/settings → remoteAccessStatus).
+          NEXUSJUTSU_PORT: String(this.puerto),
+          NEXUSJUTSU_REMOTE: eleccion.modo,
           NODE_ENV: "production",
           NEXUSJUTSU_DATA_DIR: carpetaDatos,
           NEXUSJUTSU_RESOURCES_DIR: carpetaRecursos,
@@ -126,17 +135,5 @@ export function estado(url: string, tiempoMs = 4000, token?: string): Promise<nu
       resolver(null);
     });
     peticion.on("error", () => resolver(null));
-  });
-}
-
-function puertoLibre(): Promise<number> {
-  return new Promise((resolver, rechazar) => {
-    const servidor = createServer();
-    servidor.once("error", rechazar);
-    servidor.listen(0, "127.0.0.1", () => {
-      const direccion = servidor.address();
-      const puerto = typeof direccion === "object" && direccion ? direccion.port : 0;
-      servidor.close(() => (puerto ? resolver(puerto) : rechazar(new Error("No se pudo reservar un puerto local."))));
-    });
   });
 }

@@ -1,16 +1,19 @@
 import { isAbsolute, join, normalize } from "node:path";
-import { PROFILES, REGIONS, type Profile, type Region, type Settings } from "./contracts.ts";
+import { PROFILES, REGIONS, type Profile, type Region, type RemoteAccess, type RemoteAccessStatus, type Settings } from "./contracts.ts";
 import { readHfToken } from "./models/hf-token.ts";
+import { primaryAdmin } from "./auth/users.ts";
 import { HttpError } from "./http.ts";
 import { dataDir, readDoc, writeDoc } from "./store/index.ts";
 
 // Solo lo que el usuario cambia se guarda; dataDir, externalApis y las carpetas por defecto se derivan al leer.
-type Stored = Partial<Pick<Settings, "region" | "profile" | "onboardingDone" | "translatePrompts" | "developerMode" | "modelsDir" | "outputsDir">>;
+type Stored = Partial<Pick<Settings, "region" | "profile" | "onboardingDone" | "translatePrompts" | "developerMode" | "modelsDir" | "outputsDir" | "remoteAccess">>;
+
+export const DEFAULT_REMOTE_PORT = 47860;
 
 const BOOLEANS = ["onboardingDone", "translatePrompts", "developerMode"] as const;
 const PATHS = ["modelsDir", "outputsDir"] as const;
 const READ_ONLY = ["dataDir", "externalApis", "schema"] as const;
-const IGNORED = ["hasHfToken"] as const; // derivado del almacén de secretos: se acepta al reenviar el objeto entero y se descarta
+const IGNORED = ["hasHfToken", "remoteAccessStatus"] as const; // derivado del almacén de secretos: se acepta al reenviar el objeto entero y se descarta
 
 export function defaultModelsDir() {
   return join(dataDir(), "models");
@@ -18,6 +21,26 @@ export function defaultModelsDir() {
 
 export function defaultOutputsDir() {
   return join(dataDir(), "library");
+}
+
+function remoteOf(value: unknown): RemoteAccess {
+  const r = value && typeof value === "object" ? (value as Partial<RemoteAccess>) : {};
+  const port = validPort(r.port) ? r.port : DEFAULT_REMOTE_PORT;
+  return { enabled: r.enabled === true, port };
+}
+
+function validPort(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 1024 && value <= 65535;
+}
+
+/** Estado efectivo del acceso remoto según lo que Electron pasó al servidor (NEXUSJUTSU_PORT y NEXUSJUTSU_REMOTE). */
+export function remoteStatus(remote: RemoteAccess, env: Record<string, string | undefined> = process.env): RemoteAccessStatus {
+  const parsed = Number(env.NEXUSJUTSU_PORT);
+  const activePort = Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  if (activePort === null) return { activePort, matches: false, restartNeeded: false, portBusy: false };
+  const fixed = env.NEXUSJUTSU_REMOTE === "fijo";
+  const matches = remote.enabled ? fixed && activePort === remote.port : !fixed;
+  return { activePort, matches, restartNeeded: !matches, portBusy: remote.enabled && env.NEXUSJUTSU_REMOTE === "ocupado" };
 }
 
 function withDefaults(stored: Stored, hasHfToken = false): Settings {
@@ -33,6 +56,8 @@ function withDefaults(stored: Stored, hasHfToken = false): Settings {
     developerMode: stored.developerMode === true,
     hasHfToken,
     externalApis: false,
+    remoteAccess: remoteOf(stored.remoteAccess),
+    remoteAccessStatus: remoteStatus(remoteOf(stored.remoteAccess)),
   };
 }
 
@@ -40,7 +65,7 @@ export async function getSettings(): Promise<Settings> {
   return withDefaults(await readDoc<Stored>("settings", {}), (await readHfToken(dataDir())) !== null);
 }
 
-function validate(patch: unknown, current: Settings): Stored {
+async function validate(patch: unknown, current: Settings): Promise<Stored> {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw new HttpError(400, "Envía los ajustes como un objeto JSON.");
   const input = patch as Record<string, unknown>;
   const clean: Stored = {};
@@ -61,6 +86,13 @@ function validate(patch: unknown, current: Settings): Stored {
     } else if ((PATHS as readonly string[]).includes(key)) {
       if (typeof value !== "string" || !value.trim() || !isAbsolute(value.trim())) throw new HttpError(400, `El ajuste ${key} debe ser una ruta absoluta.`);
       clean[key as (typeof PATHS)[number]] = normalize(value.trim());
+    } else if (key === "remoteAccess") {
+      if (!value || typeof value !== "object" || Array.isArray(value)) throw new HttpError(400, "El ajuste remoteAccess debe ser un objeto con enabled y port.");
+      const { enabled, port } = value as Record<string, unknown>;
+      if (typeof enabled !== "boolean") throw new HttpError(400, "El ajuste remoteAccess.enabled debe ser verdadero o falso.");
+      if (!validPort(port)) throw new HttpError(400, "El puerto debe ser un número entero entre 1024 y 65535.");
+      if (enabled && !current.remoteAccess.enabled && !(await primaryAdmin())) throw new HttpError(400, "Crea primero tu cuenta de administrador en Usuarios.");
+      clean.remoteAccess = { enabled, port };
     } else {
       throw new HttpError(400, `El ajuste ${key} no existe.`);
     }
@@ -70,7 +102,7 @@ function validate(patch: unknown, current: Settings): Stored {
 
 export async function updateSettings(patch: unknown): Promise<Settings> {
   const current = await getSettings();
-  const clean = validate(patch, current);
+  const clean = await validate(patch, current);
   const stored = { ...(await readDoc<Stored>("settings", {})), ...clean };
   await writeDoc("settings", stored);
   return withDefaults(stored, current.hasHfToken);
