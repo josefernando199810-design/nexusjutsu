@@ -42,7 +42,7 @@ export function extraModelPathsYaml(modelsDir: string): string {
 
 export async function writeExtraModelPaths(paths: EnginePaths, modelsDir: string): Promise<void> {
   await mkdir(modelsDir, { recursive: true });
-  await Promise.all(MODEL_FOLDERS.map((folder) => mkdir(path.join(modelsDir, folder), { recursive: true })));
+  await Promise.all(MODEL_FOLDERS.map((folder) => mkdir(path.join(/*turbopackIgnore: true*/ modelsDir, folder), { recursive: true })));
   await mkdir(path.dirname(paths.extraModelPaths), { recursive: true });
   await writeFile(paths.extraModelPaths, extraModelPathsYaml(modelsDir), "utf8");
 }
