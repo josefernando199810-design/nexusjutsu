@@ -1,0 +1,59 @@
+# Plan: acceso remoto y multiusuario
+
+Acordado con el dueño del proyecto el 2026-12-02. Complementa a [RELEVO.md](../RELEVO.md) y a [MAPA_PROYECTO.md](../MAPA_PROYECTO.md).
+
+## Contexto
+- **Equipo del dueño:** Windows 11, RTX 5070 Ti (16 GB), 32 GB de RAM (Windows informa 31,1), Ryzen 7 7800X3D y más de 1 TB libre.
+- **Instalación:** Nexusjutsu 0.2.0 en `C:\Users\josef\AppData\Local\Nexusjutsu`, instalado «solo para mí».
+- **Carpeta de trabajo para Claude Code en el PC:** `D:\claude`.
+- **Usuarios previstos:** el dueño (administración) y 3 amigos de confianza (invitados), que entran desde el celular o la tablet mientras el PC hace de servidor.
+
+## Hecho
+- [x] **Descargas de modelos.** La lista de servidores permitidos rechazaba la CDN de Hugging Face (`us.aws.cdn.hf.co`), así que ningún modelo se descargaba. Ahora se admite `*.hf.co`; el token solo va a `huggingface.co` y cada archivo se verifica con su sha256 (`lib/models/env.ts`). El instalador se compiló en Actions (run 46829304116, rama `ccr-113075ca-qxrbvu`).
+- [x] **Aviso de RAM.** Saltaba con 32 GB instalados; el límite pasa a 30 GB (`lib/system/hardware.ts`).
+- [ ] **Pendiente:** confirmar en el PC que los modelos ya se descargan con el instalador nuevo.
+
+## Fases pendientes (en este orden)
+
+1. **Primera generación real en la GPU.** Instalador nuevo, descarga de Z‑Image‑Turbo, BiRefNet y Real‑ESRGAN, y una generación de prueba. Corregir lo que falle antes de seguir.
+
+2. **Acceso desde mis dispositivos (Tailscale).**
+   - Hoy el servidor de Electron escucha en `127.0.0.1` con un **puerto aleatorio** (`electron/servidor.ts`, `listen(0)`), y `tailscale serve` necesita uno fijo.
+   - Añadir en Configuración la opción «Permitir acceso desde mis dispositivos»: puerto fijo, contraseña obligatoria (la regla actual ya exige 12 caracteres o más) y seguir escuchando solo en loopback.
+   - Guía para el dueño: `tailscale serve --bg <puerto>`. **Nunca** `tailscale funnel`.
+   - Para los amigos: «Share» del dispositivo en Tailscale, de modo que solo vean este PC.
+
+3. **Usuarios con dos roles.**
+   - **Administración:** se crea en el primer arranque. Crea, desactiva y elimina usuarios y restablece contraseñas. Ve todos los trabajos y archivos, gestiona la cola y los ajustes globales, y no tiene límites.
+   - **Invitado:** crea, ve y descarga solo lo suyo y cambia su propia contraseña. No tiene acceso al panel de usuarios ni a los ajustes globales.
+   - No hay registro abierto. Las contraseñas se guardan con hash fuerte (scrypt de `node:crypto`, sin dependencias nativas). Los usuarios se guardan en JSON con escritura atómica en `NEXUSJUTSU_DATA_DIR`, nunca en el repositorio.
+   - Al eliminar un usuario se elige si se conservan sus archivos.
+
+4. **Carpetas privadas por usuario.**
+   - Las entradas, las salidas y la biblioteca van en una carpeta por usuario.
+   - Cada trabajo queda ligado a su dueño en el servidor.
+   - Todas las rutas de API (subida, descarga, progreso, cancelación, historial, biblioteca, personajes y proyectos) comprueban la propiedad.
+   - Pruebas que demuestren que un invitado no puede acceder a nada de otro, tampoco adivinando IDs.
+
+5. **Ajustes por usuario.**
+   - Se guardan en el servidor, para que sigan al usuario entre dispositivos.
+   - Configuraciones con nombre.
+   - «Restaurar recomendados» usa los recomendados que publica el administrador.
+   - Un invitado puede enviar una configuración al administrador, que decide si la publica.
+
+6. **Cola por turnos.**
+   - Se muestra «turno N de M» con un tiempo estimado; se puede cerrar la app mientras se espera.
+   - Hay turnos rotativos entre usuarios solo cuando varios esperan; un usuario solo ejecuta todos sus trabajos seguidos.
+   - Límite de trabajos en cola por invitado, configurable por el administrador (por defecto 10).
+   - El administrador puede adelantar o cancelar cualquier trabajo.
+
+7. **Límites para invitados.** Duración, resolución y pasos máximos, configurables por el administrador, para que nadie agote la VRAM y tumbe ComfyUI.
+
+## Decisiones abiertas del dueño
+- **Repositorio privado o público.** Si pasa a privado, Actions tiene minutos limitados (Windows cuenta doble) y `electron-updater` necesita configuración para Releases privadas.
+- **Publicar la primera Release** para que funcione el actualizador.
+
+## Reglas de trabajo
+- Trabajar fase por fase, con pruebas en cada una, y actualizar este archivo y `RELEVO.md` al terminar.
+- No crear pull requests sin que el dueño lo pida.
+- Un solo chat modificando el código a la vez.
