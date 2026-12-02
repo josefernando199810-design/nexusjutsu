@@ -1,0 +1,123 @@
+# Diseño técnico: multiusuario y acceso remoto
+
+Complementa [PLAN_MULTIUSUARIO.md](PLAN_MULTIUSUARIO.md). Si el código y este documento se contradicen, hay que corregir uno de los dos y anotarlo aquí.
+
+## Principios
+- **El PC del dueño sigue siendo administrador sin iniciar sesión.** La ventana de Electron lleva el token de sesión por arranque (`NEXUSJUTSU_SESSION_TOKEN`, cookie `nexusjutsu_session`), y quien lo presenta es administrador.
+- **Las cuentas solo son necesarias para entrar desde fuera** (celular o tablet por Tailscale).
+- **Compatibilidad hacia atrás:** sin usuarios creados, todo funciona como antes. El modo con contraseña única (`NEXUSJUTSU_PASSWORD`, Basic) se mantiene para despliegues sin Electron y cuenta como administrador.
+- **Sin dependencias nativas.** Hash con `scrypt` de `node:crypto` y almacenamiento con `lib/store` (JSON con escritura atómica).
+
+## Identidad: `Principal`
+`lib/auth/principal.ts` exporta `getPrincipal(request): Promise<Principal | null>`, con esta forma:
+
+```ts
+type Principal = { kind: "local" | "user" | "password" | "dev"; role: "admin" | "guest"; userId: string | null; username: string | null };
+```
+
+Orden de resolución:
+1. **Token de Electron válido** → `{kind: "local", role: "admin", userId: <id del administrador principal o null>}`.
+2. **Cookie de usuario** `nexusjutsu_user` válida y usuario activo → `{kind: "user", role: <rol del usuario>, userId}`.
+3. **Basic con `NEXUSJUTSU_PASSWORD`** correcto → `{kind: "password", role: "admin", userId: null}`.
+4. **Sin contraseña, sin token configurado y Host local** (desarrollo con `npm run dev`) → `{kind: "dev", role: "admin", userId: null}`.
+
+En cualquier otro caso, `null`.
+
+`apiAccess(request)` deja de devolver solo un error y pasa a devolver `{ principal } | { response }`, o existe `requireAccess(request, { admin?: boolean })` con esa misma forma. Todas las rutas lo usan. Además, las rutas de administración exigen `role === "admin"`.
+
+**Protección CSRF:** se mantiene la comprobación de `Origin` y `Sec-Fetch-Site`. Detrás de `tailscale serve`, el esquema llega por `X-Forwarded-Proto`. Si falta, se acepta un `Origin` cuyo **host** coincide con `Host`.
+
+## Usuarios (`db/users.json`)
+```ts
+type User = {
+  id: string;            // igual que el username: [a-z0-9_-]{3,32}, inmutable
+  username: string;
+  role: "admin" | "guest";
+  passwordHash: string;  // "scrypt$N$r$p$salt_b64$hash_b64"
+  disabled: boolean;
+  createdAt: string;
+  mustChangePassword?: boolean;
+};
+```
+- **Contraseñas:** mínimo 10 caracteres.
+- **Administrador principal:** el primer administrador creado. Solo se puede crear con `POST /api/auth/setup`, que exige que no haya usuarios y que quien llama sea `kind: "local"` o `"dev"`. Desde fuera no se puede.
+- **No hay registro abierto.** Las cuentas se crean con `POST /api/users`, solo con rol administrador.
+- **No se puede eliminar ni desactivar** al último administrador activo, ni a uno mismo.
+
+## Sesiones (`db/sessions.json`)
+- **Identificador:** se generan 32 bytes aleatorios y la cookie lleva su valor en base64url. En disco solo se guarda `sha256(token)`.
+- **Datos guardados:** `{ id: sha256, userId, createdAt, lastSeenAt, expiresAt }`. Caducan a los 30 días o tras 7 días sin uso.
+- **Cookie:** `nexusjutsu_user`, `HttpOnly`, `SameSite=Lax`, `Path=/`, y `Secure` cuando la petición llega por https (`X-Forwarded-Proto: https`).
+- **Invalidación:** cambiar la contraseña, desactivar o eliminar un usuario borra sus sesiones. Cerrar sesión borra la sesión actual.
+- **Intentos fallidos:** el inicio de sesión reutiliza la espera progresiva de `lib/http.ts` (`waitAfter` y `recordFailure`).
+
+## Rutas nuevas
+| Ruta | Quién | Qué hace |
+|---|---|---|
+| `GET /api/auth/me` | cualquiera con acceso | principal actual y si hay usuarios |
+| `POST /api/auth/login` | público | `{username, password}` → cookie |
+| `POST /api/auth/logout` | sesión de usuario | borra la sesión |
+| `POST /api/auth/setup` | local o dev, sin usuarios | crea el administrador principal |
+| `PUT /api/auth/password` | usuario | cambia su contraseña (pide la actual) |
+| `GET/POST /api/users` | administrador | listar y crear |
+| `PATCH/DELETE /api/users/[id]` | administrador | rol, desactivar, restablecer contraseña; al eliminar, `?archivos=borrar\|conservar` |
+
+**Páginas:**
+- `/entrar` (pública): inicio de sesión.
+- `/usuarios` (administrador): gestión de cuentas, más el asistente para crear el administrador principal si aún no existe.
+- **Menú de cuenta** en `AppShell`: muestra el usuario, permite cambiar la contraseña y cerrar sesión.
+
+En `proxy.ts`, una página sin principal redirige a `/entrar?next=…`. Con contraseña Basic se mantiene el 401.
+
+## Propiedad de los datos (fase 4)
+- `Generation`, `Character` y `Project` reciben `ownerId?: string`, que se asigna al crear con `principal.userId`.
+- **Visibilidad:**
+  - el administrador ve todo;
+  - un invitado ve solo lo que tiene `ownerId === userId`;
+  - los registros sin `ownerId` (anteriores a esta fase o creados por el administrador sin cuenta) solo los ve el administrador.
+- **Carpetas en disco:**
+  - con dueño: `<outputsDir>/usuarios/<userId>/<generationId>/` y `<dataDir>/characters/usuarios/<userId>/<id>/`;
+  - sin dueño: las rutas actuales, sin migración.
+- **Rutas con id** (generaciones, sus archivos, cancelar y repetir, personajes y sus fotos, proyectos): si no es del principal, se responde **404**, no 403, para no revelar que existe.
+- **Rutas legado:**
+  - `/api/jobs/[id]` y sus eventos y salidas: se busca la generación por `jobId` y se comprueba su dueño; si no hay generación, solo pasa el administrador;
+  - `/api/picture` y `POST /api/jobs` (modo clásico): solo administrador.
+- **Solo administrador:**
+  - motor (`/api/engine/*`);
+  - catálogo y descargas de modelos (escritura);
+  - `PUT /api/settings`;
+  - token de Hugging Face;
+  - usuarios.
+
+## Acceso remoto (fase 2)
+- Ajuste `remoteAccess: { enabled: boolean; port: number }`, por defecto `{false, 47860}`. Solo se puede activar si existe un administrador principal.
+- **Electron** lee el ajuste de `db/settings.json` al arrancar. Si está activo, usa ese puerto fijo; si no, uno aleatorio, como ahora. Siempre escucha en `127.0.0.1`.
+- **Al cambiar el ajuste** hay que reiniciar la app; la interfaz lo indica.
+- **Guía para el dueño** (`docs/ACCESO_REMOTO.md`): `tailscale serve --bg <puerto>`, compartir el dispositivo con amigos y **nunca** `funnel`.
+
+## Ajustes por usuario (fase 5)
+- Colección `db/user-presets.json`:
+  ```ts
+  { id, ownerId: string | null, tool, name, params, recommended: boolean, submittedToAdmin: boolean, createdAt }
+  ```
+- **Rutas:** en `/api/configuraciones`, porque `/api/presets` ya existe y sirve los tonos DCTL.
+- **Permisos:**
+  - un invitado ve sus configuraciones y las recomendadas;
+  - el administrador ve todas, marca y desmarca recomendadas, y ve las enviadas.
+
+## Cola por turnos y límites (fases 6 y 7)
+**Planificador** en `lib/queue/scheduler.ts` para las herramientas nuevas (flujo B, `lib/tools/runner.ts`):
+- Las ejecuciones nuevas quedan en etapa `queued`.
+- Hay un solo trabajo activo a la vez contra ComfyUI.
+- **Siguiente turno:** se elige por rotación entre los dueños que esperan. Si solo espera uno, sus trabajos se ejecutan en orden.
+- **Adelantar:** el administrador puede marcar un trabajo para que vaya primero (`priority`).
+- **Al reiniciar** la app, los trabajos en espera se reanudan en vez de marcarse como fallidos.
+
+**Posición y tiempo:** `GET /api/queue` devuelve, por trabajo, `position`, `total` y `etaSeconds`. La estimación es la media de duración de los últimos trabajos de esa herramienta.
+
+**Límites:**
+- `settings.guestLimits = { maxQueued: 10, maxDurationSec, maxLongSidePx, maxSteps }`, editables por el administrador.
+- Se aplican al crear un trabajo de invitado. Si se superan, responde 400 o 429 con un mensaje claro en español.
+- El administrador no tiene límites.
+
+**Flujo legado A** (modo clásico): va directo a ComfyUI y queda fuera del planificador. Solo lo puede usar el administrador.
