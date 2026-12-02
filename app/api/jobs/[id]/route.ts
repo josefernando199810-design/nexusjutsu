@@ -1,12 +1,13 @@
-import { apiAccess, HttpError } from "../../../../lib/http.ts";
+import { HttpError } from "../../../../lib/http.ts";
+import { requireAccess } from "../../../../lib/auth/access.ts";
 import { NextResponse } from "next/server";
 import { getJob, publicJob } from "../../../../lib/comfy.ts";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   try {
     const { id } = await params;
     return NextResponse.json(publicJob(await getJob(id)));
@@ -16,8 +17,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
 }
 
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   try {
     const { id } = await params;
     const job = await getJob(id);

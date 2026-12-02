@@ -1,4 +1,4 @@
-import { apiAccess } from "../../../lib/http.ts";
+import { requireAccess } from "../../../lib/auth/access.ts";
 import { MAX_CHARACTERS } from "../../../lib/advanced.ts";
 import { JOB_KINDS, loadGraph } from "../../../lib/comfy.ts";
 import { checkSetup, setupGraph, type SetupRequest } from "../../../lib/setup.ts";
@@ -6,8 +6,8 @@ import { checkSetup, setupGraph, type SetupRequest } from "../../../lib/setup.ts
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   try {
     const selection: SetupRequest = await request.json();
     if (!selection || !JOB_KINDS.includes(selection.kind)) return Response.json({ error: "Modo desconocido." }, { status: 400 });

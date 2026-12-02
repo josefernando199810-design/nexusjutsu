@@ -1,4 +1,5 @@
-import { apiAccess, HttpError, readFormData } from "../../../lib/http.ts";
+import { HttpError, readFormData } from "../../../lib/http.ts";
+import { requireAccess } from "../../../lib/auth/access.ts";
 import { NextResponse } from "next/server";
 import { FILE_CHECKS, submitForm } from "../../../lib/jobs.ts";
 import { recordSubmission } from "../../../lib/library/record.ts";
@@ -10,8 +11,8 @@ const MAX_UPLOADS = 3;
 let uploads = 0;
 
 export async function POST(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   if (uploads >= MAX_UPLOADS) return NextResponse.json({ error: "Hay otra subida en curso. Inténtalo de nuevo en unos instantes." }, { status: 429, headers: { "Retry-After": "5" } });
   uploads++;
   try {

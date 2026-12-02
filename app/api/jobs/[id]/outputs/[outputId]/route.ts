@@ -1,4 +1,5 @@
-import { apiAccess, HttpError } from "../../../../../../lib/http.ts";
+import { HttpError } from "../../../../../../lib/http.ts";
+import { requireAccess } from "../../../../../../lib/auth/access.ts";
 import { getOutput } from "../../../../../../lib/comfy.ts";
 
 export const runtime = "nodejs";
@@ -7,8 +8,8 @@ export const runtime = "nodejs";
 const SERVED_TYPES = /^(video\/[\w.+-]+|image\/(png|jpeg|webp|gif)|application\/json)$/;
 
 export async function GET(request: Request, { params }: { params: Promise<{ id: string; outputId: string }> }) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   try {
     const { id, outputId } = await params;
     const { name, response } = await getOutput(id, outputId, request.headers.get("Range"));

@@ -1,5 +1,5 @@
 import { fail, readJson } from "../../../../lib/api.ts";
-import { apiAccess } from "../../../../lib/http.ts";
+import { requireAccess } from "../../../../lib/auth/access.ts";
 import { clearHfToken, saveHfToken } from "../../../../lib/models/hf-token.ts";
 import { dataDir } from "../../../../lib/store/index.ts";
 
@@ -8,8 +8,8 @@ export const dynamic = "force-dynamic";
 
 // El token solo se escribe y se borra aquí; nunca se devuelve (GET /api/settings solo dice si hay uno).
 export async function PUT(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request, { admin: true });
+  if (access.response) return access.response;
   try {
     const body = (await readJson(request)) as { token?: unknown } | null;
     const user = await saveHfToken(dataDir(), body?.token);
@@ -20,8 +20,8 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request, { admin: true });
+  if (access.response) return access.response;
   try {
     await clearHfToken(dataDir());
     return Response.json({ hasHfToken: false });

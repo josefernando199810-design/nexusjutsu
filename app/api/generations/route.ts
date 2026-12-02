@@ -1,5 +1,5 @@
 import { fail, readJson } from "../../../lib/api.ts";
-import { apiAccess } from "../../../lib/http.ts";
+import { requireAccess } from "../../../lib/auth/access.ts";
 import { createManual, listGenerations, parseFilters } from "../../../lib/library/generations.ts";
 import { resumeWatchers } from "../../../lib/library/watcher.ts";
 import { createFromRequest, failTool } from "../../../lib/tools/requests.ts";
@@ -9,8 +9,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   try {
     const filters = parseFilters(new URL(request.url).searchParams);
     void resumeWatchers();
@@ -24,8 +24,8 @@ export async function GET(request: Request) {
 // multipart/form-data: crea y arranca una generación de las herramientas nuevas (espacio de trabajo).
 // JSON: registro manual en la biblioteca (sin generar nada).
 export async function POST(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   if (/^multipart\/form-data/i.test(request.headers.get("Content-Type") ?? "")) {
     try {
       return Response.json(await createFromRequest(request), { status: 202 });

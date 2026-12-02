@@ -1,4 +1,5 @@
-import { apiAccess, validateJobId } from "../../../../../lib/http.ts";
+import { validateJobId } from "../../../../../lib/http.ts";
+import { requireAccess } from "../../../../../lib/auth/access.ts";
 import { NotFound } from "@comfyorg/sdk";
 import { getJob, JOB_KINDS, loadGraph, publicJob, rawJobEvents, TERMINAL, type JobKind } from "../../../../../lib/comfy.ts";
 import { nodeDescriber } from "../../../../../lib/progress.ts";
@@ -9,8 +10,8 @@ export const dynamic = "force-dynamic";
 // Server-sent events for the progress view, with node ids turned into node titles and clip
 // numbers. One upstream connection per request; the page's EventSource reconnects.
 export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   const { id } = await params;
   try {
     validateJobId(id);

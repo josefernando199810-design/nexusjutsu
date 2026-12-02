@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { openAsBlob } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { apiAccess, HttpError, IMAGE_SIGNATURE, readFormData, StoredFile, validateJobId, VIDEO_SIGNATURE } from "../../../lib/http.ts";
+import { HttpError, IMAGE_SIGNATURE, readFormData, StoredFile, validateJobId, VIDEO_SIGNATURE } from "../../../lib/http.ts";
+import { requireAccess } from "../../../lib/auth/access.ts";
 import { canvasSize, isLink, MAX_SEED, type ApiGraph } from "../../../lib/simple.ts";
 import { listModels } from "../../../lib/comfy.ts";
 import { assertH3Allowed } from "../../../lib/licensing.ts";
@@ -70,8 +71,8 @@ function failure(error: unknown) {
 let uploading = false;
 
 export async function POST(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   if (uploading) return Response.json({ error: "Hay otra petición de imagen en curso. Inténtalo de nuevo en unos instantes." }, { status: 429 });
   uploading = true;
   let upload: Awaited<ReturnType<typeof readFormData>> | undefined;
@@ -180,8 +181,8 @@ export async function POST(request: Request) {
 }
 
 export async function GET(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   try {
     const url = new URL(request.url), id = url.searchParams.get("id") ?? "";
     const item = await history(id);

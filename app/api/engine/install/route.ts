@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { apiAccess } from "../../../../lib/http.ts";
+import { requireAccess } from "../../../../lib/auth/access.ts";
 import { EngineActionError, installEngineInBackground } from "../../../../lib/engine/actions.ts";
 
 export const runtime = "nodejs";
@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 
 // Lanza la instalación en segundo plano y responde al instante; el progreso se consulta con GET /api/engine.
 export async function POST(request: Request) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request, { admin: true });
+  if (access.response) return access.response;
   try {
     return NextResponse.json(await installEngineInBackground());
   } catch (error) {

@@ -1,5 +1,6 @@
 import { fail } from "../../../../../lib/api.ts";
-import { apiAccess, HttpError } from "../../../../../lib/http.ts";
+import { HttpError } from "../../../../../lib/http.ts";
+import { requireAccess } from "../../../../../lib/auth/access.ts";
 import { getGeneration, isFinished } from "../../../../../lib/library/generations.ts";
 import { cancelGeneration } from "../../../../../lib/library/watcher.ts";
 import { cancelRun, isToolGeneration } from "../../../../../lib/tools/runner.ts";
@@ -8,8 +9,8 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const denied = apiAccess(request);
-  if (denied) return denied;
+  const access = await requireAccess(request);
+  if (access.response) return access.response;
   try {
     const generation = await getGeneration((await params).id);
     if (!isToolGeneration(generation)) return Response.json(await cancelGeneration(generation.id));
