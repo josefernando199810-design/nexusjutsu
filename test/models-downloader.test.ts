@@ -178,8 +178,8 @@ test("redirección a un host no permitido se rechaza; una a host permitido se si
 
 test("la política por defecto solo admite https y los hosts de Hugging Face", async () => {
   const { isAllowedUrl } = await import("../lib/models/env.ts");
-  for (const ok of ["https://huggingface.co/a/b/resolve/abc/f.safetensors", "https://cdn-lfs.huggingface.co/x", "https://cdn-lfs-us-1.huggingface.co/x", "https://cas-bridge.xethub.hf.co/x"]) assert.equal(isAllowedUrl(new URL(ok)), true, ok);
-  for (const bad of ["http://huggingface.co/x", "https://evil.com/x", "https://huggingface.co.evil.com/x", "https://user@huggingface.co/x", "https://notcdn-lfs.huggingface.co/x", "https://127.0.0.1/x"]) assert.equal(isAllowedUrl(new URL(bad)), false, bad);
+  for (const ok of ["https://huggingface.co/a/b/resolve/abc/f.safetensors", "https://cdn-lfs.huggingface.co/x", "https://cdn-lfs-us-1.huggingface.co/x", "https://cas-bridge.xethub.hf.co/x", "https://us.aws.cdn.hf.co/x", "https://cdn-lfs.hf.co/x", "https://cdn-lfs-us-1.hf.co/x"]) assert.equal(isAllowedUrl(new URL(ok)), true, ok);
+  for (const bad of ["http://huggingface.co/x", "https://evil.com/x", "https://huggingface.co.evil.com/x", "https://user@huggingface.co/x", "https://notcdn-lfs.huggingface.co/x", "https://127.0.0.1/x", "https://hf.co.evil.com/x", "https://evilhf.co/x", "http://us.aws.cdn.hf.co/x"]) assert.equal(isAllowedUrl(new URL(bad)), false, bad);
 });
 
 test("cancelar borra el .part y quita la descarga; la cola es FIFO", async (t) => {

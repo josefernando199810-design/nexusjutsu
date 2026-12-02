@@ -6,7 +6,8 @@ import { dataDir } from "../store/index.ts";
 import { column, COMMAND_TIMEOUT_MS, diskOf, NVIDIA_QUERY, nvidiaSmi, numberColumn, run, statfs, type Exec, type StatFs } from "./commands.ts";
 
 export const NO_NVIDIA_WARNING = "No se detectó una GPU NVIDIA con controlador CUDA";
-const MIN_RAM_MB = 32 * 1024;
+// Windows informa la RAM utilizable: un equipo con 32 GB instalados suele dar unos 31 GB, así que el límite deja margen.
+const MIN_RAM_MB = 30 * 1024;
 const MIN_DISK_MB = 100 * 1024;
 const CACHE_MS = 10 * 60_000;
 

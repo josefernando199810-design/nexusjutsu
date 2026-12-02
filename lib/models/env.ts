@@ -32,7 +32,10 @@ export type ModelsEnv = {
   spaceMarginBytes: number;
 };
 
-export const ALLOWED_HOSTS = [/^huggingface\.co$/, /^cdn-lfs[\w-]*\.huggingface\.co$/, /^cas-bridge\.xethub\.hf\.co$/];
+// Hugging Face redirige las descargas a su CDN, que cambia de nombre según región y almacenamiento
+// (cdn-lfs*.hf.co, cas-bridge.xethub.hf.co, us.aws.cdn.hf.co...). hf.co es dominio de Hugging Face, así que se admite
+// cualquier subdominio suyo. El token nunca va a la CDN (isTokenHost) y cada archivo se verifica con su sha256.
+export const ALLOWED_HOSTS = [/^huggingface\.co$/, /^cdn-lfs[\w-]*\.huggingface\.co$/, /^(?:[a-z0-9-]+\.)+hf\.co$/];
 export function isAllowedUrl(url: URL): boolean {
   return url.protocol === "https:" && !url.username && !url.password && ALLOWED_HOSTS.some((re) => re.test(url.hostname));
 }
