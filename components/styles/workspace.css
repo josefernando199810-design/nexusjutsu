@@ -192,3 +192,6 @@
 .gen-confirm { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-bg); }
 .gen-confirm-check { display: flex; gap: 10px; align-items: center; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
 .gen-confirm-check input { width: 18px; height: 18px; accent-color: var(--blue); }
+
+/* Configuraciones con nombre (components/presets/PresetPicker.tsx): solo la distribución de las acciones. */
+.preset-actions { display: flex; flex-wrap: wrap; gap: 6px; }

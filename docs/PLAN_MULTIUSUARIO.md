@@ -35,7 +35,8 @@ Acordado con el dueño del proyecto el 2026-12-02. Complementa a [RELEVO.md](../
    - Todas las rutas de API (subida, descarga, progreso, cancelación, historial, biblioteca, personajes y proyectos) comprueban la propiedad.
    - Pruebas que demuestren que un invitado no puede acceder a nada de otro, tampoco adivinando IDs.
 
-5. **Ajustes por usuario.**
+5. **Ajustes por usuario. HECHA.**
+   - Resumen: `lib/user-presets.ts` (colección `user-presets`), rutas `/api/configuraciones[/id][/recomendar|/enviar]`, selector `components/presets/PresetPicker.tsx` integrado en `Workspace.tsx` (sirve a las 6 páginas de creación) y pruebas en `test/user-presets.test.ts`. Detalles en `docs/DISENO_MULTIUSUARIO.md`.
    - Se guardan en el servidor, para que sigan al usuario entre dispositivos.
    - Configuraciones con nombre.
    - «Restaurar recomendados» usa los recomendados que publica el administrador.
