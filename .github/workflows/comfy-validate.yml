@@ -48,26 +48,25 @@ jobs:
           echo "COMFYUI_TAG=$(python -c "import json;print(json.load(open('artifacts/engine-config.json'))['comfyuiTag'])")" >> "$GITHUB_ENV"
 
       - name: Digest del paquete portable de ComfyUI (para fijar COMFYUI_PORTABLE_SHA256)
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          curl -sfL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
-            "https://api.github.com/repos/comfyanonymous/ComfyUI/releases/tags/${COMFYUI_TAG}" -o artifacts/comfyui-release.json
+          curl -sSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/comfyanonymous/ComfyUI/releases?per_page=40" -o artifacts/comfyui-releases.json
           python - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
           import json
           config = json.load(open("artifacts/engine-config.json"))
-          release = json.load(open("artifacts/comfyui-release.json"))
-          asset = next((a for a in release.get("assets", []) if a.get("name") == config["portableAsset"]), None)
-          print(f"### Paquete portable de ComfyUI {config['comfyuiTag']}")
-          if not asset:
-              print(f"- No se encontró el asset `{config['portableAsset']}` en el release.")
+          releases = json.load(open("artifacts/comfyui-releases.json"))
+          print(f"### Releases de ComfyUI con paquete portable (fijado: {config['comfyuiTag']} / {config['portableAsset']})")
+          if not isinstance(releases, list):
+              print(f"- Respuesta inesperada de la API: {str(releases)[:300]}")
           else:
-              digest = (asset.get("digest") or "").removeprefix("sha256:")
-              print(f"- Asset: `{asset['name']}` ({asset.get('size', 0)} bytes), actualizado {asset.get('updated_at')}")
-              print(f"- SHA-256 publicado por GitHub: `{digest or 'NINGUNO'}`")
-              print(f"- COMFYUI_PORTABLE_SHA256 fijado en lib/engine/versions.ts: `{config.get('portableSha256')}`")
-              if config.get("portableSha256") and digest and config["portableSha256"] != digest:
-                  print("- **AVISO: el digest publicado NO coincide con el fijado.**")
+              for r in releases:
+                  for a in r.get("assets", []):
+                      if "portable" in a.get("name", "").lower():
+                          digest = (a.get("digest") or "").removeprefix("sha256:")
+                          print(f"- NXREL {r.get('tag_name')} | {a['name']} | {a.get('size', 0)} | {digest or 'SIN-DIGEST'}")
           PY
 
       - name: Clonar ComfyUI en la versión fijada
