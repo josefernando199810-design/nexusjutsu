@@ -100,6 +100,7 @@ export const TOOL_NAME: Record<ToolId, string> = {
   "video-face-fix": "Corregir rostros",
   "video-interpolate": "Suavizar movimiento",
   "video-audio": "Añadir sonido",
+  "music-to-dance": "Baile desde música",
 };
 
 /** Nombre en español de una herramienta, incluidas las heredadas (simple, advanced, object...). */

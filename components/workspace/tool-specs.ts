@@ -56,6 +56,8 @@ export const TOOL_SPECS: Record<ToolId, ToolSpec> = {
   "video-face-fix": { output: "video", slots: [clip("video", "Vídeo", "Vídeo con caras borrosas o deformadas")], prompt: "none", promptLabel: "", promptPlaceholder: "", ideas: [], duration: false, format: false },
   "video-interpolate": { output: "video", slots: [clip("video", "Vídeo", "Se añadirán fotogramas intermedios")], prompt: "none", promptLabel: "", promptPlaceholder: "", ideas: [], duration: false, format: false },
   "video-audio": { output: "video", slots: [clip("video", "Vídeo", "El vídeo al que se añadirá sonido")], prompt: "required", promptLabel: "Describe el sonido", promptPlaceholder: "Ejemplo: lluvia suave y tráfico lejano", ideas: ["Lluvia suave y tráfico lejano", "Olas y gaviotas", "Música ambiental tranquila"], duration: false, format: false },
+  // La canción (audio) se añade al conectar la herramienta con el motor; hasta entonces la herramienta no está disponible.
+  "music-to-dance": { output: "video", slots: [photo("character", "Personaje", "Foto de cuerpo entero de quien bailará", true, 1, true)], prompt: "optional", promptLabel: "Describe el baile (opcional)", promptPlaceholder: "Ejemplo: baile urbano enérgico en un estudio", ideas: ["Baile urbano enérgico", "Vals elegante", "Coreografía de pop"], duration: true, format: true },
 };
 
 export const QUALITY_OPTIONS = [
