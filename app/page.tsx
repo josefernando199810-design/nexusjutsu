@@ -1,5 +1,5 @@
-import { Openjutsu } from "../components/openjutsu.tsx";
+import { Home } from "../components/home/Home.tsx";
 
 export default function Page() {
-  return <Openjutsu />;
+  return <Home />;
 }
