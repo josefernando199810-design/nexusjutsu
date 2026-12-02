@@ -136,6 +136,15 @@ jobs:
           PY
           } >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Volcar los grafos convertidos en el registro
+        if: always()
+        # El almacenamiento de artefactos puede no estar al alcance de quien revisa: los grafos convertidos se publican
+        # también en el registro (tar.gz en base64 entre marcadores) para poder recuperarlos con la API de registros.
+        run: |
+          echo "NX-GRAFOS-INICIO"
+          tar -czf - workflows/tools artifacts/conversion-report.json artifacts/validation 2>/dev/null | base64 -w 3000
+          echo "NX-GRAFOS-FIN"
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:

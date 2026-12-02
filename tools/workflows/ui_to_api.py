@@ -21,7 +21,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
-UI_ONLY = {"Note", "MarkdownNote", "Reroute", "PrimitiveNode", "Label (rgthree)", "Fast Groups Muter (rgthree)"}
+# ImageCompare es solo una vista previa de interfaz (su widget compare_view no existe en la API) y no tiene salidas.
+UI_ONLY = {"Note", "MarkdownNote", "Reroute", "PrimitiveNode", "Label (rgthree)", "Fast Groups Muter (rgthree)", "ImageCompare"}
 SIMPLE_WIDGETS = {"INT", "FLOAT", "STRING", "BOOLEAN"}
 SUBGRAPH_INPUT = -10
 SUBGRAPH_OUTPUT = -20
