@@ -1,0 +1,109 @@
+﻿; Personalización del instalador NSIS de Nexusjutsu (electron-builder: nsis.include).
+; Todo el texto visible está en español. Si cambias este archivo, guárdalo en UTF-8 con BOM.
+
+!include LogicLib.nsh
+!include x64.nsh
+!include nsDialogs.nsh
+
+; Carpeta de datos elegida (se guarda en HKCU\Software\Nexusjutsu\DataDir; la app la lee en el primer arranque).
+Var NxDataDir
+Var NxDataText
+
+; Página extra tras elegir la carpeta de instalación: carpeta de datos y modelos.
+!macro customPageAfterChangeDir
+  !ifndef BUILD_UNINSTALLER
+    Page custom NxDataPageCreate NxDataPageLeave
+
+    Function NxDataBrowse
+      nsDialogs::SelectFolderDialog "Elige la carpeta de datos de Nexusjutsu" "$NxDataDir"
+      Pop $0
+      ${If} $0 != error
+        ${NSD_SetText} $NxDataText "$0"
+      ${EndIf}
+    FunctionEnd
+
+    Function NxDataPageCreate
+      !insertmacro MUI_HEADER_TEXT "Carpeta de datos y modelos" "Elige dónde se guardarán tus generaciones, personajes y modelos de IA."
+      nsDialogs::Create 1018
+      Pop $0
+      ${If} $0 == error
+        Abort
+      ${EndIf}
+      ${NSD_CreateLabel} 0 0 100% 40u "Nexusjutsu guarda aquí tus imágenes, vídeos y personajes, y los modelos de IA que descargues, que pueden ocupar decenas de GB. Elige una unidad con mucho espacio libre. Puedes cambiarla más tarde en Configuración."
+      Pop $0
+      ${NSD_CreateText} 0 48u 78% 13u "$NxDataDir"
+      Pop $NxDataText
+      ${NSD_CreateButton} 80% 47u 20% 15u "Examinar…"
+      Pop $0
+      ${NSD_OnClick} $0 NxDataBrowse
+      nsDialogs::Show
+    FunctionEnd
+
+    Function NxDataPageLeave
+      ${NSD_GetText} $NxDataText $NxDataDir
+      StrLen $0 $NxDataDir
+      StrCpy $1 $NxDataDir 1 1
+      StrCpy $2 $NxDataDir 2
+      ${If} $0 <= 3
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Elige una carpeta concreta para los datos, no la raíz de una unidad (por ejemplo, D:\Nexusjutsu)."
+        Abort
+      ${ElseIf} $1 != ":"
+      ${AndIf} $2 != "\\"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "Escribe una ruta completa, por ejemplo D:\Nexusjutsu\datos."
+        Abort
+      ${EndIf}
+    FunctionEnd
+  !endif
+!macroend
+
+; Requisitos: Windows de 64 bits, Windows 10 22H2 (compilación 19045) o Windows 11. Se ejecuta en .onInit.
+!macro customInit
+  ${IfNot} ${RunningX64}
+    MessageBox MB_OK|MB_ICONSTOP "Nexusjutsu necesita Windows de 64 bits." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+  ReadRegStr $0 HKLM "SOFTWARE\Microsoft\Windows NT\CurrentVersion" "CurrentBuildNumber"
+  ${If} $0 != ""
+  ${AndIf} $0 < 19045
+    MessageBox MB_OK|MB_ICONSTOP "Nexusjutsu necesita Windows 10 versión 22H2 o Windows 11 (64 bits). Actualiza Windows y vuelve a ejecutar el instalador." /SD IDOK
+    SetErrorLevel 2
+    Quit
+  ${EndIf}
+
+  ; Carpeta de datos propuesta: la de una instalación anterior o la predeterminada.
+  ReadRegStr $NxDataDir HKCU "Software\Nexusjutsu" "DataDir"
+  ${If} $NxDataDir == ""
+    StrCpy $NxDataDir "$LOCALAPPDATA\Nexusjutsu\datos"
+  ${EndIf}
+!macroend
+
+!macro customInstall
+  CreateDirectory "$NxDataDir"
+  WriteRegStr HKCU "Software\Nexusjutsu" "DataDir" "$NxDataDir"
+!macroend
+
+; Al desinstalar pregunta si borrar también los datos. Por defecto NO; en silencio y en actualizaciones nunca se borran.
+!macro customUnInstall
+  ${IfNot} ${isUpdated}
+  ${AndIfNot} ${Silent}
+    ReadRegStr $0 HKCU "Software\Nexusjutsu" "DataDir"
+    ${If} $0 == ""
+      StrCpy $0 "$LOCALAPPDATA\Nexusjutsu\datos"
+    ${EndIf}
+    MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "¿Quieres borrar también tus datos (generaciones, personajes y modelos)?$\r$\n$\r$\nCarpeta: $0$\r$\n$\r$\nSi eliges «No», se conservarán y podrás reutilizarlos si vuelves a instalar Nexusjutsu." IDNO nx_conservar
+    StrLen $1 $0
+    ; Salvaguarda: nunca se borra una raíz de unidad ni carpetas personales del sistema.
+    ${If} $1 > 3
+    ${AndIf} $0 != "$PROFILE"
+    ${AndIf} $0 != "$DOCUMENTS"
+    ${AndIf} $0 != "$DESKTOP"
+    ${AndIf} $0 != "$LOCALAPPDATA"
+    ${AndIf} $0 != "$APPDATA"
+      RMDir /r "$0"
+      RMDir /r "$APPDATA\Nexusjutsu"
+      DeleteRegKey HKCU "Software\Nexusjutsu"
+    ${EndIf}
+    nx_conservar:
+  ${EndIf}
+!macroend

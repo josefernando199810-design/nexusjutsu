@@ -8,3 +8,9 @@ AGENTS.md
 CLAUDE.md
 public/_test
 public/_montage_test
+
+# Escritorio
+dist-electron
+release
+build/server
+build/app

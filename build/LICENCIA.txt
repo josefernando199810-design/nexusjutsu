@@ -1,0 +1,25 @@
+﻿NEXUSJUTSU - LICENCIA Y AVISOS
+
+CÓDIGO DE NEXUSJUTSU (LICENCIA MIT)
+
+Copyright (c) Nexusjutsu
+
+Se concede permiso, libre de cargos, a cualquier persona que obtenga una copia de este software y de los archivos de documentación asociados (el "Software"), para tratar el Software sin restricción, incluyendo sin limitación los derechos de usar, copiar, modificar, fusionar, publicar, distribuir, sublicenciar y/o vender copias del Software, y para permitir a las personas a quienes se proporcione el Software hacerlo, sujeto a las siguientes condiciones:
+
+El aviso de copyright anterior y este aviso de permiso se incluirán en todas las copias o partes sustanciales del Software.
+
+EL SOFTWARE SE PROPORCIONA "TAL CUAL", SIN GARANTÍA DE NINGÚN TIPO, EXPRESA O IMPLÍCITA, INCLUYENDO, SIN LIMITACIÓN, LAS GARANTÍAS DE COMERCIABILIDAD, IDONEIDAD PARA UN PROPÓSITO PARTICULAR Y NO INFRACCIÓN. EN NINGÚN CASO LOS AUTORES O TITULARES DEL COPYRIGHT SERÁN RESPONSABLES DE NINGUNA RECLAMACIÓN, DAÑO U OTRA RESPONSABILIDAD, YA SEA EN UNA ACCIÓN DE CONTRATO, AGRAVIO O DE OTRO MODO, DERIVADA DE, FUERA DE O EN CONEXIÓN CON EL SOFTWARE O EL USO U OTROS TRATOS EN EL SOFTWARE.
+
+(Texto original en inglés: MIT License. En caso de duda prevalece el archivo LICENSE del repositorio.)
+
+
+COMPONENTES DE TERCEROS
+
+Nexusjutsu incluye o utiliza software de terceros, cada uno con su propia licencia: Electron, Next.js, React, ComfyUI y sus nodos personalizados, comfy-api-proxy y las demás dependencias de código abierto. Sus avisos de licencia se conservan en los paquetes correspondientes.
+
+
+MODELOS DE IA: SE DESCARGAN APARTE
+
+Este instalador NO incluye ningún modelo de inteligencia artificial. Los modelos (pesos) se descargan desde sus propios orígenes cuando tú lo pides dentro de la aplicación, y cada uno se rige por su propia licencia, que puede restringir el uso comercial, exigir atribución o limitar su uso en ciertas regiones. Eres responsable de leer y cumplir la licencia de cada modelo que descargues. Nexusjutsu muestra la licencia de cada modelo antes de descargarlo.
+
+Todo el procesamiento se hace en tu equipo: tus archivos personales no salen de él.

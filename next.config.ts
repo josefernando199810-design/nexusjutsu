@@ -13,6 +13,10 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Servidor autónomo (.next/standalone/server.js) para empaquetarlo en la app de escritorio.
+  output: "standalone",
+  // Fija la raíz de trazado a este proyecto, aunque haya otro package-lock.json en una carpeta superior.
+  outputFileTracingRoot: import.meta.dirname,
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

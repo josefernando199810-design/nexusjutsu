@@ -1,0 +1,62 @@
+# Empaquetado de Nexusjutsu para Windows (electron-builder).
+# Antes de empaquetar: npm run build:next, npm run build:electron y node build/make-icons.mjs
+# (npm run dist:win prepara además build/app).
+appId: com.nexusjutsu.app
+productName: Nexusjutsu
+copyright: Copyright © 2026 Nexusjutsu. Licencia MIT.
+electronVersion: 45.5.0
+npmRebuild: false
+asar: true
+
+directories:
+  output: release
+  buildResources: build
+  # Paquete mínimo de Electron (lo genera build/prepare-app.mjs): sin next ni react dentro del asar.
+  app: build/app
+
+# El servidor standalone de Next (con .next/static, public y workflows) y el parche del proxy van fuera
+# del asar, en resources/. No se incluye ningún modelo de IA.
+extraResources:
+  - from: build/server
+    to: server
+  - from: patch_proxy.py
+    to: patch_proxy.py
+
+# Actualizaciones: electron-updater lee latest.yml de las Releases de GitHub y verifica su sha512.
+publish:
+  provider: github
+  owner: josefernando199810-design
+  repo: nexusjutsu
+
+win:
+  icon: build/icon.ico
+  executableName: Nexusjutsu
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  # Firma de código (recomendada): si existen las variables de entorno CSC_LINK (certificado .pfx o su ruta/URL)
+  # y CSC_KEY_PASSWORD, electron-builder firma sin cambiar nada más. Sin certificado el instalador no va
+  # firmado y Windows SmartScreen avisará de "editor desconocido". No guardes nunca el certificado en el repositorio.
+
+nsis:
+  artifactName: Nexusjutsu-Setup.exe
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Nexusjutsu
+  uninstallDisplayName: Nexusjutsu
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+  unicode: true
+  installerLanguages:
+    - es_ES
+  language: "3082"
+  license: build/LICENCIA.txt
+  include: build/installer.nsh
+
+portable:
+  artifactName: Nexusjutsu-Portable.exe

@@ -1,0 +1,191 @@
+name: Instalador de Windows
+
+on:
+  push:
+    branches: ["claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Si el repositorio define el secreto WIN_CSC_LINK (certificado de firma .pfx en base64) y
+      # WIN_CSC_KEY_PASSWORD, el paso de empaquetado los usa como CSC_LINK / CSC_KEY_PASSWORD y firma el .exe.
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Pruebas
+        run: npm test
+
+      - name: Compilar la web (Next, servidor standalone)
+        run: npm run build:next
+
+      - name: Compilar Electron
+        run: npm run build:electron
+
+      - name: Instalar Playwright (solo para generar los iconos)
+        shell: pwsh
+        run: |
+          $pw = Join-Path $env:RUNNER_TEMP "pw"
+          npm install --prefix $pw playwright@1.63.0 --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar Playwright" }
+          & (Join-Path $pw "node_modules\.bin\playwright.cmd") install chromium
+          if ($LASTEXITCODE -ne 0) { throw "No se pudo instalar Chromium" }
+          "NODE_PATH=$(Join-Path $pw 'node_modules')" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Generar iconos
+        run: node build/make-icons.mjs
+
+      - name: Empaquetar (instalador NSIS y portable)
+        shell: pwsh
+        run: |
+          if ($env:WIN_CSC_LINK) {
+            $env:CSC_LINK = $env:WIN_CSC_LINK
+            $env:CSC_KEY_PASSWORD = $env:WIN_CSC_KEY_PASSWORD
+            Write-Host "Certificado de firma detectado: el ejecutable se firmará."
+          } else {
+            Write-Host "Sin certificado de firma: el instalador saldrá sin firmar (SmartScreen avisará)."
+          }
+          npm run dist:win
+          if ($LASTEXITCODE -ne 0) { throw "electron-builder falló" }
+          Get-ChildItem release | Select-Object Name, Length
+
+      - name: Comprobar que existen los artefactos
+        shell: pwsh
+        run: |
+          foreach ($f in "Nexusjutsu-Setup.exe", "Nexusjutsu-Portable.exe", "latest.yml") {
+            $ruta = Join-Path "release" $f
+            if (-not (Test-Path $ruta)) { throw "Falta $ruta" }
+          }
+          if (-not (Select-String -Path release\latest.yml -Pattern "sha512" -Quiet)) { throw "latest.yml no contiene sha512" }
+
+      - name: Subir artefactos
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexusjutsu-windows
+          path: |
+            release/Nexusjutsu-Setup.exe
+            release/Nexusjutsu-Portable.exe
+            release/latest.yml
+          if-no-files-found: error
+
+      # ---- Prueba real: instalación silenciosa, ejecución, desinstalación ----------------------
+
+      - name: Instalar en silencio
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath "release\Nexusjutsu-Setup.exe" -ArgumentList "/S", "/D=C:\NxTest" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "El instalador terminó con código $($p.ExitCode)" }
+          # El instalador puede dejar la app abierta; se cierra para que no interfiera con la prueba.
+          Get-Process -Name Nexusjutsu -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 2
+
+      - name: Comprobar la instalación
+        shell: pwsh
+        run: |
+          $fallos = @()
+          if (-not (Test-Path "C:\NxTest\Nexusjutsu.exe")) { $fallos += "Falta C:\NxTest\Nexusjutsu.exe" }
+          foreach ($r in "resources\server\server.js", "resources\server\workflows", "resources\server\.next\static", "resources\server\public\brand\nexusjutsu-mark.svg", "resources\patch_proxy.py", "resources\app-update.yml") {
+            if (-not (Test-Path (Join-Path "C:\NxTest" $r))) { $fallos += "Falta C:\NxTest\$r" }
+          }
+          $escritorios = @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"))
+          $acceso = $escritorios | ForEach-Object { Join-Path $_ "Nexusjutsu.lnk" } | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $acceso) { $fallos += "Falta el acceso directo del escritorio (Nexusjutsu.lnk)" } else { Write-Host "Acceso directo: $acceso" }
+          $claves = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*")
+          $entrada = Get-ItemProperty $claves -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "Nexusjutsu*" } | Select-Object -First 1
+          if (-not $entrada) { $fallos += "Falta la entrada de desinstalación de Nexusjutsu" } else { Write-Host "Desinstalación: $($entrada.DisplayName) -> $($entrada.UninstallString)" }
+          $datos = (Get-ItemProperty "HKCU:\Software\Nexusjutsu" -ErrorAction SilentlyContinue).DataDir
+          if (-not $datos) { $fallos += "El instalador no guardó la carpeta de datos (HKCU\Software\Nexusjutsu\DataDir)" }
+          elseif (-not (Test-Path $datos)) { $fallos += "No existe la carpeta de datos $datos" }
+          else { Write-Host "Carpeta de datos: $datos" }
+          if ($fallos) { $fallos | ForEach-Object { Write-Error $_ }; exit 1 }
+
+      - name: Prueba de humo de la app instalada
+        shell: pwsh
+        run: |
+          Remove-Item C:\smoke.json -ErrorAction SilentlyContinue
+          $p = Start-Process -FilePath "C:\NxTest\Nexusjutsu.exe" -ArgumentList "--smoke-test", "--smoke-out", "C:\smoke.json" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p | Stop-Process -Force; throw "La prueba de humo superó el tiempo límite" }
+          if (Test-Path C:\smoke.json) { Get-Content C:\smoke.json } else { Write-Error "No se generó smoke.json" }
+          if ($p.ExitCode -ne 0) { throw "La prueba de humo terminó con código $($p.ExitCode)" }
+          $r = Get-Content C:\smoke.json -Raw | ConvertFrom-Json
+          if (-not $r.ok) { throw "smoke.json indica fallo" }
+          # No debe quedar ningún proceso suelto (servidor interno incluido).
+          Start-Sleep -Seconds 2
+          $restos = Get-Process -Name Nexusjutsu -ErrorAction SilentlyContinue
+          if ($restos) { $restos | Stop-Process -Force; throw "Quedaron procesos de Nexusjutsu tras la prueba" }
+
+      - name: Subir resultado de la prueba de humo
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexusjutsu-smoke
+          path: C:\smoke.json
+          if-no-files-found: warn
+
+      - name: Captura de la ventana (si es viable)
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath "C:\NxTest\Nexusjutsu.exe" -PassThru
+          $listo = $false
+          for ($i = 0; $i -lt 60; $i++) {
+            Start-Sleep -Seconds 2
+            $ventana = Get-Process -Name Nexusjutsu -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq "Nexusjutsu" -and $_.MainWindowHandle -ne 0 }
+            if ($ventana) { $listo = $true; break }
+          }
+          Start-Sleep -Seconds 6
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $pantalla = [System.Windows.Forms.SystemInformation]::VirtualScreen
+          $bmp = New-Object System.Drawing.Bitmap $pantalla.Width, $pantalla.Height
+          $g = [System.Drawing.Graphics]::FromImage($bmp)
+          $g.CopyFromScreen($pantalla.Left, $pantalla.Top, 0, 0, $bmp.Size)
+          $bmp.Save("C:\ventana.png", [System.Drawing.Imaging.ImageFormat]::Png)
+          taskkill /IM Nexusjutsu.exe /T /F | Out-Null
+          if (-not $listo) { Write-Warning "No se detectó la ventana principal en 2 minutos" }
+
+      - name: Subir captura
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: nexusjutsu-captura
+          path: C:\ventana.png
+          if-no-files-found: ignore
+
+      - name: Desinstalar en silencio
+        shell: pwsh
+        run: |
+          Get-Process -Name Nexusjutsu -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 2
+          $desinstalador = "C:\NxTest\Uninstall Nexusjutsu.exe"
+          if (-not (Test-Path $desinstalador)) { throw "No existe $desinstalador" }
+          $datos = (Get-ItemProperty "HKCU:\Software\Nexusjutsu" -ErrorAction SilentlyContinue).DataDir
+          # El desinstalador se copia a una carpeta temporal y vuelve enseguida: se espera a que desaparezca la carpeta.
+          Start-Process -FilePath $desinstalador -ArgumentList "/S" -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path "C:\NxTest"); $i++) { Start-Sleep -Seconds 1 }
+          $fallos = @()
+          if (Test-Path "C:\NxTest") { $fallos += "No se eliminó la carpeta de instalación C:\NxTest" }
+          foreach ($e in @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"))) {
+            if (Test-Path (Join-Path $e "Nexusjutsu.lnk")) { $fallos += "Quedó el acceso directo en $e" }
+          }
+          $claves = @("HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*")
+          if (Get-ItemProperty $claves -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "Nexusjutsu*" }) { $fallos += "Quedó la entrada de desinstalación" }
+          # Por defecto (y en modo silencioso) los datos del usuario se conservan.
+          if ($datos -and -not (Test-Path $datos)) { $fallos += "Se borró la carpeta de datos $datos en una desinstalación silenciosa" }
+          if ($fallos) { $fallos | ForEach-Object { Write-Error $_ }; exit 1 }
+          Write-Host "Desinstalación correcta"
