@@ -11,3 +11,4 @@ public/_montage_test
 .nexusjutsu-data
 dist-electron
 release
+.claude/worktrees/
