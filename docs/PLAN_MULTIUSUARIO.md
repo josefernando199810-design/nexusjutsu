@@ -17,11 +17,11 @@ Acordado con el dueño del proyecto el 2026-12-02. Complementa a [RELEVO.md](../
 
 1. **Primera generación real en la GPU.** Instalador nuevo, descarga de Z‑Image‑Turbo, BiRefNet y Real‑ESRGAN, y una generación de prueba. Corregir lo que falle antes de seguir.
 
-2. **Acceso desde mis dispositivos (Tailscale).**
-   - Hoy el servidor de Electron escucha en `127.0.0.1` con un **puerto aleatorio** (`electron/servidor.ts`, `listen(0)`), y `tailscale serve` necesita uno fijo.
-   - Añadir en Configuración la opción «Permitir acceso desde mis dispositivos»: puerto fijo, contraseña obligatoria (la regla actual ya exige 12 caracteres o más) y seguir escuchando solo en loopback.
-   - Guía para el dueño: `tailscale serve --bg <puerto>`. **Nunca** `tailscale funnel`.
-   - Para los amigos: «Share» del dispositivo en Tailscale, de modo que solo vean este PC.
+2. **[HECHO] Acceso desde mis dispositivos (Tailscale).**
+   - Ajuste `remoteAccess { enabled, port }` (por defecto desactivado, puerto 47860). Solo se activa si existe el administrador principal; el puerto debe estar entre 1024 y 65535.
+   - Electron lee el ajuste de `db/settings.json` al arrancar (`electron/acceso.ts`): con el ajuste activo usa ese puerto fijo; si está ocupado cae a uno aleatorio y lo avisa en Configuración y en `logs/app-servidor.log`. Sigue escuchando solo en `127.0.0.1`.
+   - Configuración, sección «Mis dispositivos»: interruptor, puerto, estado (activo en el puerto X o reinicia para aplicar), el comando `tailscale serve --bg <puerto>` y el aviso de no usar `funnel`.
+   - Guía para el dueño: `docs/ACCESO_REMOTO.md`. Pruebas: ajuste, lectura en Electron y petición con Host `*.ts.net` con y sin `X-Forwarded-Proto`.
 
 3. **Usuarios con dos roles.**
    - **Administración:** se crea en el primer arranque. Crea, desactiva y elimina usuarios y restablece contraseñas. Ve todos los trabajos y archivos, gestiona la cola y los ajustes globales, y no tiene límites.

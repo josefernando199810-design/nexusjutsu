@@ -208,3 +208,29 @@ test("gestión de cuentas por la administración: reglas y ?archivos al eliminar
   assert.equal((await me.GET(remote("/api/auth/me", {}, session))).status, 401, "sus sesiones se borran con la cuenta");
   assert.equal((await userRoute.DELETE(remote("/api/users/amigo", { method: "DELETE" }, owner), idParams("amigo"))).status, 404);
 });
+
+test("detrás de tailscale serve: Host pc.tail1234.ts.net, con y sin X-Forwarded-Proto, pasa el CSRF y la sesión", async () => {
+  const guest = await signIn("duenio", "contraseña-1", "100.64.0.70");
+  const host = "pc.tail1234.ts.net";
+  const origin = `https://${host}`;
+  const base = { Host: host, Origin: origin, "Sec-Fetch-Site": "same-origin", "X-Forwarded-For": "100.64.0.70" };
+  const req = (path: string, headers: Record<string, string>, method = "GET", body?: unknown) =>
+    new Request(`${LOCAL}${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body), headers: { "content-type": "application/json", Cookie: guest, ...headers } });
+
+  // Con X-Forwarded-Proto: https (lo normal con tailscale serve).
+  const withProto = { ...base, "X-Forwarded-Proto": "https" };
+  assert.equal((await me.GET(req("/api/auth/me", withProto))).status, 200);
+  assert.equal((await projects.POST(req("/api/projects", withProto, "POST", { name: "Desde el móvil" }))).status, 201);
+  assert.equal((await projects.GET(req("/api/projects", withProto))).status, 200);
+  assert.equal((await proxy(req("/biblioteca", withProto))).headers.get("x-middleware-next"), "1");
+
+  // Sin X-Forwarded-Proto: basta con que el host del Origin coincida con el Host.
+  assert.equal((await me.GET(req("/api/auth/me", base))).status, 200);
+  assert.equal((await projects.POST(req("/api/projects", base, "POST", { name: "Sin cabecera de proto" }))).status, 201);
+  assert.equal((await proxy(req("/biblioteca", base))).headers.get("x-middleware-next"), "1");
+
+  // Un Origin de otro sitio sigue rechazado, y sin sesión la redirección apunta al host público en https.
+  assert.equal((await projects.POST(req("/api/projects", { ...withProto, Origin: "https://atacante.example" }, "POST", { name: "x" }))).status, 403);
+  const anon = await proxy(new Request(`${LOCAL}/biblioteca`, { headers: { Host: host, "X-Forwarded-Proto": "https" } }));
+  assert.equal(anon.headers.get("Location"), `${origin}/entrar?next=%2Fbiblioteca`);
+});

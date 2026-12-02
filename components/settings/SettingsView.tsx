@@ -14,11 +14,12 @@ import { ENGINE_LABEL, ENGINE_TONE, PROFILE_HINT, PROFILE_LABEL, REGION_LABEL, f
 import type { SystemInfo } from "../shell/ResourceMeter.tsx";
 import { DEMO_LIST, demoCredit } from "../demo/images.ts";
 
-type Section = "general" | "almacenamiento" | "cuentas" | "recursos" | "motor" | "actualizaciones" | "acerca";
+type Section = "general" | "almacenamiento" | "cuentas" | "dispositivos" | "recursos" | "motor" | "actualizaciones" | "acerca";
 const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "almacenamiento", label: "Almacenamiento", icon: "drive" },
   { id: "cuentas", label: "Cuentas", icon: "shield" },
+  { id: "dispositivos", label: "Mis dispositivos", icon: "globe" },
   { id: "recursos", label: "Recursos", icon: "chip" },
   { id: "motor", label: "Motor", icon: "power" },
   { id: "actualizaciones", label: "Actualizaciones", icon: "refresh" },
@@ -184,6 +185,54 @@ function Accounts({ s }: { s: ReturnType<typeof useSettings> }) {
         <span className="field-hint">Crea un token de tipo «Read» (lectura) en <a href={HF_TOKENS_URL} target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a>. Se guarda solo en este equipo y únicamente se envía a huggingface.co al descargar modelos.</span>
       </div>
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+    </Card>
+  );
+}
+
+function RemoteAccessCard({ s }: { s: ReturnType<typeof useSettings> }) {
+  const d = s.draft;
+  const [port, setPort] = useState("");
+  useEffect(() => { if (d) setPort(String(d.remoteAccess.port)); }, [d?.remoteAccess.port]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!d) return null;
+  const { remoteAccess: ra, remoteAccessStatus: st } = d;
+  const number = Number(port);
+  const portValid = Number.isInteger(number) && number >= 1024 && number <= 65535;
+  const command = `tailscale serve --bg ${ra.port}`;
+  return (
+    <Card title="Acceso desde mis dispositivos" text="Usa Nexusjutsu desde tu celular o tu tablet, o deja que tus amigos entren con su propia cuenta, sin abrir tu PC a internet. Funciona con Tailscale, una red privada solo para tus dispositivos.">
+      <Toggle label="Permitir el acceso desde mis dispositivos" hint="Necesitas haber creado antes tu cuenta de administrador en Usuarios. Al cambiarlo hay que reiniciar Nexusjutsu."
+        checked={ra.enabled} disabled={s.saving} onChange={(v) => s.save({ remoteAccess: { enabled: v, port: portValid ? number : ra.port } })} />
+      <div className="field folder-field">
+        <label className="field-label" htmlFor="remote-port">Puerto</label>
+        <div className="folder-row">
+          <input id="remote-port" className="input" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} spellCheck={false} disabled={s.saving} style={{ maxWidth: 140 }} />
+          {String(ra.port) !== port && <button type="button" className="btn btn-primary" disabled={s.saving || !portValid} onClick={() => s.save({ remoteAccess: { enabled: ra.enabled, port: number } })}>Guardar</button>}
+        </div>
+        <span className="field-hint">Un número entre 1024 y 65535. Solo cámbialo si 47860 ya lo usa otro programa.</span>
+        {port && !portValid && <span className="field-error">El puerto debe estar entre 1024 y 65535.</span>}
+      </div>
+      <div className="engine-state">
+        <span className={`engine-dot tone-${st.activePort === null ? "muted" : st.matches && ra.enabled ? "ok" : "warn"}`} aria-hidden="true" />
+        <strong>
+          {st.activePort === null ? (ra.enabled ? "Activado: se aplicará cuando abras la app de escritorio" : "Desactivado")
+            : st.restartNeeded ? "Reinicia Nexusjutsu para aplicar el cambio"
+            : ra.enabled ? `Activo en el puerto ${st.activePort}` : "Desactivado"}
+        </strong>
+      </div>
+      {st.portBusy && <Notice tone="warn" title="El puerto está ocupado">Otro programa usa el puerto {ra.port}, así que Nexusjutsu arrancó en otro. Elige un puerto distinto, guárdalo y reinicia la app.</Notice>}
+      {ra.enabled && (
+        <>
+          <div className="field folder-field">
+            <span className="field-label">Después, ejecuta esto una vez en una terminal de tu PC</span>
+            <div className="folder-row">
+              <input className="input" readOnly value={command} aria-label="Comando de Tailscale" spellCheck={false} onFocus={(e) => e.currentTarget.select()} />
+              <button type="button" className="btn btn-ghost" onClick={() => void navigator.clipboard?.writeText(command)}><Icon name="check" size={18} />Copiar</button>
+            </div>
+          </div>
+          <Notice tone="danger" title="Nunca uses tailscale funnel">Publicaría la app en internet para cualquier persona. Usa siempre «tailscale serve».</Notice>
+        </>
+      )}
+      <span className="field-hint">Guía paso a paso: docs/ACCESO_REMOTO.md (se incluye con la app).</span>
     </Card>
   );
 }
@@ -365,7 +414,7 @@ export function SettingsView() {
   const s = useSettings();
   const needsSystem = section === "recursos" || section === "almacenamiento";
   const sys = useRemote<SystemInfo>(needsSystem ? "/api/system" : null, section === "recursos" ? 3000 : 0);
-  const needsSettings = section === "general" || section === "almacenamiento" || section === "cuentas";
+  const needsSettings = section === "general" || section === "almacenamiento" || section === "cuentas" || section === "dispositivos";
 
   return (
     <div className="page">
@@ -389,6 +438,7 @@ export function SettingsView() {
           {section === "general" && <General s={s} />}
           {section === "almacenamiento" && <Storage s={s} sys={sys.data} />}
           {section === "cuentas" && <Accounts s={s} />}
+          {section === "dispositivos" && <RemoteAccessCard s={s} />}
           {section === "recursos" && <Resources sys={sys.data} error={sys.error} />}
           {section === "motor" && <Engine developer={!!s.draft?.developerMode} />}
           {section === "actualizaciones" && <Updates />}
