@@ -21,13 +21,9 @@ rmSync(join(destino, "workflows"), { recursive: true, force: true });
 cpSync(join(raiz, "workflows"), join(destino, "workflows"), opciones);
 // Catálogo de modelos: lib/models/env.ts lo lee desde <cwd>/lib/models/catalog.json.
 cpSync(join(raiz, "lib", "models", "catalog.json"), join(destino, "lib", "models", "catalog.json"), opciones);
-// 7zip-bin se carga con import() dinámico y su binario no lo rastrea Next: se copia entero (solo Windows x64).
+// electron-builder excluye el paquete 7zip-bin de los recursos: su 7za.exe (Windows x64) y su licencia se copian a
+// tools/, donde lib/engine/install.ts los busca en la app empaquetada.
 const sieteZip = join(raiz, "node_modules", "7zip-bin");
-const sieteZipDestino = join(destino, "node_modules", "7zip-bin");
-rmSync(sieteZipDestino, { recursive: true, force: true });
-cpSync(sieteZip, sieteZipDestino, { ...opciones, filter: (ruta) => !/[\\/](linux|mac)([\\/]|$)/.test(ruta.slice(sieteZip.length)) });
-if (!existsSync(join(sieteZipDestino, "win", "x64", "7za.exe"))) {
-  console.error("Falta 7za.exe de 7zip-bin en el servidor preparado.");
-  process.exit(1);
-}
+cpSync(join(sieteZip, "win", "x64", "7za.exe"), join(destino, "tools", "7za.exe"));
+cpSync(join(sieteZip, "LICENSE.txt"), join(destino, "tools", "7za-LICENSE.txt"));
 console.log("Servidor preparado en build/server");

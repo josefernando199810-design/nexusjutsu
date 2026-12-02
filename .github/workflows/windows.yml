@@ -100,7 +100,7 @@ jobs:
         run: |
           $fallos = @()
           if (-not (Test-Path "C:\NxTest\Nexusjutsu.exe")) { $fallos += "Falta C:\NxTest\Nexusjutsu.exe" }
-          foreach ($r in "resources\server\server.js", "resources\server\workflows", "resources\server\.next\static", "resources\server\public\brand\nexusjutsu-mark.svg", "resources\patch_proxy.py", "resources\server\node_modules\7zip-bin\win\x64\7za.exe", "resources\server\node_modules\next\package.json", "resources\server\lib\models\catalog.json", "resources\app-update.yml") {
+          foreach ($r in "resources\server\server.js", "resources\server\workflows", "resources\server\.next\static", "resources\server\public\brand\nexusjutsu-mark.svg", "resources\patch_proxy.py", "resources\server\tools\7za.exe", "resources\server\node_modules\next\package.json", "resources\server\lib\models\catalog.json", "resources\app-update.yml") {
             if (-not (Test-Path (Join-Path "C:\NxTest" $r))) { $fallos += "Falta C:\NxTest\$r" }
           }
           $escritorios = @([Environment]::GetFolderPath("Desktop"), [Environment]::GetFolderPath("CommonDesktopDirectory"))

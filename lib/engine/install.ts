@@ -69,6 +69,10 @@ export async function resolvePortableAsset(options: { fetchImpl?: typeof fetch; 
 // ---------- Procesos auxiliares ----------
 export async function sevenZip(): Promise<string> {
   if (process.env.NEXUSJUTSU_7ZA) return process.env.NEXUSJUTSU_7ZA;
+  // App empaquetada: electron-builder excluye el paquete 7zip-bin, así que build/prepare-server.mjs copia 7za.exe a
+  // <servidor>/tools/7za.exe (el servidor se ejecuta con cwd = carpeta del servidor).
+  const bundled = path.join(/*turbopackIgnore: true*/ process.cwd(), "tools", "7za.exe");
+  if (process.platform === "win32" && existsSync(bundled)) return bundled;
   const { path7za } = await import("7zip-bin");
   // Dentro de un paquete asar el binario está desempaquetado.
   const binary = path7za.replace("app.asar", "app.asar.unpacked");
