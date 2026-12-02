@@ -44,7 +44,7 @@ export function catalogPath(): string {
 /** Lee el catálogo; si falta o es inválido, devuelve un catálogo vacío. */
 export function loadCatalog(file?: string): ModelEntry[] {
   try {
-    const data: unknown = JSON.parse(readFileSync(file ?? catalogPath(), "utf8"));
+    const data: unknown = JSON.parse(readFileSync(/*turbopackIgnore: true*/ file ?? catalogPath(), "utf8"));
     return Array.isArray(data) ? (data as ModelEntry[]) : [];
   } catch {
     return [];
