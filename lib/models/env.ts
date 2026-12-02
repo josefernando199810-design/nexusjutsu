@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, rename, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { HardwareInfo, ModelEntry, Region } from "../contracts.ts";
+import { readHfToken } from "./hf-token.ts";
 import { getSettings } from "../settings.ts";
 import { getHardware } from "../system/hardware.ts";
 
@@ -19,6 +20,10 @@ export type ModelsEnv = {
   /** Lista de modelos (catalog.json, o la ruta alternativa de las pruebas). */
   getCatalog: () => ModelEntry[];
   statfs: (dir: string) => Promise<StatfsResult>;
+  /** Token de Hugging Face guardado en local (o null). */
+  getHfToken: () => Promise<string | null>;
+  /** Hosts a los que se puede enviar el token: solo huggingface.co, nunca CDN ni otros servidores. */
+  isTokenHost: (url: URL) => boolean;
   /** Política de URLs descargables; por defecto solo https y los hosts de Hugging Face. */
   isUrlAllowed: (url: URL) => boolean;
   /** Esperas entre reintentos automáticos ante errores de red (ms); su longitud es el número de reintentos. */
@@ -31,6 +36,8 @@ export const ALLOWED_HOSTS = [/^huggingface\.co$/, /^cdn-lfs[\w-]*\.huggingface\
 export function isAllowedUrl(url: URL): boolean {
   return url.protocol === "https:" && !url.username && !url.password && ALLOWED_HOSTS.some((re) => re.test(url.hostname));
 }
+
+export const isHfHost = (url: URL) => url.protocol === "https:" && url.hostname === "huggingface.co";
 
 export function resolveDataDir(): string {
   return process.env.NEXUSJUTSU_DATA_DIR || path.resolve(".nexusjutsu-data");
@@ -66,6 +73,8 @@ export function defaultEnv(overrides: Partial<ModelsEnv> = {}): ModelsEnv {
     },
     getCatalog: () => loadCatalog(),
     statfs: (dir) => statfs(dir),
+    getHfToken: () => readHfToken(dataDir),
+    isTokenHost: isHfHost,
     isUrlAllowed: isAllowedUrl,
     retryDelaysMs: [2000, 5000, 15000],
     spaceMarginBytes: 2 * 1024 ** 3,
@@ -86,10 +95,10 @@ export async function readJson<T>(file: string, fallback: T): Promise<T> {
   try { return JSON.parse(await readFile(file, "utf8")) as T; } catch { return fallback; }
 }
 /** Escritura atómica (archivo temporal + rename). */
-export async function writeJsonAtomic(file: string, data: unknown): Promise<void> {
+export async function writeJsonAtomic(file: string, data: unknown, mode?: number): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
-  await writeFile(tmp, JSON.stringify(data, null, 2));
+  await writeFile(tmp, JSON.stringify(data, null, 2), mode === undefined ? undefined : { mode });
   await rename(tmp, file);
 }
 

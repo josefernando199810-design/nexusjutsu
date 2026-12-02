@@ -49,7 +49,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_z_image_turbo_int8"
+    "comfyTemplate": "image_z_image_turbo_int8",
+    "gated": false
   },
   {
     "id": "z-image-turbo-bf16",
@@ -101,7 +102,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_z_image_turbo"
+    "comfyTemplate": "image_z_image_turbo",
+    "gated": false
   },
   {
     "id": "flux-2-klein-4b",
@@ -153,7 +155,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_flux2_klein_text_to_image"
+    "comfyTemplate": "image_flux2_klein_text_to_image",
+    "gated": false
   },
   {
     "id": "flux-2-klein-4b-fp8",
@@ -207,7 +210,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_flux2_klein_image_edit_4b_distilled"
+    "comfyTemplate": "image_flux2_klein_image_edit_4b_distilled",
+    "gated": false
   },
   {
     "id": "flux-3-image-klein-int8",
@@ -271,7 +275,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_flux3_klein_distilled_image_edit"
+    "comfyTemplate": "image_flux3_klein_distilled_image_edit",
+    "gated": true
   },
   {
     "id": "flux-3-image-klein-base-int8",
@@ -335,7 +340,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_flux3_klein_image_edit"
+    "comfyTemplate": "image_flux3_klein_image_edit",
+    "gated": true
   },
   {
     "id": "qwen-image-edit-2511-int8",
@@ -400,7 +406,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_qwen_image_edit_2511_int8"
+    "comfyTemplate": "image_qwen_image_edit_2511_int8",
+    "gated": false
   },
   {
     "id": "birefnet",
@@ -438,7 +445,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_birefnet_remove_background"
+    "comfyTemplate": "utility_birefnet_remove_background",
+    "gated": false
   },
   {
     "id": "rmbg-3-int8",
@@ -490,7 +498,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_rmbg3_remove_background"
+    "comfyTemplate": "utility_rmbg3_remove_background",
+    "gated": false
   },
   {
     "id": "real-esrgan-x4plus",
@@ -529,7 +538,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility-gan_upscaler"
+    "comfyTemplate": "utility-gan_upscaler",
+    "gated": false
   },
   {
     "id": "seedvr2-3b-int8",
@@ -575,7 +585,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_seedvr2_3b_int8_upscale_video"
+    "comfyTemplate": "utility_seedvr2_3b_int8_upscale_video",
+    "gated": false
   },
   {
     "id": "seedvr2-7b-int8",
@@ -621,7 +632,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_seedvr2_7b_int8_upscale_image"
+    "comfyTemplate": "utility_seedvr2_7b_int8_upscale_image",
+    "gated": false
   },
   {
     "id": "relayvsr-x2-int8",
@@ -666,7 +678,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_relayvsr_video_x2_upscale"
+    "comfyTemplate": "utility_relayvsr_video_x2_upscale",
+    "gated": false
   },
   {
     "id": "relayvsr-x4-int8",
@@ -711,7 +724,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_relayvsr_video_x4_upscale"
+    "comfyTemplate": "utility_relayvsr_video_x4_upscale",
+    "gated": false
   },
   {
     "id": "rife-4.26",
@@ -749,7 +763,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_video_frame_interpolation"
+    "comfyTemplate": "utility_video_frame_interpolation",
+    "gated": false
   },
   {
     "id": "film-net",
@@ -787,7 +802,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_video_frame_interpolation"
+    "comfyTemplate": "utility_video_frame_interpolation",
+    "gated": false
   },
   {
     "id": "sam-3.1",
@@ -826,7 +842,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "utility_video_segment_sam3"
+    "comfyTemplate": "utility_video_segment_sam3",
+    "gated": false
   },
   {
     "id": "qwen3-vl-8b-int8",
@@ -862,7 +879,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "llm_qwen3vl_text_gen"
+    "comfyTemplate": "llm_qwen3vl_text_gen",
+    "gated": false
   },
   {
     "id": "qwen3-vl-4b-fp8",
@@ -898,7 +916,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "llm_qwen3vl_text_gen"
+    "comfyTemplate": "llm_qwen3vl_text_gen",
+    "gated": false
   },
   {
     "id": "qwen3.5-9b-w4a8",
@@ -934,7 +953,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "llm_qwen3_5_text_gen"
+    "comfyTemplate": "llm_qwen3_5_text_gen",
+    "gated": false
   },
   {
     "id": "wan-2.2-ti2v-5b",
@@ -988,7 +1008,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan2_2_5B_ti2v"
+    "comfyTemplate": "video_wan2_2_5B_ti2v",
+    "gated": false
   },
   {
     "id": "wan-2.2-t2v-14b-fp8",
@@ -1061,7 +1082,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan2_2_14B_t2v"
+    "comfyTemplate": "video_wan2_2_14B_t2v",
+    "gated": false
   },
   {
     "id": "wan-2.2-i2v-14b-fp8",
@@ -1135,7 +1157,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan2_2_14B_i2v"
+    "comfyTemplate": "video_wan2_2_14B_i2v",
+    "gated": false
   },
   {
     "id": "wan-2.2-fun-control-5b",
@@ -1187,7 +1210,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan2_2_5B_fun_control"
+    "comfyTemplate": "video_wan2_2_5B_fun_control",
+    "gated": false
   },
   {
     "id": "wan-2.2-fun-control-14b-fp8",
@@ -1260,7 +1284,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan2_2_14B_fun_control"
+    "comfyTemplate": "video_wan2_2_14B_fun_control",
+    "gated": false
   },
   {
     "id": "hunyuanvideo-1.5-t2v-720p",
@@ -1323,7 +1348,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_hunyuan_video_1.5_720p_t2v"
+    "comfyTemplate": "video_hunyuan_video_1.5_720p_t2v",
+    "gated": false
   },
   {
     "id": "hunyuanvideo-1.5-i2v-720p-fp8",
@@ -1393,7 +1419,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_hunyuan_video_1.5_720p_i2v"
+    "comfyTemplate": "video_hunyuan_video_1.5_720p_i2v",
+    "gated": false
   },
   {
     "id": "scail-2-int8",
@@ -1475,7 +1502,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan21_scail2_character_replacement_int8"
+    "comfyTemplate": "video_wan21_scail2_character_replacement_int8",
+    "gated": false
   },
   {
     "id": "scail-2-fp16",
@@ -1557,7 +1585,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan21_scail2_character_replacement"
+    "comfyTemplate": "video_wan21_scail2_character_replacement",
+    "gated": false
   },
   {
     "id": "wan-animate-2-int8",
@@ -1623,7 +1652,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan_animate2"
+    "comfyTemplate": "video_wan_animate2",
+    "gated": false
   },
   {
     "id": "wan-animate-2-distill-int8",
@@ -1682,7 +1712,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan_animate2_distilled"
+    "comfyTemplate": "video_wan_animate2_distilled",
+    "gated": false
   },
   {
     "id": "wan-dancer-14b-fp8",
@@ -1755,7 +1786,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_wan_dancer"
+    "comfyTemplate": "video_wan_dancer",
+    "gated": false
   },
   {
     "id": "minimax-h3-ref2va-int8-dmad",
@@ -1845,7 +1877,8 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "video_minimax_h3_multiframe_reference"
+    "comfyTemplate": "video_minimax_h3_multiframe_reference",
+    "gated": false
   },
   {
     "id": "flux-3-image-klein-desde-imagen",
@@ -1904,6 +1937,7 @@
     },
     "preview": null,
     "previewCredit": null,
-    "comfyTemplate": "image_flux3_klein_distilled_image_edit"
+    "comfyTemplate": "image_flux3_klein_distilled_image_edit",
+    "gated": true
   }
 ]

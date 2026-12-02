@@ -16,7 +16,9 @@ export function findModel(id: string, ctx: ModelsContext = getContext()): ModelE
 export async function buildItem(model: ModelEntry, hardware: HardwareInfo | null, ctx: ModelsContext = getContext()): Promise<CatalogItem> {
   const region = await ctx.env.getRegion();
   const { compatibility, reason } = classify(model, hardware);
-  return { ...model, compatibility, compatibilityReason: reason, install: await installInfo(model, ctx), allowedInRegion: !model.license.excludedRegions.includes(region) };
+  const gated = model.gated === true;
+  const needsToken = gated && !(await ctx.env.getHfToken());
+  return { ...model, gated, compatibility, compatibilityReason: reason, install: await installInfo(model, ctx), allowedInRegion: !model.license.excludedRegions.includes(region), needsToken };
 }
 
 export async function listCatalog(ctx: ModelsContext = getContext()): Promise<CatalogItem[]> {

@@ -8,7 +8,7 @@ const catalog: ModelEntry[] = JSON.parse(readFileSync(new URL("../lib/models/cat
 // Claves exactas de cada tipo: si el contrato cambia, esta prueba obliga a regenerar el catálogo.
 const ENTRY_KEYS: (keyof ModelEntry)[] = [
   "id", "name", "vendor", "family", "description", "tasks", "files", "vramMinMB", "vramRecMB", "ramMinMB",
-  "estimatesSource", "quality", "speed", "license", "preview", "previewCredit", "comfyTemplate",
+  "estimatesSource", "quality", "speed", "license", "preview", "previewCredit", "comfyTemplate", "gated",
 ];
 const FILE_KEYS: (keyof ModelFile)[] = ["url", "folder", "filename", "sizeBytes", "sha256"];
 const LICENSE_KEYS: (keyof LicenseInfo)[] = [
@@ -89,4 +89,15 @@ test("MiniMax H3 queda bloqueado en EE. UU., UE, Reino Unido y Corea del Sur", (
   const h3 = catalog.filter((e) => e.family === "MiniMax H3");
   assert.ok(h3.length > 0);
   for (const e of h3) assert.deepEqual(sorted(e.license.excludedRegions), sorted(["US", "EU", "UK", "KR"]));
+});
+
+test("gated: booleano en todas las entradas y activo en los repos de acceso condicionado de Hugging Face", () => {
+  for (const e of catalog) assert.equal(typeof e.gated, "boolean", e.id);
+  const gated = catalog.filter((e) => e.gated);
+  assert.ok(gated.length > 0);
+  // Los FLUX 3 Image Klein se descargan de black-forest-labs/flux-3-image-klein-comfy (gated "auto" en la API de HF).
+  for (const e of catalog) {
+    const fromBfl3 = e.files.some((f) => f.url.includes("/black-forest-labs/flux-3-image-klein"));
+    assert.equal(e.gated, fromBfl3, e.id);
+  }
 });

@@ -21,24 +21,27 @@ export type ServerOptions = {
   corrupt: Set<string>; // sirve bytes alterados (mismo tamaño)
   dropOnce: Set<string>; // corta la conexión a mitad la primera vez
   fail503: Set<string>; // responde siempre 503
+  deny: Map<string, number>; // responde siempre con ese código (401/403) si no llega un Authorization
   sizes: Map<string, number>;
 };
 export type TestServer = ReturnType<typeof startServer> extends Promise<infer T> ? T : never;
 
 export async function startServer(sizes: Record<string, number>) {
-  const opts: ServerOptions = { range: true, gateAfter: new Map(), corrupt: new Set(), dropOnce: new Set(), fail503: new Set(), sizes: new Map(Object.entries(sizes)) };
-  const requests: { path: string; range: string | null; ifRange: string | null }[] = [];
+  const opts: ServerOptions = { range: true, gateAfter: new Map(), corrupt: new Set(), dropOnce: new Set(), fail503: new Set(), deny: new Map(), sizes: new Map(Object.entries(sizes)) };
+  const requests: { path: string; range: string | null; ifRange: string | null; auth: string | null; host: string }[] = [];
   let release: (() => void) | null = null;
   let gate = new Promise<void>((r) => { release = r; });
   const handler = async (req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://x");
     const range = (req.headers.range as string | undefined) ?? null;
-    requests.push({ path: url.pathname, range, ifRange: (req.headers["if-range"] as string | undefined) ?? null });
+    requests.push({ path: url.pathname, range, ifRange: (req.headers["if-range"] as string | undefined) ?? null, auth: req.headers.authorization ?? null, host: String(req.headers.host).replace(/:\d+$/, "") });
     if (url.pathname === "/redir-bad") { res.writeHead(302, { Location: `http://localhost:${port}/files/shared-vae.bin` }).end(); return; }
     if (url.pathname === "/redir-ok") { res.writeHead(302, { Location: `http://127.0.0.1:${port}/files/${url.searchParams.get("to")}` }).end(); return; }
     const name = url.pathname.replace("/files/", "");
     const size = opts.sizes.get(name);
     if (!url.pathname.startsWith("/files/") || size === undefined) { res.writeHead(404).end(); return; }
+    const denied = opts.deny.get(name);
+    if (denied && !req.headers.authorization) { res.writeHead(denied).end(); return; }
     if (opts.fail503.has(name)) { res.writeHead(503).end(); return; }
     let data = content(name, size);
     if (opts.corrupt.has(name)) { data = Buffer.from(data); data[0] ^= 0xff; }
@@ -99,6 +102,8 @@ export async function sandbox(env: Partial<ModelsEnv> = {}): Promise<Sandbox> {
     getHardware: async () => hardware.value,
     getCatalog: () => loadCatalog(catalogFile),
     isUrlAllowed: (u) => u.protocol === "http:" && u.hostname === "127.0.0.1",
+    isTokenHost: (u) => u.hostname === "127.0.0.1", // "localhost" hace de CDN/otro host: nunca recibe el token
+    getHfToken: async () => null,
     retryDelaysMs: [5, 5, 5],
     spaceMarginBytes: 1000,
     ...env,

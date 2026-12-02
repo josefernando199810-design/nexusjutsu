@@ -1,6 +1,6 @@
 "use client";
 
-// Configuración: General, Almacenamiento, Recursos, Motor, Actualizaciones y Acerca de.
+// Configuración: General, Almacenamiento, Cuentas, Recursos, Motor, Actualizaciones y Acerca de.
 
 import { useEffect, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -14,10 +14,11 @@ import { ENGINE_LABEL, ENGINE_TONE, PROFILE_HINT, PROFILE_LABEL, REGION_LABEL, f
 import type { SystemInfo } from "../shell/ResourceMeter.tsx";
 import { DEMO_LIST, demoCredit } from "../demo/images.ts";
 
-type Section = "general" | "almacenamiento" | "recursos" | "motor" | "actualizaciones" | "acerca";
+type Section = "general" | "almacenamiento" | "cuentas" | "recursos" | "motor" | "actualizaciones" | "acerca";
 const SECTIONS: { id: Section; label: string; icon: IconName }[] = [
   { id: "general", label: "General", icon: "settings" },
   { id: "almacenamiento", label: "Almacenamiento", icon: "drive" },
+  { id: "cuentas", label: "Cuentas", icon: "shield" },
   { id: "recursos", label: "Recursos", icon: "chip" },
   { id: "motor", label: "Motor", icon: "power" },
   { id: "actualizaciones", label: "Actualizaciones", icon: "refresh" },
@@ -145,6 +146,45 @@ function Storage({ s, sys }: { s: ReturnType<typeof useSettings>; sys: SystemInf
         )}
       </Card>
     </>
+  );
+}
+
+const HF_TOKENS_URL = "https://huggingface.co/settings/tokens";
+function Accounts({ s }: { s: ReturnType<typeof useSettings> }) {
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ tone: "ok" | "danger"; text: string } | null>(null);
+  const d = s.draft;
+  if (!d) return null;
+  async function save() {
+    setBusy(true); setMsg(null);
+    try {
+      const r = await api.put<{ user: string }>("/api/settings/hf-token", { token });
+      setToken(""); setMsg({ tone: "ok", text: `Token verificado y guardado. Hugging Face te reconoce como «${r.user}».` }); s.remote.reload();
+    } catch (err) { setMsg({ tone: "danger", text: errorText(err) }); } finally { setBusy(false); }
+  }
+  async function forget() {
+    setBusy(true); setMsg(null);
+    try { await api.del("/api/settings/hf-token"); setMsg({ tone: "ok", text: "Token olvidado: se borró de este equipo." }); s.remote.reload(); }
+    catch (err) { setMsg({ tone: "danger", text: errorText(err) }); } finally { setBusy(false); }
+  }
+  return (
+    <Card title="Hugging Face" text="Algunos modelos, como FLUX 3 Image Klein, tienen acceso condicionado: para descargarlos hay que aceptar su licencia en huggingface.co con tu cuenta y usar un token de acceso.">
+      <div className="engine-state">
+        <span className={`engine-dot tone-${d.hasHfToken ? "ok" : "muted"}`} aria-hidden="true" />
+        <strong>{d.hasHfToken ? "Token guardado" : "Sin token"}</strong>
+      </div>
+      <div className="field folder-field">
+        <label className="field-label" htmlFor="hf-token">{d.hasHfToken ? "Sustituir el token" : "Token de acceso"}</label>
+        <div className="folder-row">
+          <input id="hf-token" className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} placeholder="hf_…" autoComplete="off" spellCheck={false} disabled={busy} />
+          <button type="button" className="btn btn-primary" disabled={busy || !token.trim()} onClick={save}><Icon name="check" size={18} />{busy ? "Comprobando…" : "Verificar y guardar"}</button>
+          {d.hasHfToken && <button type="button" className="btn btn-ghost btn-danger-text" disabled={busy} onClick={forget}><Icon name="trash" size={18} />Olvidar</button>}
+        </div>
+        <span className="field-hint">Crea un token de tipo «Read» (lectura) en <a href={HF_TOKENS_URL} target="_blank" rel="noreferrer">huggingface.co/settings/tokens</a>. Se guarda solo en este equipo y únicamente se envía a huggingface.co al descargar modelos.</span>
+      </div>
+      {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
+    </Card>
   );
 }
 
@@ -325,7 +365,7 @@ export function SettingsView() {
   const s = useSettings();
   const needsSystem = section === "recursos" || section === "almacenamiento";
   const sys = useRemote<SystemInfo>(needsSystem ? "/api/system" : null, section === "recursos" ? 3000 : 0);
-  const needsSettings = section === "general" || section === "almacenamiento";
+  const needsSettings = section === "general" || section === "almacenamiento" || section === "cuentas";
 
   return (
     <div className="page">
@@ -348,6 +388,7 @@ export function SettingsView() {
           )}
           {section === "general" && <General s={s} />}
           {section === "almacenamiento" && <Storage s={s} sys={sys.data} />}
+          {section === "cuentas" && <Accounts s={s} />}
           {section === "recursos" && <Resources sys={sys.data} error={sys.error} />}
           {section === "motor" && <Engine developer={!!s.draft?.developerMode} />}
           {section === "actualizaciones" && <Updates />}

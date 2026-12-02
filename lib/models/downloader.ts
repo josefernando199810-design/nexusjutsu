@@ -13,6 +13,12 @@ export const DAMAGED_MESSAGE = "El archivo descargado está dañado (la suma de 
 const MAX_REDIRECTS = 5;
 const SPEED_WINDOW_MS = 5000;
 
+/** Mensaje cuando Hugging Face rechaza un repo de acceso condicionado (sin licencia aceptada o sin token). */
+export function gatedMessage(fileUrl: string): string {
+  const [owner, repo] = new URL(fileUrl).pathname.split("/").filter(Boolean);
+  return `Este modelo requiere aceptar su licencia en Hugging Face. Abre https://huggingface.co/${owner}/${repo}, acepta las condiciones con tu cuenta y guarda tu token en Configuración.`;
+}
+
 /** Error que no se arregla reintentando (hash, espacio, servidor que rechaza, host no permitido). */
 class FatalError extends Error {}
 
@@ -268,11 +274,13 @@ export class DownloadManager {
     }
   }
 
-  private async request(url: string, offset: number, etag: string | undefined, signal: AbortSignal): Promise<Response> {
+  private async request(url: string, offset: number, etag: string | undefined, signal: AbortSignal, token: string | null): Promise<Response> {
     let target = new URL(url);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
       if (!this.env.isUrlAllowed(target)) throw new FatalError(`Descarga bloqueada: ${target.protocol}//${target.hostname} no está en la lista de servidores permitidos (solo https y Hugging Face).`);
       const headers: Record<string, string> = { "Accept-Encoding": "identity", "User-Agent": "Nexusjutsu" };
+      // El token viaja solo a huggingface.co; se comprueba el host en cada salto (los CDN y otros hosts nunca lo reciben).
+      if (token && this.env.isTokenHost(target)) headers.Authorization = `Bearer ${token}`;
       if (offset > 0) { headers.Range = `bytes=${offset}-`; if (etag) headers["If-Range"] = etag; }
       const res = await fetch(target, { headers, redirect: "manual", signal });
       const location = res.headers.get("location");
@@ -292,15 +300,17 @@ export class DownloadManager {
     if (offset > file.sizeBytes) { await rm(part, { force: true }); offset = 0; }
     if (offset > 0 && offset === file.sizeBytes) { const h = createHash("sha256"); await this.rehash(part, offset, signal, h); await this.finalize(job, file, dest, part, h.digest("hex")); return; }
 
-    let res = await this.request(file.url, offset, offset > 0 ? this.etags[dest] : undefined, signal);
+    const token = await this.env.getHfToken();
+    let res = await this.request(file.url, offset, offset > 0 ? this.etags[dest] : undefined, signal, token);
     if (res.status === 416) { // el rango pedido no es válido: se reinicia
       await res.body?.cancel().catch(() => {});
       await rm(part, { force: true });
       offset = 0;
-      res = await this.request(file.url, 0, undefined, signal);
+      res = await this.request(file.url, 0, undefined, signal, token);
     }
     if (res.status !== 200 && res.status !== 206) {
       await res.body?.cancel().catch(() => {});
+      if ((res.status === 401 || res.status === 403) && job.model.gated) throw new FatalError(gatedMessage(file.url));
       const message = `El servidor rechazó la descarga de ${file.filename} (HTTP ${res.status}).`;
       if (res.status === 408 || res.status === 429 || res.status >= 500) throw new Error(message);
       throw new FatalError(message);

@@ -88,6 +88,11 @@
 .license-regions { display: flex; gap: 8px; align-items: flex-start; color: var(--warn); }
 .license-regions svg { flex: none; margin-top: 2px; }
 .license-regions.is-blocked { color: var(--danger); }
+.model-gated { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--r-md); background: var(--warn-bg); border: 1px solid rgb(255 181 71 / 0.28); font-size: var(--fs-sm); color: var(--text-2); }
+.model-gated > svg { flex: none; margin-top: 2px; color: var(--warn); }
+.model-gated > div { display: grid; gap: 6px; min-width: 0; justify-items: start; }
+.model-gated strong { color: var(--text); }
+.model-gated a:not(.btn) { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
 .model-progress { display: grid; gap: 6px; }
 .model-progress-row { display: flex; justify-content: space-between; gap: 12px; color: var(--text-2); font-size: var(--fs-sm); }
 .model-actions { display: flex; flex-wrap: wrap; gap: 8px; }
