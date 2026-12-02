@@ -16,3 +16,5 @@ release
 # Escritorio
 build/server
 build/app
+__pycache__/
+*.pyc
