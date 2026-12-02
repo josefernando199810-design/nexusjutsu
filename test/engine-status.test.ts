@@ -25,7 +25,7 @@ async function withEnv(values: Partial<Record<(typeof KEYS)[number], string>>, r
   }
 }
 
-test("sin NEXUSJUTSU_MANAGED_ENGINE el estado es external y refleja si ComfyUI responde", async () => {
+test("sin NEXUSJUTSU_MANAGED_ENGINE el estado es external si ComfyUI responde y stopped si no", async () => {
   const server = http.createServer((_request, response) => response.end(JSON.stringify({ system: { comfyui_version: "0.41.2" } })));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
@@ -36,7 +36,7 @@ test("sin NEXUSJUTSU_MANAGED_ENGINE el estado es external y refleja si ComfyUI r
   server.close();
   await withEnv({ COMFYUI_URL: url }, async () => {
     const status = await getEngineStatus();
-    assert.equal(status.state, "external");
+    assert.equal(status.state, "stopped"); // sin respuesta no se presenta como conectado
     assert.match(status.message!, /No se puede conectar/);
   });
 });

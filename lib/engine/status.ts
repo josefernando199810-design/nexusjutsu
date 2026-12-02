@@ -20,7 +20,7 @@ async function externalStatus(): Promise<EngineStatus> {
   } catch {
     // sin respuesta
   }
-  return { state: "external", message: `No se puede conectar con el ComfyUI externo en ${url}. Arráncalo a mano o configura COMFYUI_URL.`, version: null, url };
+  return { state: "stopped", message: `No se puede conectar con el ComfyUI externo en ${url}. Arráncalo a mano o configura COMFYUI_URL.`, version: null, url };
 }
 
 export async function getEngineStatus(): Promise<EngineStatus> {
