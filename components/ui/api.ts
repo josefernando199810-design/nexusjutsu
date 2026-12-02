@@ -7,9 +7,12 @@ import { useCallback, useEffect, useState } from "react";
 
 export class ApiFailure extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  /** Cuerpo JSON de la respuesta de error (p. ej. recommendedModelId o warnings). */
+  data: Record<string, unknown>;
+  constructor(message: string, status: number, data: Record<string, unknown> = {}) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
 
@@ -25,13 +28,15 @@ async function parse<T>(res: Response): Promise<T> {
   const type = res.headers.get("content-type") ?? "";
   if (!res.ok) {
     let message = describeStatus(res.status);
+    let data: Record<string, unknown> = {};
     if (type.includes("application/json")) {
       try {
         const body = (await res.json()) as { error?: unknown };
+        if (body && typeof body === "object") data = body as Record<string, unknown>;
         if (typeof body.error === "string" && body.error.trim()) message = body.error;
       } catch { /* cuerpo vacío o no JSON */ }
     }
-    throw new ApiFailure(message, res.status);
+    throw new ApiFailure(message, res.status, data);
   }
   if (res.status === 204) return undefined as T;
   if (!type.includes("application/json")) throw new ApiFailure("La respuesta del servicio no tiene el formato esperado.", res.status);

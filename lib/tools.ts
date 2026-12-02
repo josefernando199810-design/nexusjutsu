@@ -72,7 +72,7 @@ export function computeTools({ region, catalog, installed, bound = () => true, e
       if (definition.legacy && jobKindUsesH3(definition.legacy) && h3Blocked(region)) {
         return { ...base, availability: "blocked-region", reason: H3_BLOCKED_MESSAGE, models: [] };
       }
-      return { ...base, availability: "unavailable", reason: INTEGRATING, models: [] };
+      return { ...base, availability: "unavailable", reason: UNCONNECTED_REASON[id] ?? INTEGRATING, models: [] };
     }
     const allowed = candidates.filter((model) => allowedInRegion(model.license, region));
     if (allowed.length === 0) return { ...base, availability: "blocked-region", reason: "La licencia de los modelos de esta herramienta no permite usarlos en tu región.", models: [] };
