@@ -83,7 +83,7 @@ export function ResultStage({ generation, reference, image, outputKind, onCancel
     return (
       <div className="stage-card stage-idle">
         {reference ? (
-          <div className="stage-media"><Media src={reference.url} kind={reference.kind} alt="Referencia" /></div>
+          <div className="stage-media"><Media src={reference.url} kind={reference.kind === "video" ? "video" : "image"} alt="Referencia" /></div>
         ) : (
           <div className="stage-placeholder">
             <img src={image.src} alt="" aria-hidden="true" />

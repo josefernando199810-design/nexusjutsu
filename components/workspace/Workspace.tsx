@@ -4,13 +4,13 @@
 // instrucciones y ajustes) con el botón Generar siempre visible; a la derecha la vista previa y el resultado.
 // Todo lo que muestra sale de la API: si una herramienta no está disponible se dice y no se simula nada.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import type { CatalogItem, Character, DownloadInfo, Generation, Profile, Settings, ToolId, ToolInfo } from "../../lib/contracts.ts";
 import { PROFILES } from "../../lib/contracts.ts";
-import { api, characterPhotoUrl, errorText, generationFileUrl, useRemote } from "../ui/api.ts";
+import { api, ApiFailure, characterPhotoUrl, errorText, generationFileUrl, useRemote } from "../ui/api.ts";
 import { Icon } from "../ui/icons.tsx";
-import { Bar, Chip, LinkButton, Notice, Segmented } from "../ui/kit.tsx";
+import { Bar, Chip, LinkButton, Notice, Segmented, Toggle } from "../ui/kit.tsx";
 import {
   COMPAT_LABEL, COMPAT_ORDER, COMPAT_SHORT, COMPAT_TONE, INSTALL_LABEL, PROFILE_HINT, PROFILE_LABEL, TOOL_NAME,
   formatBytes, isActiveStage, percent, toolName,
@@ -18,12 +18,40 @@ import {
 import { mainOutput } from "../library/media.tsx";
 import { GenerationThumb } from "../library/media.tsx";
 import { WORKSPACES, type WorkspaceKind } from "./routes.ts";
-import { DURATION_OPTIONS, FORMAT_OPTIONS, QUALITY_OPTIONS, TOOL_SPECS, type SlotSpec } from "./tool-specs.ts";
+import { DURATION_OPTIONS, FORMAT_OPTIONS, QUALITY_OPTIONS, TOOL_SPECS, type SlotSpec, type ToolSpec } from "./tool-specs.ts";
 import { Dropzone, type Reference } from "./Dropzone.tsx";
+import { PeoplePicker, type DetectionState, type PersonChoice } from "./PeoplePicker.tsx";
 import { ResultStage } from "./ResultStage.tsx";
 
 type Quality = (typeof QUALITY_OPTIONS)[number]["value"];
-type Duration = (typeof DURATION_OPTIONS)[number]["value"];
+type Duration = string;
+type OptionValues = Record<string, string | boolean>;
+type Check = {
+  modelId: string; modelName: string; explanation: string; warnings: string[];
+  translation: { needed: boolean; translator: string | null; note: string | null };
+};
+type MediaHint = { width?: number; height?: number; seconds?: number };
+
+const initialOptions = (spec: ToolSpec): OptionValues => Object.fromEntries((spec.options ?? []).map((o) => [o.key, o.initial]));
+
+/** Tamaño (y duración) del archivo de referencia, leídos en el navegador para la comprobación previa. */
+function readMedia(ref: Reference | null): Promise<MediaHint> {
+  if (!ref || ref.kind === "audio") return Promise.resolve({});
+  return new Promise((resolve) => {
+    if (ref.kind === "video") {
+      const video = document.createElement("video");
+      video.preload = "metadata";
+      video.onloadedmetadata = () => resolve({ width: video.videoWidth, height: video.videoHeight, seconds: Number.isFinite(video.duration) ? video.duration : undefined });
+      video.onerror = () => resolve({});
+      video.src = ref.url;
+    } else {
+      const image = new Image();
+      image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
+      image.onerror = () => resolve({});
+      image.src = ref.url;
+    }
+  });
+}
 type Format = (typeof FORMAT_OPTIONS)[number]["value"] | "original";
 
 let refCounter = 0;
@@ -80,6 +108,15 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
   const [seed, setSeed] = useState("");
   const [negative, setNegative] = useState("");
   const [variations, setVariations] = useState("1");
+  const [options, setOptions] = useState<OptionValues>(() => initialOptions(spec));
+  const [detection, setDetection] = useState<DetectionState>(null);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [choices, setChoices] = useState<Record<number, PersonChoice>>({});
+  const [peopleError, setPeopleError] = useState<string | null>(null);
+  const [check, setCheck] = useState<Check | null>(null);
+  const [checkError, setCheckError] = useState<{ message: string; recommendedModelId: string | null } | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const characters = useRemote<Character[]>(spec.people === "many" ? "/api/characters" : null);
 
   const [current, setCurrent] = useState<Generation | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -89,8 +126,13 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
 
   // Cambiar de herramienta conserva las referencias compatibles y reinicia el formato.
   useEffect(() => {
-    setFormat(TOOL_SPECS[toolId].format ? "16:9" : "original");
+    const next = TOOL_SPECS[toolId];
+    setFormat(next.format ? "16:9" : "original");
     setManualModel(null);
+    setOptions(initialOptions(next));
+    if (next.durations && !next.durations.some((d) => d.value === duration)) setDuration(next.durations[0].value);
+    setSelected([]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [toolId]);
 
   // Libera las URL locales de las vistas previas al salir.
@@ -145,7 +187,8 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
   // Modelos de esta herramienta.
   const models = useMemo(() => {
     const list = catalog.data ?? [];
-    return list.filter((m) => (tool?.models.includes(m.id) ?? false) || m.tasks.includes(toolId))
+    // Solo los modelos con flujo conectado (los que /api/tools lista para esta herramienta).
+    return list.filter((m) => (tool ? tool.models.includes(m.id) : m.tasks.includes(toolId)))
       .sort((a, b) => COMPAT_ORDER.indexOf(a.compatibility) - COMPAT_ORDER.indexOf(b.compatibility));
   }, [catalog.data, tool, toolId]);
   const autoModel = pickModel(models, profile);
@@ -180,6 +223,56 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
     if (slot.required && n === 0) missing.push(slot.label.toLowerCase());
   }
   if (spec.prompt === "required" && !prompt.trim()) missing.push("las instrucciones");
+  if (spec.people === "many") {
+    if (!selected.length) missing.push("las personas que sustituir (detecta y marca al menos una)");
+    for (const index of selected) if (!choices[index]?.file && !choices[index]?.characterId) missing.push(`la foto de la persona ${index + 1}`);
+  }
+  const videoRef = refs.video?.[0] ?? null;
+  const durationSeconds = spec.duration ? Number(duration) : null;
+
+  // La detección vale para el vídeo y los ajustes con los que se hizo.
+  const detectionKey = `${videoRef?.key ?? ""}|${format}|${quality}|${durationSeconds ?? ""}|${toolId}`;
+  const lastDetectionKey = useRef(detectionKey);
+  useEffect(() => {
+    if (lastDetectionKey.current !== detectionKey) {
+      lastDetectionKey.current = detectionKey;
+      setDetection(null);
+      setSelected([]);
+    }
+  }, [detectionKey]);
+  const onDetection = useCallback((next: DetectionState) => setDetection(next), []);
+  const onPeopleError = useCallback((message: string | null) => setPeopleError(message), []);
+
+  function paramsJson() {
+    const typed: Record<string, number | boolean> = {};
+    for (const o of spec.options ?? []) typed[o.key] = o.type === "toggle" ? Boolean(options[o.key]) : Number(options[o.key]);
+    return JSON.stringify({
+      quality, ...(spec.duration ? { durationSeconds: Number(duration) } : {}), format,
+      ...(seed.trim() ? { seed: Number(seed) } : {}), ...(negative.trim() ? { negativePrompt: negative.trim() } : {}), variations: Number(variations), options: typed,
+    });
+  }
+
+  // Comprobación previa (modelo, memoria y traducción), sin esperar a pulsar Generar.
+  const firstMediaRef = spec.slots.map((s) => refs[s.id]?.[0]).find((r) => r && r.kind !== "audio") ?? null;
+  const checkKey = JSON.stringify([toolId, manualModel, profile, quality, duration, format, variations, firstMediaRef?.key ?? null, prompt.trim().length > 0, options]);
+  useEffect(() => {
+    if (!tool || tool.availability !== "available") { setCheck(null); setCheckError(null); return; }
+    let alive = true;
+    const timer = setTimeout(async () => {
+      const media = await readMedia(firstMediaRef);
+      try {
+        const result = await api.post<Check>("/api/generations/check", { tool: toolId, modelId: manualModel ?? undefined, profile, prompt: prompt.trim(), params: JSON.parse(paramsJson()), media });
+        if (!alive) return;
+        setCheck(result); setCheckError(null); setConfirmed(false);
+      } catch (err) {
+        if (!alive) return;
+        setCheck(null);
+        setCheckError({ message: errorText(err), recommendedModelId: err instanceof ApiFailure && typeof err.data.recommendedModelId === "string" ? err.data.recommendedModelId : null });
+      }
+    }, 500);
+    return () => { alive = false; clearTimeout(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkKey, tool?.availability]);
 
   let block: { tone: "info" | "warn" | "danger"; title: string; text: string; action?: React.ReactNode } | null = null;
   if (tools.error) block = { tone: "warn", title: "No se pudo comprobar esta herramienta", text: tools.error };
@@ -205,7 +298,9 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
   }
 
   const compatWarning = chosen && (chosen.compatibility === "not-recommended" || chosen.compatibility === "incompatible") ? chosen : null;
-  const canGenerate = !block && !!tool && missing.length === 0 && !submitting && chosen?.compatibility !== "incompatible";
+  const needsConfirm = (check?.warnings.length ?? 0) > 0;
+  const canGenerate = !block && !!tool && missing.length === 0 && !submitting && chosen?.compatibility !== "incompatible" && !checkError && (!needsConfirm || confirmed);
+  const recommended = checkError?.recommendedModelId ? (catalog.data ?? []).find((m) => m.id === checkError.recommendedModelId) ?? null : null;
 
   async function generate() {
     if (!canGenerate || !tool) return;
@@ -215,17 +310,31 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
     form.set("modelId", manualModel ?? chosen?.id ?? "");
     form.set("profile", profile);
     form.set("prompt", prompt.trim());
-    form.set("params", JSON.stringify({
-      quality, ...(spec.duration ? { durationSeconds: Number(duration) } : {}), format,
-      ...(seed.trim() ? { seed: Number(seed) } : {}), ...(negative.trim() ? { negativePrompt: negative.trim() } : {}), variations: Number(variations),
-    }));
+    form.set("params", paramsJson());
+    if (needsConfirm && confirmed) form.set("confirmWarnings", "true");
     if (character) form.set("characterIds", JSON.stringify([character.id]));
     if (fromId) form.set("fromGeneration", fromId);
-    for (const slot of spec.slots) {
-      for (const r of refs[slot.id] ?? []) {
-        if (r.source === "file") form.append(`input.${slot.id}`, r.file, r.file.name);
-        else form.append(`ref.${slot.id}`, `${r.generationId}/${r.fileName}`);
+    const append = (slotId: string, r: Reference) => {
+      if (r.source === "file") form.append(`input.${slotId}`, r.file, r.file.name);
+      else form.append(`ref.${slotId}`, `${r.generationId}/${r.fileName}`);
+    };
+    const chosenPeople = detection?.data ? selected : [];
+    if (chosenPeople.length && detection) {
+      form.set("detectionId", detection.generation.id);
+      if (spec.people === "many") {
+        form.set("persons", JSON.stringify(chosenPeople.map((index) => ({ index, ...(choices[index]?.characterId && !choices[index]?.file ? { characterId: choices[index].characterId } : {}) }))));
+        for (const index of chosenPeople) { const file = choices[index]?.file; if (file) append(`person_${index}`, file); }
+      } else {
+        // Una persona: la foto del hueco «persona» (o el personaje guardado) es la de la persona elegida.
+        const index = chosenPeople[0];
+        form.set("persons", JSON.stringify([{ index, ...(character && !refs.person?.length ? { characterId: character.id } : {}) }]));
+        const photo = refs.person?.[0];
+        if (photo) append(`person_${index}`, photo);
       }
+    }
+    for (const slot of spec.slots) {
+      if (chosenPeople.length && slot.id === "person") continue;
+      for (const r of refs[slot.id] ?? []) append(slot.id, r);
     }
     try {
       const g = await api.post<Generation>("/api/generations", form);
@@ -233,6 +342,10 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
       recent.reload();
     } catch (err) {
       setSubmitError(errorText(err));
+      if (err instanceof ApiFailure && Array.isArray(err.data.warnings)) {
+        setCheck((prev) => prev ? { ...prev, warnings: err.data.warnings as string[] } : prev);
+        setConfirmed(false);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -266,7 +379,7 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
     });
   }
 
-  const firstRef = spec.slots.map((s) => refs[s.id]?.[0]).find(Boolean) ?? null;
+  const firstRef = (spec.slots.map((s) => refs[s.id]?.[0]).find((r) => r && r.kind !== "audio") ?? null) as (Reference & { kind: "image" | "video" }) | null;
   const recentHere = (recent.data ?? []).filter((g) => (route.tools as string[]).includes(g.tool)).slice(0, 8);
   const generateLabel = submitting ? "Enviando…" : current && isActiveStage(current.stage) ? "Generar otra" : "Generar";
 
@@ -324,7 +437,7 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
                   <Chip tone={COMPAT_TONE[chosen.compatibility]} dot>{COMPAT_SHORT[chosen.compatibility]}</Chip>
                 </div>
               ) : (
-                <p className="field-hint">{models.length ? "Ningún modelo de esta herramienta está instalado todavía." : catalog.loading ? "Buscando modelos…" : "No hay modelos para esta herramienta en el catálogo."}</p>
+                <p className="field-hint">{models.some((m) => m.install.state === "installed") ? "Ningún modelo instalado de esta herramienta es compatible con tu equipo." : models.length ? "Ningún modelo de esta herramienta está instalado todavía." : catalog.loading ? "Buscando modelos…" : "No hay modelos para esta herramienta en el catálogo."}</p>
               )}
               {models.length > 0 && (
                 <button type="button" className="btn btn-quiet btn-sm disclosure" aria-expanded={showModels} onClick={() => setShowModels((v) => !v)}>
@@ -378,6 +491,22 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
             </div>
           )}
 
+          {spec.people && tool?.availability === "available" && (
+            <div className="ws-block">
+              <h2 className="ws-step">Personas</h2>
+              <PeoplePicker
+                mode={spec.people} tool={toolId} video={videoRef}
+                settings={{ format, quality, durationSeconds }}
+                detection={detection} onDetection={onDetection}
+                selected={selected} onSelected={setSelected}
+                choices={choices} onChoice={(index, choice) => setChoices((prev) => ({ ...prev, [index]: choice }))}
+                characters={characters.data ?? []} onError={onPeopleError}
+              />
+              {peopleError && <p className="field-error" role="alert">{peopleError}</p>}
+              {spec.people === "one" && selected.length > 0 && !refs.person?.length && !character && <p className="field-hint">Añade arriba la foto (o el personaje) que sustituirá a la persona elegida.</p>}
+            </div>
+          )}
+
           {spec.prompt !== "none" && (
             <div className="ws-block">
               <label className="ws-step" htmlFor="ws-prompt">Instrucciones<span className="optional">{spec.prompt === "optional" ? " · opcional" : ""}</span></label>
@@ -400,12 +529,19 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
           <div className="ws-block">
             <h2 className="ws-step">Resultado</h2>
             <Segmented label="Calidad" value={quality} options={QUALITY_OPTIONS.map((o) => ({ value: o.value, label: o.label, hint: o.hint }))} onChange={setQuality} />
-            {spec.duration && <Segmented label="Duración" value={duration} options={DURATION_OPTIONS.map((o) => ({ ...o }))} onChange={setDuration} />}
-            <Segmented
-              label="Formato" value={format}
-              options={[...(spec.format ? [] : [{ value: "original" as Format, label: "Original" }]), ...FORMAT_OPTIONS.map((o) => ({ value: o.value as Format, label: o.label }))]}
-              onChange={setFormat}
-            />
+            {spec.duration && <Segmented label={spec.people ? "Duración (desde el principio del vídeo)" : "Duración"} value={duration} options={(spec.durations ?? DURATION_OPTIONS).map((o) => ({ ...o }))} onChange={setDuration} />}
+            {spec.format && (
+              <Segmented
+                label="Formato" value={format}
+                options={[...(spec.slots.some((s) => s.accept !== "audio" && s.required) ? [{ value: "original" as Format, label: "Original" }] : []), ...FORMAT_OPTIONS.map((o) => ({ value: o.value as Format, label: o.label }))]}
+                onChange={setFormat}
+              />
+            )}
+            {(spec.options ?? []).map((o) => o.type === "choice" ? (
+              <Segmented key={o.key} label={o.label} value={String(options[o.key] ?? o.initial)} options={o.choices.map((c) => ({ ...c, hint: o.hint }))} onChange={(v) => setOptions((prev) => ({ ...prev, [o.key]: v }))} />
+            ) : (
+              <Toggle key={o.key} label={o.label} hint={o.hint} checked={Boolean(options[o.key] ?? o.initial)} onChange={(v) => setOptions((prev) => ({ ...prev, [o.key]: v }))} />
+            ))}
           </div>
 
           <details className="advanced">
@@ -438,6 +574,27 @@ export function Workspace({ kind }: { kind: WorkspaceKind }) {
                 ? `${compatWarning.name} no es compatible con tu equipo. Elige otro modelo.`
                 : `${compatWarning.name} no está recomendado para tu equipo: puede ir lento o fallar.`}
             </p>
+          )}
+          {spec.disclaimer && <p className="gen-hint">{spec.disclaimer}</p>}
+          {check?.translation.needed && (
+            <p className="gen-hint">{check.translation.translator ? "La instrucción se traducirá al inglés en tu equipo antes de generar; verás la traducción en la biblioteca." : check.translation.note}</p>
+          )}
+          {checkError && !block && (
+            <div className="gen-warn is-danger" role="alert">
+              <Icon name="alert" size={16} />
+              <span>{checkError.message}{recommended && recommended.install.state !== "installed" && (
+                <> <button type="button" className="btn btn-quiet btn-sm" onClick={() => startDownload(recommended)}><Icon name="download" size={16} />Descargar {recommended.name}</button></>
+              )}</span>
+            </div>
+          )}
+          {needsConfirm && check && (
+            <div className="gen-confirm">
+              {check.warnings.map((w) => <p key={w} className="gen-warn"><Icon name="alert" size={16} />{w}</p>)}
+              <label className="gen-confirm-check">
+                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+                <span>Entiendo el aviso y quiero generar igualmente</span>
+              </label>
+            </div>
           )}
           {submitError && <p className="gen-warn is-danger" role="alert"><Icon name="alert" size={16} />{submitError}</p>}
           {!block && missing.length > 0 && <p className="gen-hint">Falta: {missing.join(", ")}.</p>}

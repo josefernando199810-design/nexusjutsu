@@ -92,6 +92,10 @@ jobs:
             --out-dir workflows/tools \
             --report artifacts/conversion-report.json
 
+      - name: Enlazar las herramientas con entradas de ejemplo (lib/tools)
+        # Los mismos grafos que enviará la app: plantilla + archivos, textos, tamaño, duración, semilla y guardado.
+        run: node --experimental-strip-types tools/workflows/bind_samples.ts artifacts/bound
+
       - name: Validar los grafos contra ComfyUI
         id: validate
         run: |
@@ -99,7 +103,7 @@ jobs:
           python tools/workflows/validate_graphs.py \
             --base-url http://127.0.0.1:8188 \
             --comfy-dir ComfyUI \
-            --new workflows/tools \
+            --new workflows/tools artifacts/bound \
             --legacy workflows workflows/picture \
             --report-dir artifacts/validation
           echo "status=$?" >> "$GITHUB_OUTPUT"
@@ -142,7 +146,7 @@ jobs:
         # también en el registro (tar.gz en base64 entre marcadores) para poder recuperarlos con la API de registros.
         run: |
           echo "NX-GRAFOS-INICIO"
-          tar -czf - workflows/tools artifacts/conversion-report.json artifacts/validation 2>/dev/null | base64 -w 3000
+          tar -czf - workflows/tools artifacts/bound artifacts/conversion-report.json artifacts/validation 2>/dev/null | base64 -w 3000
           echo "NX-GRAFOS-FIN"
 
       - uses: actions/upload-artifact@v4
@@ -158,4 +162,97 @@ jobs:
         if: steps.validate.outputs.status != '0'
         run: |
           echo "La validación de grafos terminó con código ${{ steps.validate.outputs.status }}: revisa el resumen y el artefacto comfy-validation."
+          exit 1
+
+  # Evidencia de generación REAL: modelos pequeños descargados de Hugging Face (sha256 verificado con lib/models) y
+  # ejecutados en CPU con el mismo código de lib/tools que usa la app. Sin GPU no se prueban los modelos grandes.
+  generacion-real-cpu:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Instalar ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: Leer la versión fijada de ComfyUI
+        run: |
+          mkdir -p artifacts/real
+          node --experimental-strip-types tools/workflows/print_engine_config.ts > artifacts/engine-config.json
+          echo "COMFYUI_TAG=$(python -c "import json;print(json.load(open('artifacts/engine-config.json'))['comfyuiTag'])")" >> "$GITHUB_ENV"
+
+      - name: Clonar ComfyUI en la versión fijada
+        run: git clone --depth 1 --branch "$COMFYUI_TAG" https://github.com/comfyanonymous/ComfyUI.git ComfyUI
+
+      - name: Instalar torch (CPU) y los requisitos de ComfyUI
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install -r ComfyUI/requirements.txt
+
+      - name: Arrancar ComfyUI (CPU)
+        run: |
+          cd ComfyUI
+          nohup python main.py --cpu --listen 127.0.0.1 --port 8188 --disable-auto-launch > ../artifacts/real/comfyui.log 2>&1 &
+          for attempt in $(seq 1 120); do
+            if curl -sf http://127.0.0.1:8188/system_stats > /dev/null; then echo "ComfyUI listo tras ${attempt} intentos"; exit 0; fi
+            sleep 5
+          done
+          echo "ComfyUI no arrancó a tiempo"; tail -n 80 ../artifacts/real/comfyui.log; exit 1
+
+      - name: Generar de verdad (Real-ESRGAN, BiRefNet, RIFE)
+        id: real
+        env:
+          COMFYUI_URL: http://127.0.0.1:8188
+        run: |
+          set +e
+          node --experimental-strip-types tools/workflows/real_cpu.ts --comfy-dir ComfyUI --out artifacts/real
+          echo "status=$?" >> "$GITHUB_OUTPUT"
+          exit 0
+
+      - name: Resumen de la generación real
+        if: always()
+        run: |
+          {
+            echo "## Generación real en CPU con ComfyUI ${COMFYUI_TAG}"
+            echo
+            cat artifacts/real/resumen.md 2>/dev/null || echo "_No se llegó a generar._"
+            echo
+            echo "Modelos descargados y verificados (sha256 del catálogo):"
+            python - <<'PY'
+          import json, pathlib
+          path = pathlib.Path("artifacts/real/resultados.json")
+          if path.exists():
+              for item in json.loads(path.read_text()).get("downloads", []):
+                  print(f"- `{item['file']}` ({item['bytes']} bytes) sha256 `{item['sha256']}`")
+          PY
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Volcar los resultados en el registro
+        if: always()
+        run: |
+          echo "NX-RESULTADOS-INICIO"
+          tar -czf - artifacts/real --exclude=comfyui.log 2>/dev/null | base64 -w 3000
+          echo "NX-RESULTADOS-FIN"
+          tail -n 60 artifacts/real/comfyui.log || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: generacion-real-cpu
+          path: artifacts/real/
+          if-no-files-found: warn
+
+      - name: Fallar si alguna generación real falló
+        if: steps.real.outputs.status != '0'
+        run: |
+          echo "Alguna generación real falló: revisa el resumen y artifacts/real/resultados.json."
           exit 1

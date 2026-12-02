@@ -162,3 +162,33 @@
   .ws-right { overflow: visible; }
   .stage-media > img, .stage-media > video { max-height: 70vh; }
 }
+
+/* Audio de referencia (baile desde música). */
+.slot-body.is-audio.has-items { grid-template-columns: 1fr; }
+.ref-audio { aspect-ratio: auto; display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 6px 12px; padding: 12px 48px 12px 12px; background: var(--surface-2); border: 1px solid var(--line-2); }
+.ref-audio figcaption { position: static; padding: 0; background: none; color: var(--text); font-size: var(--fs-sm); }
+.ref-audio audio { grid-column: 1 / -1; width: 100%; height: 36px; }
+.ref-audio-icon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--brand-soft); color: #dfe3ff; }
+
+/* Detección y elección de personas. */
+.people { display: grid; gap: 12px; }
+.people-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.people-head > div { display: grid; gap: 4px; min-width: 0; }
+.people-head span { color: var(--text-2); font-size: var(--fs-sm); }
+.people-head .btn { flex: none; }
+.people-frame { position: relative; width: 100%; border-radius: var(--r-md); overflow: hidden; background: #000; border: 1px solid var(--line-2); }
+.people-frame > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.people-mask { position: absolute; inset: 0; background: rgb(76 141 255 / 0.45); mask-size: 100% 100%; -webkit-mask-size: 100% 100%; mask-mode: luminance; pointer-events: none; }
+.people-box { position: absolute; border: 2px solid rgb(255 255 255 / 0.75); border-radius: 6px; background: rgb(5 7 15 / 0.12); padding: 0; min-width: 24px; min-height: 24px; transition: border-color var(--t-fast), background var(--t-fast); }
+.people-box b { position: absolute; top: -2px; left: -2px; min-width: 26px; height: 26px; padding: 0 6px; border-radius: 6px 0 8px 0; display: grid; place-items: center; background: rgb(5 7 15 / 0.85); color: #fff; font-size: var(--fs-sm); }
+.people-box:hover { border-color: var(--blue-2); }
+.people-box.on { border-color: var(--blue-2); background: rgb(47 107 255 / 0.12); box-shadow: 0 0 0 2px rgb(47 107 255 / 0.4); }
+.people-box.on b { background: var(--blue); }
+.people-box:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.people-choices { display: grid; gap: 14px; }
+.people-choice { padding: 12px; border-radius: var(--r-md); background: var(--surface-1); border: 1px solid var(--line); }
+
+/* Avisos de memoria que hay que confirmar antes de generar. */
+.gen-confirm { display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--warn-bg); }
+.gen-confirm-check { display: flex; gap: 10px; align-items: center; font-size: var(--fs-sm); color: var(--text); cursor: pointer; }
+.gen-confirm-check input { width: 18px; height: 18px; accent-color: var(--blue); }

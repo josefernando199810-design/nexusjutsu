@@ -26,7 +26,9 @@ test("hay una herramienta por cada TOOL_ID, con nombre y descripción en españo
 
 test("sin catálogo todo está 'Se está integrando el modelo'", () => {
   const tools = computeTools({ region: "OTHER", catalog: [], installed: null });
-  assert.ok(tools.every((tool) => tool.availability === "unavailable" && tool.reason === INTEGRATING && tool.models.length === 0));
+  assert.ok(tools.every((tool) => tool.availability === "unavailable" && tool.reason && tool.models.length === 0));
+  assert.equal(tools.find((tool) => tool.id === "text-to-image")!.reason, INTEGRATING);
+  assert.match(tools.find((tool) => tool.id === "video-audio")!.reason!, /modelo local permitido/);
   assert.equal(INTEGRATING, "Se está integrando el modelo");
 });
 
