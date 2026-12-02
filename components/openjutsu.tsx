@@ -310,7 +310,7 @@ export function Openjutsu() {
     setBiggestOnly(s.biggestOnly); setKeepOutline(s.keepOutline); setPost(s.post); setDetailOn(s.detailOn); setDetail(s.detail); setToneOn(s.toneOn);
     setTone(s.tone); setTonePreset(s.tonePreset); setFaceStyle(s.faceStyle); setChunkSeconds(s.chunkSeconds); setSeed(s.seed);
     setClipSeconds(s.clipSeconds); setMotion(s.motion); setSteps(s.steps); setModel(s.model); setLoras(s.loras);
-    try { setWelcome(localStorage.getItem(WELCOME_KEY) !== "1"); } catch { setWelcome(true); }
+    // Nexusjutsu: la bienvenida técnica ya no se abre sola; el asistente nuevo está en /bienvenida.
     setDescriber(s.describer);
     setUseLoras(s.useLoras); setTextEncoder(s.textEncoder); setVideoVae(s.videoVae); setAudioVae(s.audioVae); setAcceleration(s.acceleration);
     setRestored(true);
@@ -705,8 +705,8 @@ export function Openjutsu() {
         <div className="brand">
           <span className="mark" aria-hidden>忍</span>
           <div>
-            <h1>Openjutsu</h1>
-            <p>Swap the people or things in any video. Open weights, on your own GPU.</p>
+            <h1>Modo clásico</h1>
+            <p>Funciones heredadas de Openjutsu mientras se trasladan a las nuevas herramientas.</p>
           </div>
         </div>
         <button className="secondary" disabled={!!run || submitting} onClick={() => setWelcome(true)}>Welcome &amp; models</button>
