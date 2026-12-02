@@ -101,7 +101,7 @@ export const TOOL_IDS = [
   "text-to-image", "image-to-image", "image-edit", "image-person-swap", "image-outfit", "image-background", "image-object-remove",
   "image-upscale", "image-face-restore",
   "text-to-video", "image-to-video", "video-to-video", "motion-transfer", "character-swap", "multi-character-swap",
-  "video-object", "video-background", "video-extend", "video-upscale", "video-face-fix", "video-interpolate", "video-audio",
+  "video-object", "video-background", "video-extend", "video-upscale", "video-face-fix", "video-interpolate", "video-audio", "music-to-dance",
 ] as const;
 export type ToolId = (typeof TOOL_IDS)[number];
 export type ToolAvailability = "available" | "needs-model" | "blocked-region" | "unavailable";

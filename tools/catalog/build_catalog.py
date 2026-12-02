@@ -334,7 +334,7 @@ entry(id="wan-animate-2-distill-int8", name="Wan-Animate-2 14B Distillation (int
       q=4, s=4, lic="wan-animate-2")
 entry(id="wan-dancer-14b-fp8", name="Wan-Dancer 14B (fp8)", vendor="Wan-AI (Alibaba)", family="Wan Dancer",
       description="Genera un vídeo de baile de tu personaje a partir de una foto y una canción (sin vídeo de referencia).",
-      tasks=["image-to-video"], template="video_wan_dancer",
+      tasks=["music-to-dance"], template="video_wan_dancer",
       files=[F("Comfy-Org/Wan-Dancer", "diffusion_models/wan2.2_dancer_14b_global_fp8_scaled.safetensors", "diffusion_models"),
              F("Comfy-Org/Wan-Dancer", "diffusion_models/wan2.2_dancer_14b_local_fp8_scaled.safetensors", "diffusion_models"),
              LIGHTX2V_I2V, UMT5_FP16, CLIP_H, WAN21_VAE_BF16],

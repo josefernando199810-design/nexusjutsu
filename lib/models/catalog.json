@@ -1691,7 +1691,7 @@
     "family": "Wan Dancer",
     "description": "Genera un vídeo de baile de tu personaje a partir de una foto y una canción (sin vídeo de referencia).",
     "tasks": [
-      "image-to-video"
+      "music-to-dance"
     ],
     "files": [
       {
