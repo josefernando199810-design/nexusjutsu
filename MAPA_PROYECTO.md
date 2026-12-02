@@ -1,27 +1,80 @@
-# MAPA DEL PROYECTO — Openjutsu (nexusjutsu)
+# MAPA DEL PROYECTO — Nexusjutsu
 
-Interfaz Next.js sobre ComfyUI para sustituir personajes y objetos en vídeo con modelos abiertos en GPU local (MiniMax H3, SAM 3.1, Qwen3‑VL y FLUX 3 Klein).
+Estudio local de imagen y vídeo con IA para Windows. Aplicación de escritorio (Electron) que lanza un servidor Next.js local y gestiona un ComfyUI propio. Código MIT, derivado de Openjutsu (D3voz). Estado y decisiones: [RELEVO.md](RELEVO.md). Contrato de datos y rutas: [docs/arquitectura/CONTRATO.md](docs/arquitectura/CONTRATO.md).
 
 ## Estructura
+
 | Ruta | Qué es |
 |---|---|
-| `app/page.tsx`, `app/layout.tsx`, `app/globals.css` | Página única y estilos (tema oscuro, acento #d6ff3f) |
-| `components/openjutsu.tsx` | Interfaz principal: modos, formulario, progreso, historial (1534 líneas, monolítica) |
-| `components/from-picture.tsx`, `object-placement.tsx`, `welcome.tsx` | Desde una imagen, editor de colocación, bienvenida y describidor |
-| `app/api/jobs/**` | Enviar trabajo, estado, cancelación (DELETE), eventos SSE y descarga de salidas |
-| `app/api/models`, `presets`, `setup`, `picture` | Listas de modelos de ComfyUI, presets de color, comprobación de nodos y modelos, flujo de *From picture* |
-| `lib/http.ts` | Seguridad: solo loopback o contraseña, CSRF, multipart en streaming, comprobación de firma de archivo |
-| `lib/comfy.ts` | Cliente @comfyorg/sdk, carga de workflows, subidas, liberación de entradas |
-| `lib/simple|advanced|object|montage|face|color|picture|model.ts` | Poda y configuración de cada workflow por título de nodo |
-| `lib/setup.ts` | Mapa de paquetes de nodos personalizados y carpetas de modelos |
-| `workflows/*.api.json`, `workflows/picture/*`, `workflows/build/*` | Grafos ComfyUI y sus generadores |
-| `test/*.test.ts` | 131 pruebas con `node --test` |
-| `start_openjutsu.bat`, `patch_proxy.py` | Arranque manual en Windows y parche de comfy-api-proxy 0.1.6 |
-| `tools/diagnostico/` | **Nuevo**: diagnóstico de hardware de solo lectura para Windows |
-| `docs/auditoria/` | **Nuevo**: informe de auditoría, capturas y maqueta de diseño |
+| `electron/` | Proceso principal (`main.ts`), lanzamiento del servidor (`servidor.ts`), carpeta de datos (`datos.ts`), seguridad (`seguridad.ts`), puente seguro (`preload.ts`) y pantalla de arranque (`splash.html`) |
+| `build/` | Empaquetado: `prepare-server.mjs` (servidor standalone en `build/server`), `prepare-app.mjs` (paquete mínimo de Electron en `build/app`), `installer.nsh` (páginas y desinstalador NSIS), iconos, `generate-proxy-lock.mjs` y la licencia del instalador |
+| `electron-builder.yml` | Instalador NSIS (`Nexusjutsu-Setup.exe`), versión portable, fusibles de Electron, publicación en GitHub |
+| `app/` | Páginas (`page.tsx`) y rutas API. Páginas: `/` (inicio), `/bienvenida`, `/crear-imagen`, `/crear-video`, `/control-movimiento`, `/sustituir-personajes`, `/editar-imagen`, `/editar-video`, `/biblioteca` (Mis generaciones), `/personajes`, `/proyectos`, `/modelos`, `/cola`, `/configuracion`, `/clasico` |
+| `app/api/` | `system`, `settings`, `tools`, `generations` (más `check`, `detect`, `retry`, `cancel`, `files`), `queue`, `characters`, `projects`, `catalog` y `downloads` (modelos), `engine`; y las heredadas `jobs`, `picture`, `models`, `setup`, `presets` |
+| `components/` | `shell` (menú y barra), `workspace` (espacio de trabajo: `tool-specs.ts`, `routes.ts`, selector de personas), `home`, `onboarding` (asistente de seis pasos), `library`, `characters`, `projects`, `models`, `queue`, `settings`, `ui` (kit, etiquetas, puente de escritorio), `styles`, `demo` (imágenes ilustrativas) y la interfaz heredada (`openjutsu.tsx`, `from-picture.tsx`, `object-placement.tsx`, `welcome.tsx`, `legacy/`) |
+| `lib/contracts.ts` | Tipos compartidos: herramientas (`TOOL_IDS`), catálogo, ajustes, generaciones, motor |
+| `lib/tools.ts` | Definición de las 23 herramientas y su disponibilidad (región + catálogo + modelos instalados + motor) |
+| `lib/tools/` | **Herramientas nuevas** (directo a ComfyUI): `bindings.ts` (enlace plantilla-modelo), `graph.ts`, `sizes.ts`, `aux-graphs.ts` (traducción y detección de personas), `client.ts` (cliente HTTP y WebSocket), `runner.ts`, `requests.ts`, `media.ts`, `image-size.ts`. Ver [docs/arquitectura/HERRAMIENTAS.md](docs/arquitectura/HERRAMIENTAS.md) |
+| `lib/engine/` | **Motor gestionado**: instalación verificada (`install.ts`, `download.ts`, `versions.ts`), supervisor con reinicios (`supervisor.ts`), estado (`status.ts`), rutas y registro, `free.ts` (liberar memoria), `nodes.ts` (nodos personalizados con commit fijado) y `proxy-lock.ts` (dependencias del proxy con hashes). Ver [docs/arquitectura/MOTOR.md](docs/arquitectura/MOTOR.md) |
+| `lib/models/` | **Administrador de modelos**: `catalog.json` (34 modelos verificados), `downloader.ts`, `state.ts`, `compat.ts`, `hashes.ts`, `hf-token.ts`, `service.ts` |
+| `lib/store/`, `lib/library/`, `lib/system/` | Datos JSON atómicos; generaciones, proyectos, vigilante de trabajos y servido de archivos; hardware y uso de recursos reales |
+| `lib/settings.ts`, `lib/characters.ts`, `lib/licensing.ts` | Ajustes, personajes y bloqueo por región/licencia |
+| `lib/http.ts`, `proxy.ts` | Seguridad de la API (token de sesión, contraseña opcional, CSRF) y control de acceso de todas las páginas |
+| `lib/comfy.ts`, `lib/simple|advanced|object|montage|face|color|picture|model.ts`, `lib/setup.ts` | **Heredados** (Openjutsu): cliente @comfyorg/sdk vía proxy y poda/configuración de cada workflow de H3 |
+| `workflows/` | Grafos heredados (`*.api.json`, `picture/`, `build/`) y `workflows/tools/` (15 plantillas oficiales convertidas; `VALIDACION.md`) |
+| `tools/` | `diagnostico/` (diagnóstico de PC de solo lectura), `workflows/` (conversor UI→API, validadores, instalación de nodos, pruebas con CPU), `catalog/` (generador del catálogo) |
+| `patch_proxy.py`, `start_nexusjutsu.bat` | Parche del proxy `comfy-api-proxy` 0.1.6 y arranque manual heredado (sin Electron) |
+| `.github/workflows/` | `ci.yml`, `windows.yml` (instalador, instalación en silencio, prueba de humo, desinstalación) y `comfy-validate.yml` (grafos contra ComfyUI real y generación en CPU) |
+| `test/` | Pruebas con `node --test` (más `tsc --noEmit`): `npm test` |
+| `docs/` | Manuales, requisitos, limitaciones, inventarios, arquitectura, seguridad, auditoría y capturas |
 
-## Flujo de ejecución
-Navegador → Next.js `127.0.0.1:3000` → comfy-api-proxy `:8189` → ComfyUI `:8188` (*From picture* va directo a `:8188`).
+## Flujos de ejecución
 
-## Arquitectura objetivo (propuesta, ver informe §7)
-Electron → Next.js interno más supervisor de ComfyUI portable, administrador de modelos, monitor y SQLite. Se reutilizan `lib/`, `app/api` y `workflows/`.
+### Arranque (aplicación de escritorio)
+```
+Nexusjutsu.exe (Electron)
+  └─ lanza el servidor Next.js standalone (resources/server) en 127.0.0.1, puerto libre, con token de sesión
+       └─ instrumentation.ts → supervisor de ComfyUI (si NEXUSJUTSU_MANAGED_ENGINE=1 y el motor está instalado)
+            ├─ ComfyUI portable  (127.0.0.1, puerto elegido en cada arranque)
+            └─ comfy-api-proxy   (127.0.0.1, puerto elegido en cada arranque)
+  └─ la ventana carga el servidor Next; el puente seguro (window.nexusjutsuDesktop) da selector de carpetas y actualizaciones
+```
+Los puertos preferidos son 8188 (ComfyUI) y 8189 (proxy); el supervisor exporta las direcciones reales en `COMFYUI_URL` y `COMFY_BASE_URL`, que el código lee en cada llamada. La instalación del motor la lanza el usuario (Configuración → Motor) y se verifica por SHA-256.
+
+### Herramientas nuevas (directo a ComfyUI)
+```
+Página de creación → POST /api/generations/check (avisos de memoria, traducción)
+                  → POST /api/generations (multipart)
+  lib/tools/requests.ts: resuelve modelo (perfil o manual), región, instalación
+  lib/tools/bindings.ts: plantilla oficial convertida + archivos de modelo + parámetros
+  lib/tools/runner.ts → lib/tools/client.ts → ComfyUI (/upload, /prompt, /ws, /history, /view, /free)
+  → copia a library/<id>/outputs, borra las subidas temporales y registra la Generation
+```
+La detección de personas (`POST /api/generations/detect`) usa el mismo camino con un grafo auxiliar de SAM 3.1.
+
+### Herramientas heredadas (vía proxy)
+```
+/clasico → /api/jobs, /api/picture, /api/setup, /api/models, /api/presets
+  → lib/comfy.ts (@comfyorg/sdk) → comfy-api-proxy → ComfyUI
+```
+(*Desde una imagen* va directo a ComfyUI.) Dependen de MiniMax H3 y de nodos personalizados; bloqueadas por región en EE. UU., UE, Reino Unido y Corea del Sur. `POST /api/jobs` también crea un registro de generación en la biblioteca.
+
+### Datos locales (`NEXUSJUTSU_DATA_DIR`)
+Por defecto `%LOCALAPPDATA%\Nexusjutsu\datos` (en desarrollo `./.nexusjutsu-data`):
+
+| Carpeta | Contenido |
+|---|---|
+| `db/*.json` | settings, generations, characters, projects, downloads (escritura atómica) |
+| `library/<generationId>/` | entradas y salidas de cada generación |
+| `characters/<characterId>/` | fotos de cada personaje |
+| `models/` | modelos (configurable) |
+| `engine/` | ComfyUI portable, proxy, `install.json`, `logs/engine.log` |
+| `logs/` | registros |
+
+Nada sale de `127.0.0.1` salvo las descargas de motor y modelos y las actualizaciones.
+
+## Compilación y despliegue
+`npm run build:next` (Next standalone + `build/server`) → `npm run build:electron` (`dist-electron`) → `npm run dist:win` (instalador y portable en `release/`). En GitHub Actions lo hace `windows.yml` y sube el artefacto `nexusjutsu-windows`.
+
+## Más información
+[README](README.md) · [Escritorio](docs/ESCRITORIO.md) · [Seguridad](docs/SEGURIDAD.md) · [Limitaciones](docs/LIMITACIONES.md) · [Informe de auditoría](docs/auditoria/INFORME_AUDITORIA.md) (antecedentes y propuesta original)
