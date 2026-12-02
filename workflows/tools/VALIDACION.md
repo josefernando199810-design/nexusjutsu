@@ -1,4 +1,6 @@
-# Validación contra ComfyUI v0.41.2 real (GitHub Actions, CPU)
+# Validación contra ComfyUI real (GitHub Actions, CPU)
+
+Última validación: ComfyUI **v0.47.0** (versión fijada en lib/engine/versions.ts), 2026-12-02: 50 grafos válidos (15 plantillas + 33 grafos enlazados por lib/tools + traducción y detección). La tabla siguiente es la primera validación (v0.41.2).
 
 Generado por .github/workflows/comfy-validate.yml. Un grafo "válido" es aceptado por POST /prompt de ComfyUI con los nodos y tipos reales; la generación con los modelos reales se valida en una GPU.
 

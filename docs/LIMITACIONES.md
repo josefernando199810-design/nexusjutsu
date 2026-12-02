@@ -7,7 +7,7 @@ Lista honesta de lo que Nexusjutsu 0.2.0 todavía no hace, no ha podido comproba
 El desarrollo y las pruebas se hicieron sin una tarjeta gráfica. Lo que **sí** está comprobado (en GitHub Actions):
 
 - El instalador se compila, se instala en silencio, arranca, se desinstala y conserva los datos.
-- Los 15 grafos de las herramientas nuevas son aceptados por un ComfyUI real (v0.41.2) con los nodos y tipos reales, y los grafos enlazados con los parámetros reales también.
+- Los 15 grafos de las herramientas nuevas son aceptados por un ComfyUI real (v0.47.0, la versión fijada) con los nodos y tipos reales, y los grafos enlazados con los parámetros reales también.
 - Tres herramientas ligeras generan de verdad **en CPU**: Real-ESRGAN, BiRefNet y RIFE.
 
 Lo que **no** está comprobado y queda **pendiente de validar en GPU**:

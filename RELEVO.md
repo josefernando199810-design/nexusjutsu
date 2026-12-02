@@ -34,12 +34,26 @@
 - **Interfaz nueva en español:** portada, creación en dos columnas, biblioteca, personajes, proyectos, modelos, cola, configuración y asistente. Lo heredado queda en `/clasico`.
 - **Seguridad:** autorización en todas las páginas cuando hay contraseña.
 
-## En curso (2.ª oleada)
-- **Conexión real de cada herramienta con ComfyUI:** detección y selección de personas, varios personajes, audio, traducción de instrucciones y generación real en CPU dentro de Actions.
-- **Token de Hugging Face** para los modelos con acceso condicionado (FLUX 3).
-- **Traducción de `/clasico`.**
+## Estado actual (2026-12-02, fin de la fase de desarrollo)
+- Fases A–I implementadas. Evidencia en [docs/INFORME_PRUEBAS.md](docs/INFORME_PRUEBAS.md):
+  - 304 pruebas;
+  - 50 grafos válidos en ComfyUI v0.47.0;
+  - generación real en CPU de Real-ESRGAN, BiRefNet y RIFE;
+  - instalador compilado, instalado, arrancado y desinstalado en Windows por Actions.
+- Herramientas conectadas a modelos abiertos permitidos en EE. UU. MiniMax H3 queda bloqueado por región.
+- Documentación: README, manuales, requisitos, inventarios, seguridad, limitaciones y changelog.
 
-## Pendiente de validar en el equipo del usuario
-- Generación real en GPU.
-- Instalación de ComfyUI portable con GPU.
-- Diagnóstico de hardware (`tools/diagnostico`).
+## Próximos pasos
+1. **El usuario** ejecuta `tools/diagnostico/diagnostico_pc.bat` y envía el resultado; con él se fijan los requisitos y los perfiles definitivos.
+2. **Primera generación en GPU** en el equipo del usuario: instalar con `Nexusjutsu-Setup.exe` (artefacto `nexusjutsu-windows` de Actions), dejar que el asistente instale el motor y descargar un modelo pequeño (Z‑Image Turbo int8 o FLUX.2 klein 4B).
+3. **Validar SCAIL‑2 con un vídeo real:** elegir la persona y medir memoria y tiempos.
+4. **Seguridad pendiente:**
+   - pasar a `utilityProcess` y `runAsNode: false`;
+   - reenviador con token para ComfyUI;
+   - 7‑Zip ≥ 25.01;
+   - certificado de firma de código.
+5. **Herramientas no disponibles:** vídeo a vídeo (plantilla Fun Control), alargar vídeo, objeto y fondo de vídeo, caras en vídeo y audio.
+6. **Publicar una Release** para que funcione el actualizador.
+
+## Errores conocidos
+Ver [docs/LIMITACIONES.md](docs/LIMITACIONES.md).
