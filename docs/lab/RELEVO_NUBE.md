@@ -413,6 +413,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** agente: `npm test` 390/390 (incluye `tsc`); coordinador: `electron-seguridad` 10/10, `tsc` limpio.
 - **Limitaciones:** falta el diálogo visible al usuario para H1 (`main.ts` no se tocó); nada de NSIS, electron-updater ni junctions ejecutado.
 - **Estado real:** H1 y H2 verificados mediante simulación; el resto implementado sin validación real o bloqueado por falta de Windows.
+- **Commit:** ver `git log --grep "T20"`.
 - **Siguiente tarea exacta:** en el PC: copias automáticas de `db\` a `respaldos\` antes de actualizar, diálogo de arranque (restaurar, abrir logs, abrir carpeta), propuesta NSIS de H2/H3 y escenarios E1–E10 de la matriz.
 
 ### T21 · 2026-12-04 · Auditoría de pantallas, botones y menús (cierre definitivo, punto 3)
@@ -424,6 +425,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** coordinador: `controles-conectados` 4/4.
 - **Limitaciones:** base casi vacía (pantallas con estado verificadas solo por enrutado); POST con cuerpo vacío prueba el enrutado, no la lógica; Next.js no arrancado.
 - **Estado real:** verificado realmente en la nube (enrutado y conexiones); generación verificada solo hasta el bloqueo honesto por falta de motor.
+- **Commit:** ver `git log --grep "T21"`.
 - **Siguiente tarea exacta:** en el PC, validar los ejecutores bloqueados con ComfyUI/GPU y portar a Next las pantallas exclusivas del laboratorio (ver `INVENTARIO_INTEGRACION.md`).
 
 ### T22 · 2026-12-04 · Cobertura del plan maestro (cierre definitivo, punto 7)
@@ -432,6 +434,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Resultado:** no implementadas (8): regeneración real por tramo, esqueletos ave/serpentiforme/otro, etapa 13 «unión» sin conectar, lienzo visual de nodos, Remotion, gestor de descargas con red, carpetas vigiladas, explorador de recursos en línea. «Versiones de vídeo» sí existe (corrección del coordinador). Discrepancias D1–D9: D2–D7 resueltas en documentos; D1, D8, D9 son decisiones del usuario.
 - **Pruebas:** informe por Glob/Grep sin ejecutar pruebas (cifras de las fichas).
 - **Estado real:** verificado por lectura de código; no cambia ningún estado a «verificado» sin ejecución.
+- **Commit:** ver `git log --grep "T22"`.
 - **Siguiente tarea exacta:** incorporar las listas en la guía definitiva de Codex.
 
 ### T23 · 2026-12-04 · Inventario de integración laboratorio ↔ programa original (cierre definitivo, punto 2)
@@ -441,6 +444,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** agente: `tsc` limpio, `test/*.test.ts` 390/390, `test/lab` 1007/1007 (con trabajo de otros agentes en curso).
 - **Limitaciones:** análisis estático; `next build`, Electron y la base de Codex (sus «613» pruebas) sin ver.
 - **Estado real:** verificado por análisis del código; integración pendiente en el PC.
+- **Commit:** ver `git log --grep "T23"`.
 - **Siguiente tarea exacta:** Codex anota su línea base y ejecuta la fase 1 del inventario.
 
 ### T24 · 2026-12-04 · Selección automática de modelos, LoRA, workflows y motores sin degradar (cierre definitivo, punto 5)
@@ -450,6 +454,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** agente: `seleccion-sin-degradar` 11/11, `tsc` limpio, `test/lab` 1021/1022 (el fallo es de `multidisco`, en corrección por otro agente). Coordinador: `motores-*`, `seleccion-*`, `canalizacion*` → 78/78.
 - **Pendiente detectado fuera de alcance:** `lib/lab/recursos/perfiles.ts:64,84-89,128-135`: el perfil «automático» escala a equilibrado/económico y activa fp8/int8 sin decisión del usuario (degradación). Se corrige en el bloque siguiente. Un motor con `modelos: []` acepta cualquier modelo (ninguno generativo del catálogo lo hace hoy): decisión pendiente.
 - **Estado real:** verificado mediante simulación (sin GPU, ComfyUI ni LightX2V reales).
+- **Commit:** ver `git log --grep "T24"`.
 - **Siguiente tarea exacta:** limitar el perfil automático en `perfiles.ts`.
 
 ### T25 · 2026-12-04 · Sistema automatizado de pruebas locales para el PC (cierre definitivo, punto 4)
@@ -460,6 +465,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** agente y coordinador: `pruebas-pc` 21/21; ejecución real de `entorno,gpu,motores,benchmark` en el contenedor: veredicto «incompleto», GPU «bloqueado», motores «pendiente».
 - **Limitaciones:** salidas reales de nvidia-smi y PowerShell sin verificar; nombres de nodo RIFE/FILM/SeedVR2 sin contrastar; benchmark real bloqueado (no hay ejecutor en el repo); la fase gpu mide antes/después, no el pico.
 - **Estado real:** verificado mediante simulación (más ejecución real parcial en Linux); pendiente de Windows y GPU.
+- **Commit:** ver `git log --grep "T25"`.
 - **Siguiente tarea exacta:** en el PC, primera ejecución rápida y después la completa; guardar el informe de 32 GB para comparar tras ampliar a 64 GB.
 
 ### T26 · 2026-12-04 · Perfil de memoria «automático» sin bajar la precisión (cierre definitivo, punto 5)
@@ -468,6 +474,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Errores encontrados:** el automático escalaba a «equilibrado»/«económico» (fp8/int8) y la nota afirmaba que la precisión no cambiaba. **Soluciones aplicadas:** filtro de estrategias y sugerencia con confirmación; un perfil elegido a mano se respeta tal cual.
 - **Pruebas:** nuevas 5/5 (4 fallan sin la corrección); la prueba de admisión en automático falla sin el cambio de `admision.ts` (14/15) y pasa con él (15/15); archivos de recursos y selección 102/102.
 - **Estado real:** verificado mediante simulación (cifras de memoria ESTIMADAS; sin GPU).
+- **Commit:** ver `git log --grep "T26"`.
 - **Siguiente tarea exacta:** en el PC, comprobar con la RTX 5070 Ti qué trabajos caben en automático sin bajar la precisión.
 
 ### T27 · 2026-12-04 · Revisión de seguridad del código T16–T19 y correcciones (cierre definitivo, punto 6)
@@ -478,4 +485,5 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** 12 de 13 nuevas fallan sin la corrección (B3 no: carrera no determinista); multidisco 36/36; coordinador: `test/lab` 1062/1062 y `npm test` 390/390.
 - **Limitaciones:** Windows y Tailscale reales sin probar (junctions, UNC, `vol`, escucha de motores); X3 pendiente (bajo).
 - **Estado real:** verificado mediante simulación (servidor HTTP y disco reales en Linux).
+- **Commit:** ver `git log --grep "T27"`.
 - **Siguiente tarea exacta:** ninguna en la nube; en el PC, pasos 8 y 12 de `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`.
