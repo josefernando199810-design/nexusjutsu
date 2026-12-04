@@ -9,6 +9,7 @@ import { botonAccion, fecha, insignia, pagina, pendiente } from "../nucleo/plant
 import type { EventoTrabajo, EstadoTrabajo, TrabajoFila } from "../nucleo/trabajos.ts";
 import { actores, volver, type Rutas } from "../servidor.ts";
 import { servirArchivo } from "../nucleo/archivo.ts";
+import { ARCHIVO_INFORME, cargarVistaCalidad, type VistaCalidad } from "../ejecutores/calidad.ts";
 export { servirArchivo };
 
 export const ESTADO_TEXTO: Record<EstadoTrabajo, string> = {
@@ -55,7 +56,17 @@ async function* flujo(p: Peticion, suscribir: (f: (e: EventoTrabajo) => void) =>
   }
 }
 
-function filaTrabajo(t: TrabajoFila, extra: { v: Parameters<typeof botonAccion>[0]; mostrarDueno: string | null }): string {
+const DECISION_TEXTO: Record<VistaCalidad["accion"], string> = {
+  aceptar: "Aceptado", "reintentar-tramo": "Reintento propuesto: solo el tramo afectado", "reintentar-etapa": "Reintento propuesto: la etapa afectada", "revision-usuario": "Requiere tu revisión",
+};
+/** Resumen del informe de calidad (solo para su dueño; sin rutas: la vista ya viene acotada). */
+function tarjetaCalidad(q: VistaCalidad): string {
+  const no = q.noEvaluados.length ? `<p class="nx-pequeno">No evaluado (requiere modelo): ${q.noEvaluados.map((n) => esc(n.etiqueta)).join(", ")}.</p>` : "";
+  const mejor = q.mejor ? `<p class="nx-pequeno">Mejor intento: nº ${q.mejor.numero} (${q.mejor.puntuacion}/100) · intentos: ${q.intentos}${q.limite !== null ? ` de ${q.limite + 1} posibles` : ""}.</p>` : "";
+  return `<div class="cola-calidad nx-pendiente" role="status" data-calidad="${esc(q.accion)}"><strong>Calidad: ${esc(DECISION_TEXTO[q.accion])}.</strong> ${esc(q.motivo)}${mejor}${no}</div>`;
+}
+
+function filaTrabajo(t: TrabajoFila, extra: { v: Parameters<typeof botonAccion>[0]; mostrarDueno: string | null; calidad?: VistaCalidad | null }): string {
   const { v } = extra;
   const vivo = !TERMINADOS.includes(t.estado);
   const pct = t.progreso === null ? 0 : Math.round(t.progreso * 100);
@@ -78,6 +89,7 @@ ${t.estado === "ejecutando" && t.eta ? `<p class="nx-pequeno nx-texto-2" data-et
 <p class="nx-pequeno cola-mensaje" data-mensaje>${esc(t.mensaje ?? "")}</p>
 ${t.estado === "pendiente-validacion" && t.decision ? `<div class="nx-pendiente" role="status"><strong>Requiere tu decisión.</strong> ${esc(t.decision.motivo)}<ul>${t.decision.opciones.map((o) => `<li>${esc(o.label)}</li>`).join("")}</ul><p class="nx-pequeno">El trabajo no se reintenta solo ni baja la calidad sin que tú lo confirmes. Cierra otras aplicaciones y pulsa «Reintentar», o cancélalo.</p></div>`
       : t.estado === "pendiente-validacion" ? pendiente(t.mensaje ?? "El ejecutor de este tipo de trabajo no está disponible.", "El trabajo se conserva; reinténtalo cuando el motor esté listo.") : ""}
+${extra.calidad ? tarjetaCalidad(extra.calidad) : ""}
 ${salidas ? `<p class="cola-salidas">${salidas}</p>` : ""}
 <div class="nx-acciones">${acciones}</div></article>`;
 }
@@ -94,8 +106,15 @@ export function registrar(r: Rutas) {
       ? `<a class="nx-boton nx-boton--fantasma" href="${todos ? "/cola" : "/cola?todos=1"}" ${todos ? 'aria-pressed="true"' : 'aria-pressed="false"'}>${todos ? "Ver solo los míos" : "Ver los de todos"}</a>` : "";
     const aviso = noDisp.length
       ? `<details class="nx-tarjeta cola-motor"><summary>Tipos de trabajo no disponibles ahora (${noDisp.length})</summary>${noDisp.map(([k, m]) => `<div class="nx-pendiente" role="status"><strong>${esc(k)}</strong>: ${esc(m)}</div>`).join("")}<p class="nx-pequeno nx-texto-2">Esos trabajos quedan «pendientes de validación», sin simular resultados.</p></details>` : "";
+    // Informe de calidad: solo el del dueño (también para la administración: los ajenos no se abren).
+    const calidades = new Map<string, VistaCalidad>();
+    for (const t of lista) {
+      if (t.ownerId !== u.id || t.estado !== "completado" || !t.salidas.some((s) => s.nombre === ARCHIVO_INFORME)) continue;
+      const q = await c.s.trabajos.rutaSalida(actores(u).trabajos, t.id, ARCHIVO_INFORME).then((r) => cargarVistaCalidad(r.ruta), () => null);
+      if (q) calidades.set(t.id, q);
+    }
     const cuerpo = `<link rel="stylesheet" href="/estatico/cola.css"><script src="/estatico/cola.js" defer></script>
-${aviso}${lista.length ? `<div class="cola-lista">${lista.map((t) => filaTrabajo(t, { v: c.v, mostrarDueno: todos && t.ownerId !== u.id ? nombres.get(t.ownerId) ?? t.ownerId : null })).join("")}</div>`
+${aviso}${lista.length ? `<div class="cola-lista">${lista.map((t) => filaTrabajo(t, { v: c.v, mostrarDueno: todos && t.ownerId !== u.id ? nombres.get(t.ownerId) ?? t.ownerId : null, calidad: calidades.get(t.id) ?? null })).join("")}</div>`
       : `<div class="nx-vacio-grande"><p>No hay trabajos en la cola.</p><p class="nx-pequeno nx-texto-2">Los trabajos que lances desde Imagen, Vídeo, Genjutsu o Motion aparecerán aquí.</p></div>`}`;
     return pagina(c.v, { titulo: "Cola de generación", activa: "cola", cuerpo, acciones: interruptor });
   });

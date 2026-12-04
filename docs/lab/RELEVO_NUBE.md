@@ -249,3 +249,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (cabeceras sintéticas y carpetas temporales); pendiente de validar con modelos reales en el PC.
 - **Commit:** ver `git log --grep "Biblioteca universal de modelos"`.
 - **Siguiente tarea exacta:** Prioridad 4 en la nube: aplicar `ctx.estrategia`/`ctx.intento` en `lib/lab/app/ejecutores/comfy.ts` y conectar `ejecutarCanalizacion` con ejecutores reales (ComfyUI, ffmpeg, cliente LightX2V) ejecutando las etapas de `etapas.json` con manifiesto (`lib/lab/etapas/manifiesto.ts`) y reanudación. En el PC: escanear D:\ y verificar firmas con archivos reales (empezar por VACE y Animate).
+
+### T9 · 2026-12-04 · Evaluación de calidad con reintentos selectivos (Prioridad 6)
+- **Objetivo:** decisión de calidad explicada (aceptar / reintentar solo el tramo o etapa / revisión del usuario), intentos registrados y mejor intento, sin inventar puntuaciones ni bajar la calidad.
+- **Archivos creados:** `lib/lab/calidad/decision.ts`, `test/lab/calidad-reintentos-decision.test.ts` (8), `test/lab/calidad-reintentos-pantalla.test.ts` (1). **Archivos modificados:** `lib/lab/app/ejecutores/calidad.ts`, `lib/lab/app/paginas/cola.ts` (tarjeta `data-calidad`), `docs/lab/arquitectura/CONEXIONES.md`.
+- **Funciones y responsabilidades:** `criteriosDeInforme` (evidencia `medido-ffmpeg` o `no-evaluado` con puntuación `null` para caras, extremidades, identidad, sincronía labial y personajes), `decisionDeCalidad` (envuelve `decidirReintento`/`mejorIntento` sin cambiar su política), `planDeReintento` (tramos, semilla, estrategia, `mantenerCalidadPedida: true`), `informeCalidadVideo` (intentos, límite por defecto 2, gancho `reintentar` inyectable, `estadoReintento`), `vistaCalidad`/`cargarVistaCalidad` (lectura acotada).
+- **Conexiones entre módulos:** `ejecutores/calidad.ts` → `calidad/decision.ts` → `calidad/reintentos.ts`; `paginas/cola.ts` → `cargarVistaCalidad` (solo trabajos propios).
+- **Dependencias:** ninguna nueva.
+- **Decisiones técnicas:** sin motor, «Reintento propuesto, pendiente de motor» y ningún intento falso; si solo faltan medidas sin defecto localizado → revisión del usuario (no reintentar a ciegas); el informe ajeno no se muestra ni a la administración; rutas del servidor limpiadas en todo el JSON.
+- **Errores encontrados:** el agente sobrescribió por error `test/lab/calidad-reintentos.test.ts` existente. **Soluciones aplicadas:** restaurado desde HEAD (comprobado por el coordinador: sin diferencias) y pruebas nuevas en archivos `-decision` y `-pantalla`.
+- **Pruebas:** agente: `test/lab` → 878/878 (con el trabajo de P4 en curso en el árbol), `npm test` → 388/388 con `tsc`; coordinador: `calidad*` + `cola*` + `app-video*` + `seguridad-*` → 71/71.
+- **Limitaciones:** el gancho `reintentar` solo probado con un doble; umbrales sin calibrar con vídeo generado real; tarjeta sin navegador real ni CSS propio.
+- **Estado real:** verificado realmente con ffmpeg (detección y plan por tramo) · regeneración por motor **pendiente** (GPU).
+- **Commit:** ver `git log --grep "reintentos selectivos"`.
+- **Siguiente tarea exacta:** cuando se integre P4 (`comfy.ts`, `etapas/`), pasar `reintentar` desde `ejecutores/video.ts` (crear-video) y plantillas: regenerar solo `plan.tramos` con `plan.semilla`/`plan.estrategia`, sustituir el tramo en `salida.mp4` y repetir el informe; calibrar `UMBRALES_INICIALES` con GPU.

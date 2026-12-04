@@ -444,6 +444,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/biblioteca/recurso.ts` | Modelo de datos de la biblioteca central de recursos (Fase 6.2): tipos, metadatos, rutas físicas e inventario. Integración: sustituiría/ampliaría el catálogo y el almacén de modelos existentes (lib/contracts.ts: ModelEnt |
 | `lib/lab/biblioteca/seleccion.ts` | Selección automática de LoRA por objetivo, estilo y etapa, con registro explicativo en español (Fase 6.5). Integración: el planificador de workflows pasaría aquí los candidatos de la biblioteca y aplicaría los pesos devu |
 | `lib/lab/biblioteca/versiones.ts` | Actualizaciones de recursos: registro de versiones, plan de actualización, promoción y vuelta atrás (Fase 6.7). Integración: el historial se guardaría con lib/store; la evaluación aislada la ejecutaría la cola (no se hac |
+| `lib/lab/calidad/decision.ts` | Decisión de calidad y plan de reintento selectivo. PURO y determinista (sin E/S, sin reloj, sin azar). |
 | `lib/lab/calidad/evaluar.ts` | Evaluación automática de calidad de un fragmento de vídeo: combina las métricas de ffmpeg (metricas-ffmpeg.ts) en un InformeCalidad con defectos tipados, severidad, intervalo temporal y una puntuación comparable (0-100) |
 | `lib/lab/calidad/metricas-ffmpeg.ts` | Métricas de calidad de vídeo con ffmpeg/ffprobe: constructores de argumentos (siempre arrays) y parsers PUROS de la salida de los filtros (blackdetect, freezedetect, select scene + showinfo, signalstats, idet, ssim/psnr) |
 | `lib/lab/calidad/reintentos.ts` | Política de reintentos de calidad. PURA y determinista (sin E/S, sin azar, sin reloj): - corrige SOLO los intervalos afectados del mejor intento (no regenera todo el fragmento salvo que el defecto no sea localizable); - |
@@ -699,6 +700,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/calidad-evaluar.test.ts` | Pruebas SIMULADAS: métricas construidas a mano; umbrales iniciales sin calibrar. |
 | `test/lab/calidad-ffmpeg-real.test.ts` | Prueba de integración REAL con ffmpeg (se salta si no está instalado). Cubre negro y congelado. |
 | `test/lab/calidad-metricas.test.ts` | Pruebas SIMULADAS: textos de ejemplo de la salida de ffmpeg; no ejecutan ffmpeg (salvo calidad-ffmpeg-real). |
+| `test/lab/calidad-reintentos-decision.test.ts` | [real: ffmpeg] Informe de calidad con decisión, criterios, intentos y reintento selectivo (Prioridad 6). |
+| `test/lab/calidad-reintentos-pantalla.test.ts` | [real: ffmpeg + servidor HTTP en 127.0.0.1] La tarjeta de la cola muestra decisión, criterios no evaluados y mejor intento, |
 | `test/lab/calidad-reintentos.test.ts` | Pruebas SIMULADAS de la política de reintentos (pura). |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
 | `test/lab/compartir-biblioteca.test.ts` | Pruebas SIMULADAS (almacenes en memoria) del servicio de biblioteca compartida (Fase 14b): flujos, fugas y cortes de persistencia. |

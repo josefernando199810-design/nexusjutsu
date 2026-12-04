@@ -24,7 +24,7 @@ Pantalla (lib/lab/app/paginas/*)  ──►  cola persistente (lib/lab/app/nucle
                      genjutsu/etapas.ts (16 etapas, claves) ◄───┤──► etapas/manifiesto.ts + etapas/reanudar.ts
                      genjutsu/plan-largo.ts (≤5 min)            │    (intermedios con sha256, reanudar sin repetir)
                                                                 ▼
-                              calidad/metricas-ffmpeg.ts ─► calidad/evaluar.ts ─► calidad/reintentos.ts
+                              calidad/metricas-ffmpeg.ts ─► calidad/evaluar.ts ─► calidad/reintentos.ts ─► calidad/decision.ts
                                                                 │                 (solo lo afectado, máx. 2, mejor)
                                                                 ▼
                               recursos/monitor.ts (picos) ─► motores/historial.ts + benchmark/almacen.ts
@@ -43,7 +43,7 @@ Pantalla (lib/lab/app/paginas/*)  ──►  cola persistente (lib/lab/app/nucle
 | `motores/*` | catálogo + historial + contexto de recursos | canalización con ejecutores inyectados | Ejecutores reales disponibles: ComfyUI (`lib/lab/app/ejecutores/comfy.ts`), ffmpeg; LightX2V: cliente listo, servidor **Pendiente de GPU** |
 | `motores/lightx2v-cliente.ts` | `argumentosServidor()` para lanzarlo | `/v1/tasks/*` del servidor | Pendiente: lanzar el proceso desde `lib/engine` (Codex) con `--host 127.0.0.1` |
 | `modelos/*` | raíces permitidas (Configuración) | biblioteca (`lib/lab/biblioteca/recurso.ts`), selector de motores | **Conectado** (ficha «Análisis detallado» en `paginas/modelos.ts`). **Varias raíces conectadas (2026-12-04)**: `raices.ts` (clave antigua `carpetaModelos` + tabla `raices-modelos`, editable solo por administración en `paginas/sistema.ts`), `universal.ts` (12 clases, cuantización, evidencia), `firmas.ts` (integradas + `<datos>/firmas-modelos.json`), `workflows.ts` (UI/API sin ejecutar); lectores vía `importador/rutas.ts` (`abrirArchivoRegular`). Pendiente: firmas `verificado:false` hasta probar con archivos reales; `ResourceKind` propio para asistentes locales; mapear a `IdentifiedResource` |
-| `calidad/*` | archivo de salida + ffmpeg real | `informe-calidad.json`, `reintentos.ts`, benchmark | **Conectado** (informe): `lib/lab/app/ejecutores/calidad.ts` tras crear-video y plantillas. Pendiente: `decidirReintento` (regenerar tramos) con GPU |
+| `calidad/*` | archivo de salida + ffmpeg real | `informe-calidad.json`, `reintentos.ts`, benchmark | **Conectado** (informe + decisión, 2026-12-04): `lib/lab/app/ejecutores/calidad.ts` tras crear-video y plantillas; `decidirReintento`/`mejorIntento` vía `calidad/decision.ts` (criterios con evidencia, decisión, plan de reintento selectivo por tramo/etapa, intentos); tarjeta en `paginas/cola.ts` solo para el dueño (`cargarVistaCalidad`). Pendiente: pasar el gancho `reintentar` desde `ejecutores/video.ts` y plantillas a un motor real (GPU); calibrar `UMBRALES_INICIALES` |
 | `benchmark/*` | ejecuciones medidas (origen «medido») | recomendación por hardware | Pendiente de GPU: no hay datos medidos; `generarPlan` produce la matriz para el PC |
 | `genjutsu/*` | pantalla GENJUTSU (`lib/lab/app/paginas/genjutsu*`) | plan de etapas para `planResume`, plantillas de ComfyUI | Parcial: la app ejecuta plantillas; desde 2026-12-04 `lib/lab/app/ejecutores/video.ts` llama a `planEtapasGenjutsu` (`lib/lab/app/ejecutores/genjutsu-etapas.ts`), que escribe `etapas.json` con el PLAN de 16 etapas (anatomía por identidad; humano→cuadrúpedo «adaptada»). Las etapas aún NO se ejecutan una a una (Prioridad 4) |
 | `lib/lab/workflows/` | archivos de workflow ComfyUI (JSON visual/API) subidos desde la pantalla de workflows | `lib/lab/app/paginas/workflows-lab.ts`, `lib/lab/app/servicios.ts`, `lib/lab/seleccion/planificador.ts`; importa solo entre sí (`biblioteca`, `formato`, `validar`) | **Conectado a la app de laboratorio** (pantalla workflows-lab y servicios; plantillas en `lib/lab/app/ejecutores/plantillas.ts`) |
@@ -67,7 +67,7 @@ Pantalla (lib/lab/app/paginas/*)  ──►  cola persistente (lib/lab/app/nucle
 
 ## Cómo conectar lo pendiente (orden recomendado)
 1. **Admisión + árbitro en la cola** (`lib/lab/app/nucleo/trabajos.ts`): antes de `ej.ejecutar`, `admitir()`; si «esperar», reencolar con motivo visible; envolver ejecutores pesados con el árbitro.
-2. **Calidad tras cada vídeo**: `medirVideo` + `evaluarVideo` sobre `salida.mp4`; guardar `informe-calidad.json` en la carpeta del trabajo; si hay defectos localizables, `decidirReintento`.
+2. **Calidad tras cada vídeo**: `medirVideo` + `evaluarVideo` sobre `salida.mp4`; guardar `informe-calidad.json` en la carpeta del trabajo; si hay defectos localizables, `decidirReintento` → plan selectivo (hecho: `calidad/decision.ts`; el gancho `reintentar` aún no se pasa desde `video.ts`).
 3. **Modelos**: escaneo bajo demanda desde la pantalla Modelos y LoRA con raíces de Configuración; solo «registrar en sitio».
 4. **LightX2V**: cuando haya GPU, lanzar el servidor con `argumentosServidor` (siempre 127.0.0.1), comprobar `/health` y añadir su ejecutor a la canalización.
 5. **GENJUTSU**: usar `construirPlan` + `clavesDePlan` para escribir el manifiesto de cada trabajo y reanudar con `planResume`.
