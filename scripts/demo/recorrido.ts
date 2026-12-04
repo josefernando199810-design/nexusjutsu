@@ -54,7 +54,8 @@ const PANTALLAS: Pantalla[] = [
   { ruta: "/configuracion", id: "configuracion", pc: true, tel: false },
 ];
 
-const medir = (p: any) => p.evaluate(() => {
+const medir = async (p: any): Promise<any> => { for (let i = 0; ; i++) { try { await p.waitForLoadState("load"); return await medirUna(p); } catch (e) { if (i >= 3) throw e; await p.waitForTimeout(500); } } };
+const medirUna = (p: any) => p.evaluate(() => {
   const d = document.documentElement;
   return { scrollWidth: d.scrollWidth, clientWidth: d.clientWidth, desborda: d.scrollWidth > d.clientWidth + 1, h1: document.querySelector("h1")?.textContent?.trim() ?? null };
 });
@@ -94,7 +95,10 @@ async function main() {
     } catch (e) { notas.push(`Conversación del asistente no sembrada: ${(e as Error).message}`); }
     try {
       await ps.goto(`${base}/motion-graphics/automatizacion`);
-      await Promise.all([ps.waitForURL(/\/flujo\//, { timeout: 8000 }), ps.click('form[action$="/vacio"] button[type="submit"]')]);
+      await ps.fill("#au-descripcion", "Un cuento de noche sobre un zorro y la luna, vertical, con subtítulos (ficticio)");
+      await ps.fill("#au-nombre", "Demo: cuento del zorro");
+      await Promise.all([ps.waitForLoadState("load"), ps.click('form[action$="/proponer"] button[type="submit"]')]);
+      await Promise.all([ps.waitForURL(/\/flujo\//, { timeout: 8000 }), ps.click('form[action$="/guardar"] button[type="submit"]')]);
       rutaEditor = new URL(ps.url()).pathname;
     } catch (e) { notas.push(`Flujo de nodos no sembrado (se captura solo la pantalla de Automatización): ${(e as Error).message.split("\n")[0]}`); }
     try {
@@ -126,7 +130,7 @@ async function main() {
         if (pa.despues) await pa.despues(p);
         const m = await medir(p);
         const archivo = await cap(pa.id);
-        indice.push({ ruta, pantalla: pa.id, dispositivo: vp.n, archivo: `capturas/${archivo}`, estadoHttp: resp?.status() ?? null, h1: m.h1, anchoDocumento: m.scrollWidth, anchoVentana: m.clientWidth, desbordamientoHorizontal: m.desborda, erroresConsola: [...consola] });
+        indice.push({ ruta, urlFinal: new URL(p.url()).pathname, pantalla: pa.id, dispositivo: vp.n, archivo: `capturas/${archivo}`, estadoHttp: resp?.status() ?? null, h1: m.h1, anchoDocumento: m.scrollWidth, anchoVentana: m.clientWidth, desbordamientoHorizontal: m.desborda, erroresConsola: [...consola] });
       }
       // Chat flotante: abierto y minimizado sobre otras pantallas
       for (const [ruta, id] of vp.n === "pc" ? [["/biblioteca", "chat-flotante"]] : [["/", "chat-flotante"]]) {
