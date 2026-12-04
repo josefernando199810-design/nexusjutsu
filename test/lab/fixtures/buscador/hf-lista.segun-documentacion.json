@@ -1,0 +1,28 @@
+[
+  {
+    "_id": "000000000000000000000001",
+    "id": "ejemplo/estilo-lora-sdxl",
+    "author": "ejemplo",
+    "private": false,
+    "gated": false,
+    "downloads": 1234,
+    "likes": 12,
+    "pipeline_tag": "text-to-image",
+    "library_name": "diffusers",
+    "tags": ["diffusers", "lora", "license:creativeml-openrail-m", "base_model:stabilityai/stable-diffusion-xl-base-1.0"],
+    "cardData": { "license": "creativeml-openrail-m", "base_model": "stabilityai/stable-diffusion-xl-base-1.0" },
+    "siblings": [{ "rfilename": "README.md" }, { "rfilename": "estilo.safetensors" }, { "rfilename": "viejo.ckpt" }]
+  },
+  {
+    "_id": "000000000000000000000002",
+    "id": "ejemplo/modelo-restringido",
+    "pipeline_tag": "text-generation",
+    "private": false,
+    "gated": "manual",
+    "downloads": 5,
+    "likes": 0,
+    "tags": [],
+    "cardData": { "license": ["apache-2.0", "mit"] },
+    "siblings": [{ "rfilename": "pesos.gguf" }]
+  }
+]

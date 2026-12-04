@@ -1,14 +1,23 @@
 // Analizadores aislados por proveedor (JSON ya decodificado → resultados crudos). Defensivos: todo campo puede faltar o venir con
-// otro tipo; nunca lanzan. ESTADO DE LOS FORMATOS (sin validación real: en esta sesión no se llamó a ninguna API):
-//  - Hugging Face  GET /api/models?search=&limit=&full=true → array de {id, author, downloads, likes, tags[], pipeline_tag,
-//    library_name, gated, cardData{license, license_name, base_model}, siblings[{rfilename, size?, lfs?{sha256,size}}]}.
-//    FORMATO SUPUESTO desde memoria; el tamaño y el sha256 solo aparecen si la respuesta los trae (el listado normalmente no).
-//  - Civitai       GET /api/v1/models?query=&limit=&types= → {items:[{id, name, type, nsfw, allowCommercialUse, creator{username},
-//    modelVersions:[{name, baseModel, downloadUrl, files:[{name, sizeKB, type, metadata{format}, hashes{SHA256}, downloadUrl}]}]}]}.
-//    FORMATO SUPUESTO desde memoria (allowCommercialUse puede ser lista o texto según la versión de la API).
-//  - ComfyUI Registry  GET https://api.comfy.org/nodes/search?search=&limit= → {nodes:[{id, name, description, author, license,
-//    repository, downloads, latest_version{version, dependencies[], downloadUrl}}]}.  FORMATO SUPUESTO: es el menos seguro.
-// Cuando Codex tenga una respuesta real, solo hay que ajustar estas tres funciones y sus ejemplos en test/lab/buscador-analizadores.
+// otro tipo; nunca lanzan. ESTADO DE LOS FORMATOS (revisión de contratos del 2026-12-04; detalle campo a campo y fuentes en
+// docs/lab/cierre/BUSCADOR_CONTRATOS_API.md). Desde esta sesión solo fueron accesibles GitHub y raw.githubusercontent.com: los dominios
+// de las API (huggingface.co, civitai.com, api.comfy.org) y sus sitios de documentación NO se pudieron consultar, así que NINGÚN campo
+// está «verificado con respuesta real». Lo verificado procede de fuentes OFICIALES en GitHub (código/especificación de cada proveedor):
+//  - Hugging Face  GET /api/models?search=&limit=&full=true&cardData=true → array de {id, author, downloads, likes, tags[], pipeline_tag,
+//    library_name, gated(false|"auto"|"manual"), private, cardData{license (texto O LISTA), license_name, license_link, base_model},
+//    siblings[{rfilename}]}. El LISTADO solo da rfilename: tamaño y sha256 (siblings[].size, siblings[].lfs{sha256,size,pointer_size})
+//    exigen GET /api/models/{id}?blobs=true (una petición por repo; este buscador no la hace → tamaño y hash quedan «desconocidos»).
+//    Fuente: huggingface_hub (hf_api.py: RepoSibling, BlobLfsInfo, list_models) y huggingface.js (ApiModelInfo). Paginación: cabecera Link.
+//  - Civitai       GET /api/v1/models?query=&limit=&types= (limit máx. 100; `query` no admite `page`; paginación por metadata.nextCursor)
+//    → {items:[{id, name, type, nsfw, allowCommercialUse (lista de «None|Image|RentCivit|Rent|Sell|SellMerge»), creator{username},
+//    modelVersions:[{name, baseModel, downloadUrl, files:[{name, sizeKB, type, metadata, hashes{SHA256,…}, downloadUrl, primary}]}]}],
+//    metadata{nextCursor,nextPage,currentPage?,pageSize?}}. Fuente: código oficial civitai/civitai (pages/api/v1/models/index.ts,
+//    model-search.service.ts, schema.prisma). NO existe campo de licencia con nombre: solo permisos (allowCommercialUse).
+//  - ComfyUI Registry  GET https://api.comfy.org/nodes/search?search=&limit=&page= → {total, nodes:[Node], page, limit, totalPages};
+//    Node{id, name, category, description, author, license (RUTA al fichero LICENSE según la especificación), icon, repository, tags[],
+//    latest_version{id, version, dependencies[], downloadUrl, status…}, rating, downloads, publisher, status(NodeStatusActive|Deleted|Banned)}.
+//    Fuente: Comfy-Org/registry-backend/openapi.yml.
+// Si Codex obtiene una respuesta real distinta, solo hay que ajustar estas tres funciones y los fixtures de test/lab/fixtures/buscador.
 import type { ArchivoRemoto, FormatoArchivo, Proveedor, ResultadoCrudo, TipoRecurso } from "./tipos.ts";
 
 const obj = (x: unknown): Record<string, unknown> => (x && typeof x === "object" && !Array.isArray(x) ? (x as Record<string, unknown>) : {});
@@ -72,7 +81,8 @@ export function analizarHuggingFace(json: unknown, limite = 20): { resultados: R
     const tags = arr(m.tags).filter((x): x is string => typeof x === "string").slice(0, 100);
     const card = obj(m.cardData);
     const licTag = tags.find((x) => x.startsWith("license:"))?.slice(8) ?? null;
-    const licencia = txt(card.license) ?? licTag;
+    const licCard = Array.isArray(card.license) ? card.license.filter((x): x is string => typeof x === "string").join(", ") : card.license; // License | License[]
+    const licencia = txt(licCard) ?? licTag;
     const licExtra = [txt(card.license_name), txt(card.license_link)].filter(Boolean).join(" ") || null;
     const baseTag = tags.find((x) => x.startsWith("base_model:"));
     const baseTxt = (() => {
@@ -107,6 +117,7 @@ export function analizarHuggingFace(json: unknown, limite = 20): { resultados: R
 // ---------- Civitai ----------
 const TIPO_CIVITAI: Record<string, TipoRecurso> = {
   checkpoint: "checkpoint", lora: "lora", locon: "lora", dora: "lora", vae: "vae", controlnet: "controlnet", upscaler: "upscaler", workflows: "workflow",
+  comfyworkflows: "workflow", textencoder: "text-encoder", clipvision: "clip-vision", // ModelType de civitai/civitai (schema.prisma)
 };
 
 export function analizarCivitai(json: unknown, limite = 20): { resultados: ResultadoCrudo[]; avisos: string[] } {
@@ -146,8 +157,8 @@ export function analizarCivitai(json: unknown, limite = 20): { resultados: Resul
     out.resultados.push({
       idProveedor: idNum, proveedor: "civitai", nombre, autor: txt(obj(m.creator).username), urlPagina: `https://civitai.com/models/${idNum}`,
       descripcion: txt(v.name), tipo, baseTexto: txt(v.baseModel),
-      // Civitai no da un identificador de licencia: solo permisos. Sin licencia nombrada = desconocida (con el matiz comercial como texto extra).
-      licenciaTexto: txt(m.licence ?? m.license), licenciaExtra: comercial || null, archivos, dependencias: [], avisos, nsfw: m.nsfw === true,
+      // Civitai no tiene campo de licencia con nombre (verificado en su código): solo permisos. Licencia = desconocida (con el matiz comercial como texto extra).
+      licenciaTexto: null, licenciaExtra: comercial || null, archivos, dependencias: [], avisos, nsfw: m.nsfw === true,
     });
   }
   return out;
@@ -163,9 +174,13 @@ export function analizarRegistroComfy(json: unknown, limite = 20): { resultados:
     const n = obj(bruto);
     const id = txt(n.id, 120);
     if (!id) continue;
+    const estado = txt(n.status);
+    if (estado === "NodeStatusBanned" || estado === "NodeStatusDeleted") continue; // enum NodeStatus del OpenAPI del registro
     const ver = obj(n.latest_version);
-    // `license` puede venir como texto JSON ({"file":"LICENSE"} o {"text":"MIT"}) o como texto plano.
+    // Según el OpenAPI `license` es «la ruta al fichero LICENSE»: un nombre de fichero NO es una licencia (→ desconocida). Puede venir también
+    // como texto JSON ({"file":"LICENSE"} o {"text":"MIT"}) o como texto plano (formas NO verificadas con respuesta real).
     let lic = txt(n.license);
+    if (lic && !/\s/.test(lic) && /^[\w./-]*(licen[sc]e|copying)[\w.-]*$/i.test(lic)) lic = null;
     if (lic && lic.startsWith("{")) { try { const o = obj(JSON.parse(lic)); lic = txt(o.text) ?? (txt(o.file) ? null : lic); } catch { /* texto plano raro */ } }
     const url = txt(ver.downloadUrl, 500);
     const deps = arr(ver.dependencies).filter((x): x is string => typeof x === "string").slice(0, 40).map((x) => `Paquete Python: ${x.slice(0, 80)}`);
@@ -185,12 +200,12 @@ export function analizarRegistroComfy(json: unknown, limite = 20): { resultados:
 // ---------- Definición de proveedores ----------
 const ENCABEZADOS_BASE = { accept: "application/json", "user-agent": "nexusjutsu-buscador" };
 const conToken = (h: Record<string, string>, token: string | null) => (token ? { ...h, authorization: `Bearer ${token}` } : h);
-const TIPOS_CIVITAI: Partial<Record<TipoRecurso, string>> = { checkpoint: "Checkpoint", lora: "LORA", vae: "VAE", controlnet: "Controlnet", upscaler: "Upscaler" };
+const TIPOS_CIVITAI: Partial<Record<TipoRecurso, string>> = { checkpoint: "Checkpoint", lora: "LORA", vae: "VAE", controlnet: "Controlnet", upscaler: "Upscaler", "text-encoder": "TextEncoder", "clip-vision": "CLIPVision" };
 
 export const HUGGING_FACE: Proveedor = {
   id: "huggingface", nombre: "Hugging Face", hosts: ["huggingface.co"],
   construir(consulta, _f, limite, token) {
-    const q = new URLSearchParams({ search: consulta, limit: String(limite), full: "true" });
+    const q = new URLSearchParams({ search: consulta, limit: String(limite), full: "true", cardData: "true" }); // cardData: parámetro del cliente oficial (licencia/base)
     return { url: `https://huggingface.co/api/models?${q}`, headers: conToken(ENCABEZADOS_BASE, token) };
   },
   analizar: analizarHuggingFace,
@@ -198,7 +213,7 @@ export const HUGGING_FACE: Proveedor = {
 export const CIVITAI: Proveedor = {
   id: "civitai", nombre: "Civitai", hosts: ["civitai.com"],
   construir(consulta, f, limite, token) {
-    const q = new URLSearchParams({ query: consulta, limit: String(limite) });
+    const q = new URLSearchParams({ query: consulta, limit: String(Math.min(Math.max(1, limite), 100)) }); // límite máx. 100 (esquema oficial)
     const t = f.tipo ? TIPOS_CIVITAI[f.tipo] : undefined;
     if (t) q.set("types", t);
     return { url: `https://civitai.com/api/v1/models?${q}`, headers: conToken(ENCABEZADOS_BASE, token) };

@@ -286,6 +286,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
+| `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
 | `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
@@ -486,6 +487,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/buscador/analizadores.ts` | Analizadores aislados por proveedor (JSON ya decodificado → resultados crudos). Defensivos: todo campo puede faltar o venir con |
 | `lib/lab/buscador/base.ts` | Base compatible de un resultado: interpreta el texto del proveedor («SDXL 1.0», «Flux.1 D», «Wan Video 2.2 I2V-A14B»…) y lo |
 | `lib/lab/buscador/cliente.ts` | Cliente HTTP del buscador: `fetch` inyectado con tiempo máximo, tope de tamaño de respuesta (se corta la lectura al pasarse), |
+| `lib/lab/buscador/contratos.ts` | Contratos de las respuestas de los proveedores: lista de campos que el analizador espera, con su nivel de certeza y su fuente. |
 | `lib/lab/buscador/index.ts` | Buscador de recursos y modelos en internet (Hugging Face, Civitai, Registro de ComfyUI; extensible con `Proveedor`). |
 | `lib/lab/buscador/licencia.ts` | Clasificación de licencias de los resultados del buscador. Reconoce identificadores SPDX/Hugging Face habituales y nombres |
 | `lib/lab/buscador/servicio.ts` | Servicio del buscador de recursos y modelos en internet. Factoría `crearBuscador(deps)`; todo lo externo se inyecta (fetch, |
@@ -795,8 +797,10 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |
 | `test/lab/biblioteca.test.ts` | Pruebas simuladas (datos en memoria, sin GPU ni disco real) de la biblioteca central de recursos. |
 | `test/lab/buscador-analizadores.test.ts` | Analizadores del buscador, clasificación de licencias y base compatible. Las respuestas de ejemplo son «FORMATO SUPUESTO» |
+| `test/lab/buscador-contratos.test.ts` | Pruebas de contrato del buscador: fixtures «según documentación» (estructura de fuentes oficiales; valores inventados, NO capturados) |
 | `test/lab/buscador-http.test.ts` | Pantalla /buscar-recursos por HTTP real en 127.0.0.1 con `fetch` simulado hacia los proveedores (ninguna llamada a internet). |
 | `test/lab/buscador-servicio.test.ts` | Servicio del buscador con `fetch` simulado (ninguna llamada real a internet): privacidad, proveedores apagados, límites, |
+| `test/lab/buscador-vivo.test.ts` | Comprobación EN VIVO opcional (desactivada por defecto). Solo peticiones GET anónimas, sin token ni datos del usuario, con una consulta |
 | `test/lab/cableado-estrategia.test.ts` | Cableado final de la estrategia de memoria (Prioridad 4): ejecutores de vídeo e imagen -> clienteComfy -> estrategia-memoria.json. |
 | `test/lab/cableado-etapas.test.ts` | Cableado final de las etapas de GENJUTSU y de la carpeta del trabajo (Prioridad 4): ejecutores/video.ts -> ejecutarEtapasGenjutsu, |
 | `test/lab/calidad-evaluar.test.ts` | Pruebas SIMULADAS: métricas construidas a mano; umbrales iniciales sin calibrar. |
@@ -839,6 +843,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
 | `test/lab/etapas-invalidacion.test.ts` | Invalidación selectiva de etapas al reanudar (lib/lab/etapas/reanudar.ts + ejecutar.ts). |
 | `test/lab/etapas.test.ts` | Pruebas simuladas (directorio temporal, motor doble) de la recuperación de etapas. No usan GPU ni ComfyUI. |
+| `test/lab/fixtures/buscador/civitai-modelos.segun-documentacion.json` | Datos/configuración JSON |
+| `test/lab/fixtures/buscador/comfy-nodos.segun-documentacion.json` | Datos/configuración JSON |
+| `test/lab/fixtures/buscador/hf-detalle-blobs.segun-documentacion.json` | Datos/configuración JSON |
+| `test/lab/fixtures/buscador/hf-lista.segun-documentacion.json` | Datos/configuración JSON |
+| `test/lab/fixtures/buscador/LEEME.md` | Fixtures del buscador (contratos de API) |
 | `test/lab/genjutsu-esqueletos.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/esqueletos.ts (puro; sin modelos de pose). |
 | `test/lab/genjutsu-etapas.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/etapas.ts (grafo de 16 etapas, claves e invalidación). No se ejecuta ningún motor. |
 | `test/lab/genjutsu-personajes.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/personajes.ts (sin vídeo ni modelos). |

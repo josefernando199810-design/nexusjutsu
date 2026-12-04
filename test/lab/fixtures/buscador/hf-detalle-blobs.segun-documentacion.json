@@ -1,0 +1,11 @@
+{
+  "_id": "000000000000000000000001",
+  "id": "ejemplo/estilo-lora-sdxl",
+  "siblings": [
+    { "rfilename": "README.md", "size": 1200, "blob_id": "0000000000000000000000000000000000000001" },
+    {
+      "rfilename": "estilo.safetensors", "size": 150000000, "blob_id": "0000000000000000000000000000000000000002",
+      "lfs": { "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "size": 150000000, "pointer_size": 135 }
+    }
+  ]
+}
