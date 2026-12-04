@@ -87,7 +87,7 @@ test("destinos: crear-imagen y crear-video generan parámetros que PASAN el vali
 const planArgs = { prompt: PROMPT, escenas: 3, titulo: "El templo enterrado", estilo: "óleo", paleta: ["#C2A878"] };
 const guion = (bloque: string) => (m: { role: string; content: string }[]) => (hayResultados(m) ? "Te dejé el borrador de la secuencia para que lo revises." : `${bloque}`);
 
-test("e2e: el asistente llama a planificarSecuencia → BORRADOR con confirmación; confirmar ABRE el destino (sin ruta de secuencia: enlace) y no encola nada", async () => {
+test("e2e: el asistente llama a planificarSecuencia → BORRADOR con confirmación; confirmar CREA la secuencia real (módulo conectado, T55) con los prompts del plan y no encola nada", async () => {
   const m = await mundo({ ollama: { guion: guion(bloqueHerramienta("planificarSecuencia", planArgs)) } });
   try {
     const u = await entrar(m, "ana", "admin");
@@ -107,10 +107,15 @@ test("e2e: el asistente llama a planificarSecuencia → BORRADOR con confirmaci�
     assert.match(panel, /Escena 1 de 3/);
     const conf = await postForm(m, u, `/creacion-prompts/${chat}/borrador/${bid}/confirmar`);
     assert.equal(conf.status, 303);
-    assert.equal(conf.headers.get("location"), "/secuencia-cinematografica", "sin creador conectado: se abre la pantalla del módulo");
+    const destino = conf.headers.get("location") ?? "";
+    const idSec = /^\/secuencia-cinematografica\/([\w-]+)$/.exec(destino)?.[1];
+    assert.ok(idSec, `con el módulo conectado se abre el editor de la secuencia creada (${destino})`);
+    const { leer } = await import("../../lib/lab/secuencia/almacen.ts");
+    const sec = await leer(m.s.datos, u.id, idSec!);
+    assert.ok(sec && sec.escenas.length > 0 && sec.fuentePrompts === "asistente", "la secuencia real existe con las escenas propuestas");
     assert.equal((await m.s.trabajos.listar({ id: u.id, rol: "admin" })).length, 0, "abrir no encola");
     const lista = (await (await get(m, u, `/api/asistente/conversaciones/${chat}`)).json()) as { borradores: { estado: string; abre: string | null }[] };
-    assert.deepEqual(lista.borradores.map((b) => [b.estado, b.abre]), [["enviado", "/secuencia-cinematografica"]]);
+    assert.deepEqual(lista.borradores.map((b) => [b.estado, b.abre]), [["enviado", destino]]);
     // segunda confirmación: el token es de un solo uso y el borrador ya no está pendiente
     await postForm(m, u, `/creacion-prompts/${chat}/borrador/${bid}/confirmar`);
     assert.equal((await m.s.trabajos.listar({ id: u.id, rol: "admin" })).length, 0);

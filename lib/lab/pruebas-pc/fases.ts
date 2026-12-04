@@ -19,7 +19,8 @@ import {
 import type { ArgsPC, Comprobacion, Estado, Fase, PerfilEquipo } from "./nucleo.ts";
 
 export interface ResultadoCmd { codigo: number | null; stdout: string; stderr: string; noEncontrado: boolean; agotado: boolean }
-export type EjecutarCmd = (cmd: string, args: string[], o?: { cwd?: string; timeoutMs?: number }) => Promise<ResultadoCmd>;
+/** `env` se SUMA al entorno del proceso; `eco` = reenviar la salida a la consola/log de la fase mientras corre (comandos largos). */
+export type EjecutarCmd = (cmd: string, args: string[], o?: { cwd?: string; timeoutMs?: number; env?: Record<string, string>; eco?: boolean }) => Promise<ResultadoCmd>;
 export type RespuestaHttp = { status: number; text(): Promise<string> };
 export type FetchPC = (url: string, init?: { signal?: AbortSignal }) => Promise<RespuestaHttp>;
 export interface OsPC { release: string; arch: string; totalmem(): number; freemem(): number; cpus(): { model: string }[] }
@@ -167,7 +168,7 @@ export async function faseGpu(c: ContextoPC): Promise<Comprobacion[]> {
 }
 
 // ---------- 6. motores ----------
-async function sondear(c: ContextoPC, base: string, ruta: string): Promise<{ estado: "ok" | "caido" | "no-permitida"; status?: number; cuerpo?: string; error?: string }> {
+export async function sondear(c: ContextoPC, base: string, ruta: string): Promise<{ estado: "ok" | "caido" | "no-permitida"; status?: number; cuerpo?: string; error?: string }> {
   let u: URL;
   try { u = new URL(base); } catch { return { estado: "no-permitida", error: "URL no válida." }; }
   if (u.protocol !== "http:" || !esHostLoopback(u.hostname)) return { estado: "no-permitida", error: "Solo se sondean motores en 127.0.0.1 (loopback) por http." };

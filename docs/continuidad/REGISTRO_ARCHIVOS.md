@@ -297,6 +297,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/asistente/ARQUITECTURA_MEMORIA.md` | Arquitectura de memoria, experiencias y conocimiento del asistente |
 | `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
+| `docs/lab/asistente/MOTORES_ASISTENTE.md` | Motores del asistente en el gestor de recursos |
 | `docs/lab/auditoria/AUDITORIA_MODELOS.md` | Auditoría de modelos: biblioteca multidisco, motor de pruebas, clasificación, NO_UTIL y consolidación |
 | `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` | Auditoría del estado real de Nexusjutsu (laboratorio) |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
@@ -559,8 +560,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/asistente/conocimiento/embeddings.ts` | Embeddings LOCALES vía Ollama (/api/embed) para la búsqueda semántica del asistente. |
 | `lib/lab/asistente/conocimiento/fragmentar.ts` | Fragmentado de documentos Markdown para la biblioteca de conocimiento del asistente. |
 | `lib/lab/asistente/conocimiento/indice.ts` | Biblioteca de conocimiento de Nexusjutsu para el asistente (RAG local, solo lectura, global: no contiene datos de usuarios). |
+| `lib/lab/asistente/conocimiento/reranker.ts` | Reranker OPCIONAL del RAG del asistente (Bloque E): reordena los mejores candidatos de BM25 (+RRF) por similitud COSENO entre el embedding de la |
 | `lib/lab/asistente/conocimiento/texto.ts` | Texto en español para la búsqueda léxica del asistente: normalización, tokenizado, raíces ligeras y BM25 (sin dependencias). |
+| `lib/lab/asistente/diagnostico.ts` | Diagnóstico de dependencias del asistente (Bloque E): para CADA capacidad dice si está disponible y, si no, EXACTAMENTE qué falta y con qué comando |
 | `lib/lab/asistente/experiencias/experiencias.ts` | Experiencias del asistente: lo que REALMENTE pasó en los trabajos terminados de cada usuario (medido, no inferido). |
+| `lib/lab/asistente/explicar-error.ts` | Interpretación de errores de trabajos para la herramienta `explicarError` del asistente (solo lectura). |
 | `lib/lab/asistente/formatos.ts` | Formatos de adjuntos del asistente (chat completo y flotante): detección por FIRMA (bytes mágicos), coherencia con la extensión |
 | `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
 | `lib/lab/asistente/memoria/memoria.ts` | Memoria persistente del asistente, POR USUARIO (recuerdos que mejoran las respuestas SIN reentrenar ni tocar pesos). |
@@ -568,6 +572,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/asistente/recomendar.ts` | Recomendación de modelos y LoRA para una tarea, con datos REALES (solo lectura): catálogo/recursos instalados, compatibilidad de |
 | `lib/lab/asistente/recursos-gpu.ts` | ¿Hay una generación pesada usando (o a punto de usar) la GPU? Consulta tolerante al gestor/árbitro de recursos del proceso. |
 | `lib/lab/asistente/skills.ts` | «Skills» del asistente: plantillas de instrucciones por tarea que el modelo pide con la herramienta `consultarSkill`. |
+| `lib/lab/asistente/uso-motores.ts` | Uso TOLERANTE del gestor de recursos desde el asistente (análisis de adjuntos, embeddings, reranker). |
 | `lib/lab/auditoria-modelos/cache-hash.ts` | Caché de hashes por (ruta, tamaño, mtime): si cualquiera cambia, el hash anterior deja de valer. Persistente (JSON atómico). |
 | `lib/lab/auditoria-modelos/casos.ts` | Definiciones de CASOS comparables por función (JSON en ./casos/*.json) y su carga/validación. Un caso fija prompts, referencias |
 | `lib/lab/auditoria-modelos/casos/asistente-conversacion.json` | Datos/configuración JSON |
@@ -759,6 +764,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motores/declaracion.ts` | Declaración de motores de "Nexus AI Engine" (multimotor). Qué hace: define el tipo DeclaracionMotor (qué sabe hacer un motor, con qué pesos, qué necesita y cuánta validación real tiene) y validarDeclaracion(). ComfyUI y |
 | `lib/lab/motores/historial.ts` | Historial de resultados por motor + modelo + operación. Qué hace: registro puro e inmutable (éxitos, fallos, OOM, duración, picos de VRAM/RAM medidos) con serialización JSON segura. Alimenta al selector (estabilidad y re |
 | `lib/lab/motores/lightx2v-cliente.ts` | Cliente HTTP mínimo para el servidor local de LightX2V. Qué hace: comprobar disponibilidad, enviar tarea, consultar estado, cancelar y listar resultados, con `fetch` inyectado, tiempo máximo y SOLO hosts loopback (127.0. |
+| `lib/lab/motores/registro-asistente.ts` | Registro en el gestor de recursos de los motores del ASISTENTE: visión, embeddings, Whisper y Remotion (Bloque E). |
 | `lib/lab/motores/registro-gestor.ts` | Registro de los motores de la canalización en el gestor de recursos (Fase 5, recursos). |
 | `lib/lab/motores/selector.ts` | Selector de motor (función pura y determinista). Qué hace: dada una tarea, los motores declarados y el contexto medido (VRAM/RAM libres, SO, GPU, disponibilidad real), filtra por operación, modelo, LoRA, formato, recurso |
 | `lib/lab/motores/validar-workflow.ts` | Bloque I (prioridad 3) — Validación de un grafo de ComfyUI (formato API) contra el /object_info REAL antes de enviarlo. |
@@ -768,6 +774,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/prompts/borradores.ts` | Borradores/planes de generación del asistente de prompts (Fase 7). Qué hace: modela el borrador (destino, prompt, referencias numeradas con papel, estilo, calidad), valida que el destino esté realmente disponible y gesti |
 | `lib/lab/prompts/contexto.ts` | Límite de contexto para "Creación de prompts" (Fase 7). Qué hace: estima tokens de forma conservadora (por defecto 3,5 caracteres/token, pensado para español) y recorta el historial conservando el mensaje de sistema y lo |
 | `lib/lab/prompts/conversaciones.ts` | Historial de conversaciones del asistente de prompts, por usuario (Fase 7). Qué hace: crear, renombrar, buscar (título y contenido), leer y eliminar conversaciones con un almacén inyectado (misma forma que lib/store/inde |
+| `lib/lab/prompts/destinos.ts` | Destinos de los borradores del asistente (Bloque E): qué pantalla/capacidad/trabajo corresponde a cada uno y cómo se traduce un borrador |
 | `lib/lab/prompts/memoria.ts` | Coordinación de memoria con la cola de generación (Fase 7). Qué hace: antes de una generación pesada, `beforeHeavyGeneration(model)` pide al servidor LOCAL descargar de VRAM el modelo conversacional, pero solo si lo gest |
 | `lib/lab/prompts/secuencia-plan.ts` | Planificación REGLAS (sin modelo) de una secuencia cinematográfica para la herramienta `planificarSecuencia` del asistente. |
 | `lib/lab/prompts/seguridad.ts` | Seguridad del asistente de prompts (Fase 7). Qué hace: (1) envuelve textos de archivos, metadatos de modelos, resultados y adjuntos como DATOS no confiables con delimitadores únicos (nonce) y escapa delimitadores falsos; |
@@ -979,12 +986,14 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/asistente-ayudas-memoria.ts` | Ayudas de las pruebas de memoria, conocimiento, experiencias y herramientas del asistente (no es una prueba). |
 | `test/lab/asistente-ayudas.ts` | Ayudas de las pruebas del asistente ampliado (no es una prueba): constructores de archivos mínimos REALES (PNG, PDF, DOCX, XLSX, |
 | `test/lab/asistente-conocimiento.test.ts` | Biblioteca de conocimiento (RAG local) del asistente: fragmentado, BM25 en español, embeddings locales de Ollama (detección por /api/tags, |
+| `test/lab/asistente-diagnostico.test.ts` | Bloque E · diagnóstico de dependencias (GET /api/asistente/estado → dependencias) y herramienta explicarError. REAL: funciones puras, HTTP del |
 | `test/lab/asistente-espera-navegador.test.ts` | «Esperando recursos…» en Chromium REAL (Playwright; si no está, la prueba se OMITE y lo dice): con una generación activa el chat flotante |
 | `test/lab/asistente-experiencias.test.ts` | Experiencias del asistente con trabajos REALES de la cola (ejecutor simulado), HTTP real y almacén en disco: se registra lo MEDIDO |
 | `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
 | `test/lab/asistente-herramientas.test.ts` | Herramientas y «skills» del asistente (buscarConocimiento, buscarMemoria, experienciasSimilares, recomendarModelos, consultarSkill, |
 | `test/lab/asistente-memoria.test.ts` | Memoria persistente del asistente por usuario, con HTTP REAL (servidor del laboratorio en 127.0.0.1), almacén REAL en disco y un |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
+| `test/lab/asistente-reranker.test.ts` | Bloque E · reranker opcional del RAG. REAL: crearReranker, crearProveedorEmbeddings, crearConocimiento (BM25+RRF) con índice en disco temporal. |
 | `test/lab/asistente-secuencia.test.ts` | Bloque E · planificarSecuencia + destinos de los borradores. REAL: validación, reglas de planificación, motor del asistente, HTTP del laboratorio, |
 | `test/lab/auditoria-modelos-ayuda.ts` | Ayudas de las pruebas de la auditoría de modelos: árboles de archivos SINTÉTICOS reales (safetensors con cabecera válida, GGUF mínimo, |
 | `test/lab/auditoria-modelos-motor.test.ts` | Auditoría de modelos (Bloque M) — motor reanudable, huella, ejecutores de ComfyUI y Ollama contra servidores FALSOS, métricas y |
@@ -1013,6 +1022,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/carpetas-entrada-nodos.test.ts` | Carpetas vigiladas → ENTRADA REAL de flujos y trabajos de edición. Disco real, cola real, ffmpeg/ffprobe reales (sin GPU ni IA). |
 | `test/lab/carpetas-vigiladas-pantalla.test.ts` | Pantalla «Carpetas vigiladas»: servidor HTTP real en 127.0.0.1:0, almacén JSON y carpetas reales en disco temporal. |
 | `test/lab/carpetas-vigiladas.test.ts` | Carpetas vigiladas — pruebas con DISCO REAL (carpetas temporales), almacén JSON real y la cola real con un ejecutor de prueba. |
+| `test/lab/chat-flotante-detener.test.ts` | Botón «Detener» del chat flotante en Chromium REAL (Playwright; si no está, la prueba se OMITE y lo dice). Servidor del laboratorio REAL con servicios |
 | `test/lab/chat-flotante-navegador.test.ts` | Chat flotante del asistente en Chromium REAL (Playwright preinstalado; si no está, la prueba se OMITE y lo dice). |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
 | `test/lab/cola-motor-liberacion.test.ts` | [SIMULADO] M1 de la revisión independiente: la liberación «antes de pesado» entre motores SÍ se dispara desde la cola real. |
@@ -1109,6 +1119,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/recursos-reservas.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/reservas.ts (mediciones inventadas; no miden el equipo real). |
 | `test/lab/recursos.test.ts` | Pruebas SIMULADAS de lib/lab/recursos (datos inventados; no miden GPU ni Windows reales). |
 | `test/lab/regeneracion-fragmentos.test.ts` | [real: ffmpeg] Regeneración selectiva de fragmentos (continuidad/regeneracion.ts) con un generador SINTÉTICO (lavfi), no el motor real. |
+| `test/lab/registro-asistente.test.ts` | Bloque E · motores del asistente en el GESTOR de recursos. REAL: GestorRecursos (lib/lab/recursos/motores.ts), registrarMotoresAsistente, |
 | `test/lab/reintentos-reiniciar.test.ts` | «Reintentar» (continúa desde la última etapa válida) vs «Reiniciar desde cero» (borra el progreso guardado). |
 | `test/lab/remotion-adaptador.test.ts` | Adaptador Remotion: detección, props validadas, argumentos sin shell, progreso, cancelación y tiempo máximo. |
 | `test/lab/remotion-ejecutor.test.ts` | Ejecutor de Motion con el motor elegido: ffmpeg por defecto sin cambios, Remotion bajo petición, sin sustitución silenciosa. |

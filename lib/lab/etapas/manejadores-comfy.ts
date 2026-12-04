@@ -349,7 +349,7 @@ export function manejadoresComfyGenjutsu(deps: DepsComfy): Record<string, Maneja
         }
         partes.push(`[pose][${acum}]blend=all_mode=lighten:shortest=1[pc]`);
       } else partes.push(`[pose]null[pc]`);
-      partes.push(`[orig][pc][gmask]maskedmerge:shortest=1,format=yuv420p[c]`, `[gmA]format=yuv420p[m]`);
+      partes.push(`[orig][pc][gmask]maskedmerge,format=yuv420p[c]`, `[gmA]format=yuv420p[m]`);
       const nFot = Math.max(1, p.frames);
       await n.ejecutarFfmpeg(ctx, [...entradas, "-filter_complex", partes.join(";"), "-map", "[c]", "-frames:v", String(nFot), ...CRF, "-r", String(fps), localPath(salidaControl), "-map", "[m]", "-frames:v", String(nFot), ...CRF, "-r", String(fps), localPath(salidaMascara)]);
       const sc = await n.sonda(ctx, salidaControl);

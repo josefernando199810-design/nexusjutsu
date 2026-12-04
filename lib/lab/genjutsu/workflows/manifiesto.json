@@ -573,7 +573,7 @@
     "vídeo interpolado"
    ],
    "notas": [
-    "multiplier entero; si el fps objetivo no es múltiplo, un ffmpeg final ajusta."
+    "multiplier entero: si el fps objetivo no es múltiplo se usa el siguiente entero (24→60 sale a 72) y el informe lo dice; no se remuestrea después."
    ]
   },
   {

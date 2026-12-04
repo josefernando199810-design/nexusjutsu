@@ -25,6 +25,8 @@ import { FLUJO_SECUENCIA, estadoFlujo } from "../../secuencia/flujo.ts";
 import { planificar, type ChatPlan } from "../../secuencia/planificar.ts";
 import { aplicarValidacion, puenteMontaje } from "../../secuencia/puente-montaje.ts";
 import { textoBloqueos, promptGuia } from "../../secuencia/guia.ts";
+import { AJUSTES_ASISTENTE } from "./asistente-comun.ts";
+import type { Bloqueo } from "../../secuencia/tipos.ts";
 import {
   ASPECTOS, BLOQUEOS, CALIDADES, ESTILOS, ETIQUETA_BLOQUEO, ID_SIMPLE, MAX_ESCENAS, ROLES_REFERENCIA, SEMILLA_MAX, esCalidad, guiaVacia, validarGuia,
   type Escena, type Guia, type RolReferencia, type Secuencia,
@@ -335,7 +337,26 @@ async function planDeFormulario(c: Ctx, s: Secuencia, f: URLSearchParams) {
 }
 
 // ------------------------------------------------------------------ rutas
+/** Gancho del asistente (borrador «secuencia-cinematografica» CONFIRMADO por el usuario): crea la secuencia con la guía y los prompts
+ *  propuestos. Todo se revalida aquí; los personajes NO se importan del plan (el usuario los elige en el editor, solo de su biblioteca). */
+async function crearDesdeAsistente(ctx: { s: { datos: string }; ownerId: string }, d: { titulo: string; prompt: string; guia: unknown; escenas: { orden: number; prompt: string }[] }): Promise<{ id: string }> {
+  const g = (d.guia && typeof d.guia === "object" ? d.guia : {}) as Record<string, unknown>;
+  const texto = (v: unknown, n: number) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+  const nueva = await crear(ctx.s.datos, ctx.ownerId, { titulo: texto(d.titulo, 120), promptGeneral: texto(d.prompt, 4000) });
+  const escenas = (Array.isArray(d.escenas) ? d.escenas : []).filter((e) => e && typeof e.prompt === "string" && e.prompt.trim()).sort((a, b) => a.orden - b.orden).slice(0, 24);
+  await modificar(ctx.s.datos, ctx.ownerId, nueva.id, (sec) => {
+    sec.guia.estilo = texto(g.estilo, 600); sec.guia.iluminacion = texto(g.iluminacion, 600); sec.guia.direccion = texto(g.direccion, 600);
+    sec.guia.paleta = (Array.isArray(g.paleta) ? g.paleta : []).filter((c): c is string => typeof c === "string" && /^#[0-9a-fA-F]{6}$/.test(c)).slice(0, 8);
+    sec.guia.bloqueos = (Array.isArray(g.bloqueos) ? g.bloqueos : []).filter((b): b is Bloqueo => (BLOQUEOS as readonly string[]).includes(b as string));
+    if (typeof g.semillaBase === "number" && Number.isSafeInteger(g.semillaBase) && g.semillaBase >= 0) sec.guia.semillaBase = g.semillaBase;
+    for (const e of escenas) sec.escenas.push(E.escenaNueva(e.prompt.trim().slice(0, 2000)));
+    E.renumerar(sec); sec.fuentePrompts = "asistente";
+  });
+  return { id: nueva.id };
+}
+
 export function registrar(r: Rutas) {
+  AJUSTES_ASISTENTE.crearSecuencia = (ctx, d) => crearDesdeAsistente(ctx, d);
   r.get(BASE, (_p, c) => vistaLista(c));
 
   r.post(BASE, async (p, c) => {

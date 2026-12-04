@@ -39,7 +39,7 @@ export function crearMotorFragmentosComfy(o: OpcionesMotorFragmentoComfy): Motor
   let tmpActual: string | null = null;
 
   const ejecutor = crearEjecutorComfyui({
-    cliente: o.cliente, dir: o.dir, motorId: "comfyui", liberar: o.liberar, estrategia: o.estrategia, informeEstrategia: o.informeEstrategia,
+    cliente: o.cliente, dir: join(o.dir, "tmp-comfy-fragmento"), motorId: "comfyui", liberar: o.liberar, estrategia: o.estrategia, informeEstrategia: o.informeEstrategia,
     disponible: async () => { try { await n.info({ senal: senalActual }); return null; } catch (e) { return e instanceof Error ? e.message : "ComfyUI no responde"; } },
     nodosInstalados: async () => new Set(Object.keys(await n.info({ senal: senalActual }))),
     plantillas: {
@@ -95,6 +95,7 @@ export function crearMotorFragmentosComfy(o: OpcionesMotorFragmentoComfy): Motor
       }
     } finally {
       if (tmpActual) { await rm(tmpActual, { recursive: true, force: true }).catch(() => undefined); tmpActual = null; }
+      await rm(join(o.dir, "tmp-comfy-fragmento"), { recursive: true, force: true }).catch(() => undefined);
     }
   };
   motor.liberar = interno.liberar;

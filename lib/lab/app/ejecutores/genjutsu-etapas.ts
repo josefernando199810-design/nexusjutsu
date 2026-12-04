@@ -13,6 +13,9 @@
 // las que necesitan GPU/modelos quedan «bloqueada: motivo» (salvo que se inyecte su manejador) y la canalización se detiene ahí.
 // Escribe `estado-etapas.json` y `manifiesto.json` (sha256 por intermedio; reanuda sin repetir lo íntegro). Lo llama ejecutores/video.ts
 // (con continuarIndependientes) tras el render de la plantilla; `vistaEstadoEtapas` resume estado-etapas.json para la tarjeta de la cola.
+// Bloque G (2026-12-04): las 16 etapas tienen manejador. `deps.comfy` conecta las de GPU (2, 3, 4, 12, 14, 15; la 10 por `motorFragmentos`) con el ComfyUI de la
+// aplicación (etapas/manejadores-comfy.ts, validación contra /object_info); la 7 (texto, CPU) y 5, 8, 9 (ffmpeg) funcionan sin ComfyUI. Sin `comfy`, las de GPU quedan
+// «bloqueada: No hay motor disponible». Ver docs/lab/genjutsu/ETAPAS_IMPLEMENTACION.md.
 // Sin verificar: motores con GPU (requiere el PC).
 import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";

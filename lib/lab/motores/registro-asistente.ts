@@ -103,15 +103,15 @@ export function registrarMotoresAsistente(gestor: GestorRegistrable, deps: DepsR
   const w = cpuWhisper ? E.whisperCpu : E.whisperGpu;
   const matarWhisper = async () => { for (const c of [...procesos]) c.abort(); procesos.clear(); };
   const defs: DefinicionMotor[] = [
-    { id: "vision", nombre: "Visión local (Ollama)", clase: E.vision.clase, ramMB: E.vision.ramMB, vramMB: E.vision.vramMB, inactividadMs: E.vision.inactividadMs, operacionMaxMs: E.vision.operacionMaxMs,
+    { id: "vision", nombre: "Visión local (Ollama)", clase: E.vision.clase, ramMB: E.vision.ramMB, vramMB: E.vision.vramMB, operacionMaxMs: E.vision.operacionMaxMs,
       liberarAntesDePesado: true, // Ollama lo carga por su cuenta: el gestor no sabe si está cargado
       cargar: async () => { /* Ollama carga el modelo en la primera petición */ }, liberar: liberarOllama(modeloVision) },
-    { id: "embeddings", nombre: "Embeddings locales (Ollama)", clase: E.embeddings.clase, ramMB: E.embeddings.ramMB, vramMB: E.embeddings.vramMB, inactividadMs: E.embeddings.inactividadMs, operacionMaxMs: E.embeddings.operacionMaxMs,
+    { id: "embeddings", nombre: "Embeddings locales (Ollama)", clase: E.embeddings.clase, ramMB: E.embeddings.ramMB, vramMB: E.embeddings.vramMB, operacionMaxMs: E.embeddings.operacionMaxMs,
       liberarAntesDePesado: true,
       cargar: async () => { /* se carga en la primera petición a /api/embed */ }, liberar: liberarOllama(modeloEmbeddings) },
-    { id: "whisper", nombre: cpuWhisper ? "Whisper (whisper-cli, CPU)" : "Whisper (whisper-cli)", clase: w.clase, ramMB: w.ramMB, vramMB: w.vramMB, inactividadMs: w.inactividadMs, operacionMaxMs: w.operacionMaxMs,
+    { id: "whisper", nombre: cpuWhisper ? "Whisper (whisper-cli, CPU)" : "Whisper (whisper-cli)", clase: w.clase, ramMB: w.ramMB, vramMB: w.vramMB, operacionMaxMs: w.operacionMaxMs,
       cargar: async () => { /* el proceso se lanza al transcribir */ }, liberar: matarWhisper, pararAmable: matarWhisper, ocupado: () => procesos.size > 0 },
-    { id: "remotion", nombre: "Remotion (render)", clase: E.remotion.clase, ramMB: E.remotion.ramMB, vramMB: E.remotion.vramMB, inactividadMs: E.remotion.inactividadMs, operacionMaxMs: E.remotion.operacionMaxMs,
+    { id: "remotion", nombre: "Remotion (render)", clase: E.remotion.clase, ramMB: E.remotion.ramMB, vramMB: E.remotion.vramMB, operacionMaxMs: E.remotion.operacionMaxMs,
       cargar: async () => { /* Remotion abre su navegador al renderizar */ }, liberar: async () => { await deps.remotion?.cerrar?.(); } },
   ];
   const ya = new Set(gestor.motoresRegistrados());
