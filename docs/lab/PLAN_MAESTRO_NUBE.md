@@ -127,5 +127,15 @@ Un solo asistente con chat completo (en el menú) y chat flotante en todas las p
 
 Además, T31 (desinstalación conservadora, `D:\descargas_nexusjutsu`, verificación del multidisco): multidisco verificado en la nube; desinstalador implementado sin validación real.
 
+## Encargo «Asistente inteligente, optimización global y revisión visual» (2026-12-04)
+| Parte | Ficha | Estado |
+| --- | --- | --- |
+| Gestor global de recursos: motores registrados, carga bajo demanda, inactividad 3 min (global y por motor), liberación manual, un pesado a la vez, externos sin cerrarlos | T46 | 🧪 motores falsos + servidor real (navegar → 0 cargas); 🎮 liberación real de VRAM, `descargar()` de LightX2V |
+| Supervisión (temperaturas, VRAM, RAM, disco), perfil 7800X3D/5070 Ti/32→64 GB, panel `/recursos`, limpieza segura multidisco | T47 | 🧪 nvidia-smi simulado; ✅ Chromium y árbol real en Linux; 🪟🎮 sensores y umbrales reales |
+| Estilo Doodle 2D en Historias animadas | T48 | ✅ render real en Linux (ffmpeg+librsvg y Remotion); 🪟 ffmpeg con librsvg; validación artística del usuario |
+| Memoria por usuario, experiencias, RAG (BM25 + embeddings ya instalados), herramientas/skills, espera de recursos | T49 | 🧪 Ollama falso; ✅ HTTP, disco, Chromium, BM25 real; 🎮 Qwen 3.5 9B, embeddings, visión, Whisper |
+| Demostración visual y auditoría del estado real | T50 | ✅ 39 capturas + vídeo en Chromium real (`docs/lab/demo/`); `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` |
+| Pendiente | — | GENJUTSU de extremo a extremo (la 10 sin motor en la app; etapas 2–5, 8, 9, 12, 14, 15 sin manejador); visión, embeddings, Whisper y Remotion como motores del gestor; botón «Detener» del flotante; TTS; temperatura de la CPU en Windows |
+
 ## Pasos para Codex en el PC (cuando se entregue el paquete)
 1. Verificar archivos (sha256 del paquete y del bundle). 2. Integrar el paquete (bundle → rama `integracion/lab-nube`, cherry-pick sobre la base de Codex). 3. Instalar dependencias autorizadas (ninguna nueva en npm; Python de LightX2V solo con autorización). 4. Configurar rutas reales (`D:\Nexusjutsu` app, `D:\NexusjutsuData` datos). 5. Detectar modelos descargados (`lib/lab/modelos/inventario.ts`, solo registrar en sitio). 6. Validar Windows y la GPU (nvidia-smi, ComfyUI). 7. Pruebas reales de calidad y rendimiento (`benchmark/plan.ts`). 8. Ajustar estrategias de memoria (`calibrarReservas`, perfiles). 9. Validar el acceso móvil. 10. Construir el instalador.

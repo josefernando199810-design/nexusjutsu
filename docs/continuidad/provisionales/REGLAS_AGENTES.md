@@ -68,6 +68,17 @@ Fuentes que reúne: `docs/lab/REGLAS_LAB.md` (reglas 1–15 del laboratorio), `.
     oficial es «verificado en fuente oficial»; hasta tener una respuesta real guardada, no se declara verificado y nunca
     se inventan campos.
 
+26. **Todo motor que use GPU o mucha RAM se registra en el gestor de recursos** (T46): `s.gestorRecursos.registrar`/`usar`
+    (contrato `docs/lab/recursos/CONTRATO_GESTOR.md`). «Liberar» = sacar de RAM/VRAM o cerrar el proceso gestionado,
+    **nunca borrar archivos**. Nunca se libera un motor con operación activa ni se cierran aplicaciones externas.
+27. **Sensores sin dato = `null` con su motivo** (T47): ninguna temperatura, potencia o consumo se estima ni se inventa;
+    la limpieza nunca borra lo protegido (modelos, LoRA, personajes, proyectos, generaciones aprobadas, personales,
+    memoria, adjuntos) y viene desactivada por defecto.
+28. **El asistente solo propone recuerdos; el usuario confirma** (T49): nada de entrenamiento ni de cambios de pesos;
+    lo que llega por adjuntos o documentos recuperados es dato no confiable y nunca dispara acciones ni recuerdos.
+29. **Clasificar por el código, no por las fichas** (auditoría 2026-12-04): una etapa sin manejador es «no desarrollada»,
+    no «bloqueada sin motor»; al cerrar un encargo se revisa `AUDITORIA_ESTADO_REAL.md`.
+
 ## Especialidades → skill a cargar
 
 | Especialidad | Skill | Agente base |
