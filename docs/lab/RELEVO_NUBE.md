@@ -577,3 +577,13 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** unión, regeneración con generador sintético, escenas y panel verificados realmente; generación real bloqueada (GPU).
 - **Commit:** ver `git log --grep "T35"`.
 - **Siguiente tarea exacta:** en el PC con GPU, manejadores de las etapas 10/11 y regeneración con ComfyUI real.
+
+### T36 · 2026-12-04 · Anatomía cableada en las etapas de GENJUTSU y defectos D1/D2 de «Modelos y LoRA»
+- **Objetivo:** que las anatomías de T29 lleguen al plan de etapas real, y corregir D1 (hash antiguo tras cambiar el archivo) y D2 (carpetas conocidas no propuestas) encontrados en T31.
+- **Archivos modificados:** `lib/lab/genjutsu/etapas.ts` (`AsignacionPlan.mapeo`, `extraccion_pose.detectores` para ave/serpentiforme/otro), `lib/lab/app/ejecutores/genjutsu-etapas.ts` (lee `q.mapeos[identidad]` con `Object.hasOwn`, valida con `validarMapeoExplicito`), `lib/lab/app/paginas/modelos.ts` (D1 en `verificar`; D2: tarjeta «Carpetas conocidas encontradas» y `POST /modelos/ubicaciones/conocida`, solo administración, recibe solo el id de plantilla). **Creados:** `test/lab/anatomia-etapas-cableado.test.ts` (5), `test/lab/modelos-defectos-d1-d2.test.ts` (3).
+- **Decisiones:** sin mapeo, ave/serpentiforme/otro siguen en modo «flujo» (máscaras + flujo, sin esqueleto) como exigen las pruebas y la pantalla de T29; con mapeo válido, modo «explicita»; mapeo inválido, malformado o para una anatomía que no lo admite → error claro; nunca esqueleto humano por defecto. Humanoide y cuadrúpedo no cambian sus claves de idempotencia. D1: tamaño o fecha cambiados → `sha256Calculado` a null y `lanzarHash`. D2: alta por la misma validación de `ubicaciones.registrar`; nunca se acepta una ruta del cliente.
+- **Pruebas:** coordinador: cableado + D1/D2 + genjutsu-etapas + app-genjutsu-etapas + app-modelos en verde (ver abajo); agente: regresión 80/80 (genjutsu, anatomía) y 123/123 (modelos, descargas, multidisco, seguridad), `tsc` limpio. D1 reproducido antes con prueba que fallaba.
+- **Limitaciones:** ningún detector de anatomía ejecutado (GPU); D2 probado en Linux con plataforma inyectada; «ya registrada» compara rutas normalizadas, no `realpath`.
+- **Estado real:** verificado mediante simulación (plan de etapas) y verificado realmente por HTTP (D1/D2); detectores bloqueados (GPU).
+- **Commit:** ver `git log --grep "T36"`.
+- **Siguiente tarea exacta:** en el PC, detectores reales de pose para ave y serpiente.
