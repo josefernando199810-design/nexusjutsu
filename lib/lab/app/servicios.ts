@@ -323,9 +323,13 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     for (const c of await almacenes.chats.list()) if (c.ownerId === id) { await conversaciones.remove(actores(admin).chat, c.id).catch(() => {}); chats++; }
     // Flujos y biblioteca de Motion Graphics: personales, se borran siempre (también con «reasignar»).
     const motion = await limpiarMotionDeUsuario(datos, id);
+    // Memoria y experiencias del asistente: personales, se borran siempre (ARQUITECTURA_MEMORIA.md).
+    const rutaAsistente = "./paginas/asistente-comun.ts"; // import dinámico sin tipo: evita el ciclo de tipos servicios ↔ páginas
+    const { eliminarMemoriaDeUsuario } = (await import(rutaAsistente)) as { eliminarMemoriaDeUsuario: (s: unknown, id: string) => Promise<{ recuerdos: number; experiencias: number }> };
+    const memoria = await eliminarMemoriaDeUsuario(servicios, id).catch(() => ({ recuerdos: 0, experiencias: 0 }));
     await carpetas.eliminarDeUsuario(id); // sus reglas de carpetas vigiladas (los archivos de sus carpetas no se tocan)
     await sesiones.eliminarUsuario(id);
-    return { ...informe, trabajos: suyos.length, chats, flujosMotion: motion.flujos };
+    return { ...informe, trabajos: suyos.length, chats, flujosMotion: motion.flujos, recuerdos: memoria.recuerdos, experiencias: memoria.experiencias };
   }
 
   let ultimoArranque: { en: string; informe: InformeArranque } | null = null;

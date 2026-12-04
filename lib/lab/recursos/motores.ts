@@ -257,7 +257,9 @@ export class GestorRecursos extends Arbitro {
   /** Un pesado va a empezar: se libera lo inactivo de GPU de los demás motores (el asistente al empezar imagen, la imagen al empezar vídeo…). */
   async liberarParaPesado(motor: string): Promise<string[]> {
     const hechos: string[] = [];
-    for (const rec of this.recs.values()) {
+    // Primero los preventivos (el asistente), luego los demás pesados: mismo orden que el gancho histórico del árbitro.
+    const orden = [...this.recs.values()].sort((a, b) => Number(Boolean(b.def.liberarAntesDePesado)) - Number(Boolean(a.def.liberarAntesDePesado)));
+    for (const rec of orden) {
       if (rec.def.id === motor || rec.def.clase === "cpu") continue;
       if (rec.ops.size > 0) continue;
       const preventivo = Boolean(rec.def.liberarAntesDePesado);

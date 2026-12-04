@@ -36,7 +36,6 @@ export const AJUSTES_ASISTENTE: {
   /** Modelo ligero/CPU de Ollama para cuando hay una generación activa (por defecto NEXUSJUTSU_MODELO_LIGERO). */ modeloLigero?: string | null;
   /** Fuerza el motivo de GPU ocupada (pruebas con árbitro simulado). */ ocupado?: () => string | null;
 } = {};
-const MARCA = Symbol.for("nexusjutsu.asistente.bajaUsuario");
 const RAIZ_REPO = fileURLToPath(new URL("../../../../", import.meta.url));
 
 type Asistente = {
@@ -133,14 +132,7 @@ export function asistenteDe(s: Servicios): Asistente {
   e = { adjuntos: crearServicioAdjuntos({ conversaciones: s.conversaciones, dirAdjuntos: s.dirAdjuntos, analizador }), analizador, herramientas, vision, memoria, experiencias, conocimiento, gpuOcupada, sincronizar, purgar, detener: baja };
   estados.set(s, e);
   void purgar().catch(() => {});
-  // Baja de usuario: servicios.eliminarUsuario (servicios.ts) aún no llama a `eliminarMemoriaDeUsuario`; mientras el coordinador lo cablea
-  // allí, se envuelve aquí (idempotente) y, si el asistente aún no existía, `purgar()` limpia los huérfanos al crearse.
-  const mutable = s as unknown as { eliminarUsuario: (admin: unknown, id: string, privados: "borrar" | "reasignar") => Promise<unknown>; [MARCA]?: boolean };
-  if (!mutable[MARCA] && typeof mutable.eliminarUsuario === "function") {
-    mutable[MARCA] = true;
-    const original = mutable.eliminarUsuario.bind(s);
-    mutable.eliminarUsuario = async (admin, id, privados) => { const r = await original(admin, id, privados); await eliminarMemoriaDeUsuario(s, id).catch(() => undefined); return r; };
-  }
+  // Baja de usuario: servicios.eliminarUsuario llama a `eliminarMemoriaDeUsuario`; si el asistente aún no existía, `purgar()` limpia los huérfanos al crearse.
   return e;
 }
 

@@ -293,6 +293,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/asistente/ARQUITECTURA_MEMORIA.md` | Arquitectura de memoria, experiencias y conocimiento del asistente |
 | `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
+| `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` | Auditoría del estado real de Nexusjutsu (laboratorio) |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
