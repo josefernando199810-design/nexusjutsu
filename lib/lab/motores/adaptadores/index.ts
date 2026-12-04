@@ -8,6 +8,8 @@ export { crearEjecutorComfyui, crearEjecutorMotorComfy, nodosDesdeObjectInfo, NO
 export type { ConstructorPlantilla, OpcionesComfyui, PlantillaComfy } from "./comfyui.ts";
 export { crearEjecutorLightX2V } from "./lightx2v.ts";
 export type { OpcionesLightX2V, TareaLightX2V } from "./lightx2v.ts";
+export { ARTEFACTO_FRAGMENTO, PASO_FRAGMENTO, artefactosDeSolicitud, motorFragmentosDesdeEjecutor } from "./fragmentos.ts";
+export type { OpcionesMotorFragmentos } from "./fragmentos.ts";
 export { dentroDe, ejecutorBloqueado, nombreSeguro } from "./comun.ts";
 import type { EjecutorMotor } from "../canalizacion.ts";
 import { ejecutorBloqueado } from "./comun.ts";

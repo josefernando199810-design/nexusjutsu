@@ -597,3 +597,14 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente con servidor HTTP y proveedores simulados; sin validación contra internet.
 - **Commit:** ver `git log --grep "T37"`.
 - **Siguiente tarea exacta:** nodos de entrada de imagen/vídeo/audio que consuman `entrada`; resolver dependencias del buscador a ids de catálogo; validación real en el PC.
+
+### T38 · 2026-12-04 · Contratos de API del buscador contrastados con fuentes oficiales
+- **Objetivo:** verificar los formatos de Hugging Face, Civitai y Registro de ComfyUI con documentación oficial; no inventar formatos; preparar pruebas y lista exacta para Codex.
+- **Acceso:** los dominios de las API y de su documentación (`huggingface.co`, `civitai.com`, `developer.civitai.com`, `api.comfy.org`, `docs.comfy.org`) **no eran accesibles** desde la nube; sí GitHub. Se leyeron fuentes publicadas por los proveedores: `civitai/civitai` (esquema y endpoint v1/models), `huggingface/huggingface_hub` y `huggingface.js` (listado y modelo), `huggingface/hub-docs` (`api.md`) y `Comfy-Org/registry-backend` (`openapi.yml`). Ninguna petición a las API reales.
+- **Archivos:** modificados `lib/lab/buscador/analizadores.ts`, `test/lab/buscador-servicio.test.ts` (solo se añade `cardData` a la lista blanca de parámetros: es una marca de petición, no un dato del usuario); nuevos `lib/lab/buscador/contratos.ts` (`comprobarContrato`), `test/lab/buscador-contratos.test.ts` (9), `test/lab/buscador-vivo.test.ts` (3, omitidas salvo `NX_BUSCADOR_VIVO=1`, solo GET anónimos), `test/lab/fixtures/buscador/` (4 JSON «según documentación» + LEEME), `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md`.
+- **Correcciones:** HF: tamaño y SHA-256 solo con `?blobs=true` (hoy desconocidos, nunca inventados), `cardData.license` puede ser lista, `cardData=true`. Civitai: `limit` ≤ 100, `query` sin `page`, el campo de licencia supuesto no existe (licencia desconocida → confirmación; `allowCommercialUse` como matiz), tipos `TextEncoder`/`CLIPVision`/`ComfyWorkflows`. Registro: `license` es la ruta del fichero LICENSE; nodos `NodeStatusBanned`/`NodeStatusDeleted` omitidos.
+- **Pruebas:** buscador-* + integración en verde (coordinador); `tsc` limpio.
+- **Estado real:** verificado contra código/especificaciones oficiales publicados; **sin verificación con respuesta real**.
+- **Decisión abierta:** hacer o no la segunda petición `?blobs=true` a HF para tener tamaño y hash antes de descargar.
+- **Commit:** ver `git log --grep "T38"`.
+- **Siguiente tarea exacta:** en el PC, `NX_BUSCADOR_VIVO=1 node --test --experimental-strip-types test/lab/buscador-vivo.test.ts` y las 9 comprobaciones de `BUSCADOR_CONTRATOS_API.md`.

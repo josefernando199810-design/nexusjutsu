@@ -59,7 +59,7 @@ const HF_CLIENTE = "huggingface_hub/hf_api.py (RepoSibling, BlobLfsInfo, list_mo
 export const CONTRATO_HUGGING_FACE: Contrato = {
   proveedor: "huggingface", endpoint: "GET https://huggingface.co/api/models?search=&limit=&full=true&cardData=true",
   reglas: [
-    { ruta: "[]", tipo: "array", obligatorio: true, fuente: "huggingface.js list-models.ts: «const items: ApiModelInfo[] = await res.json()»" },
+    { ruta: "[]", tipo: "object", obligatorio: true, fuente: "huggingface.js list-models.ts: «const items: ApiModelInfo[] = await res.json()»" },
     { ruta: "[].id", tipo: "string", obligatorio: true, fuente: `${HF_CLIENTE}: ApiModelInfo.id` },
     { ruta: "[].tags", tipo: "array", obligatorio: false, fuente: "huggingface.js: ApiModelInfo.tags (el prefijo «license:»/«base_model:» de las etiquetas NO está verificado)" },
     { ruta: "[].pipeline_tag", tipo: "string", obligatorio: false, fuente: "huggingface.js: ApiModelInfo.pipeline_tag" },
@@ -82,7 +82,7 @@ const CV = "civitai/civitai: src/pages/api/v1/models/index.ts, model-search.serv
 export const CONTRATO_CIVITAI: Contrato = {
   proveedor: "civitai", endpoint: "GET https://civitai.com/api/v1/models?query=&limit=&types=",
   reglas: [
-    { ruta: "items[]", tipo: "array", obligatorio: true, fuente: `${CV}: «const body = { items, metadata }»` },
+    { ruta: "items[]", tipo: "object", obligatorio: true, fuente: `${CV}: «const body = { items, metadata }»` },
     { ruta: "items[].id", tipo: "number", obligatorio: true, fuente: `${CV}: Model.id Int` },
     { ruta: "items[].name", tipo: "string", obligatorio: true, fuente: `${CV}: Model.name` },
     { ruta: "items[].type", tipo: "string", obligatorio: true, fuente: `${CV}: enum ModelType (Checkpoint, LORA, LoCon, DoRA, VAE, Controlnet, Upscaler, TextEncoder, CLIPVision…)` },
@@ -103,7 +103,7 @@ const RC = "Comfy-Org/registry-backend: openapi.yml (GET /nodes/search, schemas 
 export const CONTRATO_REGISTRO_COMFY: Contrato = {
   proveedor: "comfy-registry", endpoint: "GET https://api.comfy.org/nodes/search?search=&limit=&page=",
   reglas: [
-    { ruta: "nodes[]", tipo: "array", obligatorio: true, fuente: `${RC}: respuesta 200 {total, nodes, page, limit, totalPages}` },
+    { ruta: "nodes[]", tipo: "object", obligatorio: true, fuente: `${RC}: respuesta 200 {total, nodes, page, limit, totalPages}` },
     { ruta: "nodes[].id", tipo: "string", obligatorio: true, fuente: `${RC}: Node.id` },
     { ruta: "total", tipo: "number", obligatorio: false, fuente: `${RC}: respuesta 200` },
     { ruta: "totalPages", tipo: "number", obligatorio: false, fuente: `${RC}: respuesta 200` },

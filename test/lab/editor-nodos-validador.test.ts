@@ -9,10 +9,10 @@ const con = (desde: string, ps: string, hasta: string, pe: string) => ({ desde, 
 const validar = (g: unknown): ResultadoEditor => validarGrafoEditor(JSON.stringify(g), BASE);
 const mensajes = (r: ResultadoEditor, g?: "error" | "incompleto") => r.problemas.filter((p) => !g || p.gravedad === g).map((p) => p.mensaje).join(" | ");
 
-test("catálogo del editor: los 20 tipos con puertos tipados y compatibilidad igual que el servidor", () => {
+test("catálogo del editor: los 23 tipos con puertos tipados y compatibilidad igual que el servidor", () => {
   const cat = catalogoEditor();
   assert.equal(cat.length, TIPOS_NODO.length);
-  assert.equal(cat.length, 20);
+  assert.equal(cat.length, 23);
   assert.ok(cat.every((t) => t.entradas.every((p) => p.tipo) && t.salidas.every((p) => p.tipo)));
   JSON.stringify(cat); // serializable
   const comp = compatibilidadPuertos();

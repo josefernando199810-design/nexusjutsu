@@ -4,7 +4,7 @@
 //    Windows fs.watch puede no avisar: el sondeo es la garantía). Un `tick()` también se puede pedir a mano (pruebas, pantalla).
 //  - Solo archivos regulares del PRIMER nivel de la carpeta (no recursivo); enlaces simbólicos, directorios, temporales (.part, ~$…),
 //    ocultos y extensiones no elegidas se ignoran. «Estable» = mismo tamaño y fecha en N comprobaciones seguidas, durante `antiReboteMs`, y
-//    legible (un archivo bloqueado por otro programa no se toca todavía).
+//    legible (un archivo bloqueado por otro programa no se toca todavía), sin compañeros temporales (`.part`, `.crdownload`, `~$...`) y, en vídeo/audio, con un contenedor que ffprobe lea (si falla varias veces: «error» con motivo).
 //  - Sin duplicados: registro persistente por ruta+tamaño+fecha y por sha256 (el mismo contenido en otra ruta no se vuelve a procesar).
 //  - Al arrancar procesa lo que llegó con la app cerrada (la primera pasada ve esos archivos como cualquier otro).
 //  - Carpeta que desaparece (disco desconectado) → estado «desconectada» con UN aviso (no bucle de errores); al volver, se retoma sola.
@@ -15,14 +15,16 @@ import { lstat, readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import type { Almacen } from "../app/nucleo/almacen.ts";
-import { ErrorArchivoInestable, extensionDe, motivoIgnorado, moverSinSobrescribir } from "./ficheros.ts";
+import { comprobarAperturaExclusiva, ErrorArchivoInestable, extensionDe, motivoIgnorado, moverSinSobrescribir, tieneCompaneroTemporal } from "./ficheros.ts";
 import type { ResultadoCarpeta } from "./permisos.ts";
 import type { EstadoProcesado, EstadoRegla, EventoCarpeta, ProcesadoCarpeta, ReglaCarpeta, TipoEvento } from "./reglas.ts";
 
 export type OpcionesVigilante = {
   sondeoMs: number; antiReboteMs: number; comprobacionesEstable: number; usarFsWatch: boolean; ahora: () => number; maxEventosPorRegla: number;
+  /** Veces que ffprobe (o la validación inyectada) puede fallar -«aún no estable»- antes de dar el archivo por erróneo. */
+  intentosValidacion: number;
 };
-export const OPCIONES_POR_DEFECTO: OpcionesVigilante = { sondeoMs: 3000, antiReboteMs: 1000, comprobacionesEstable: 2, usarFsWatch: true, ahora: Date.now, maxEventosPorRegla: 100 };
+export const OPCIONES_POR_DEFECTO: OpcionesVigilante = { sondeoMs: 3000, antiReboteMs: 1000, comprobacionesEstable: 2, usarFsWatch: true, ahora: Date.now, maxEventosPorRegla: 100, intentosValidacion: 3 };
 
 export type EntradaImportada = { sha256: string; entrada: Record<string, unknown> };
 export type EstadoTrabajoCarpeta = { estado: "en-curso" | "completado" | "fallido"; mensaje?: string };
@@ -30,6 +32,8 @@ export type DepsVigilante = {
   reglas: Almacen<ReglaCarpeta>; eventos: Almacen<EventoCarpeta>; procesados: Almacen<ProcesadoCarpeta>;
   /** Comprueba que el dueño sigue pudiendo vigilar esa carpeta y devuelve su ruta real. */
   permitir(regla: ReglaCarpeta): Promise<ResultadoCarpeta>;
+  /** Validación previa al encolado (vídeo/audio: ffprobe lee el contenedor). Sin ella solo cuentan la estabilidad y los temporales. */
+  validarArchivo?(regla: ReglaCarpeta, ruta: string, nombre: string): Promise<{ ok: true } | { ok: false; motivo: string }>;
   /** Copia (o registra como subida) el archivo detectado como entrada del trabajo; lanza ErrorArchivoInestable si aún no se puede leer. */
   importar(regla: ReglaCarpeta, ruta: string, nombre: string): Promise<EntradaImportada>;
   descartar(regla: ReglaCarpeta, entrada: Record<string, unknown>): Promise<void>;
@@ -37,7 +41,7 @@ export type DepsVigilante = {
   estadoTrabajo(regla: ReglaCarpeta, trabajoId: string): Promise<EstadoTrabajoCarpeta>;
 };
 
-type Obs = { bytes: number; mtimeMs: number; desde: number; iguales: number };
+type Obs = { bytes: number; mtimeMs: number; desde: number; iguales: number; fallos: number };
 type Rt = {
   estado: EstadoRegla; motivo: string | null; watcher: FSWatcher | null; carpetaWatch: string | null; obs: Map<string, Obs>; avisados: Set<string>;
   marcas: number[]; limiteAvisadoEn: number; debounce: ReturnType<typeof setTimeout> | null; escaneando: Promise<void> | null;
@@ -170,6 +174,7 @@ export function crearVigilante(deps: DepsVigilante, opciones: Partial<OpcionesVi
     const ahora = o.ahora();
     const vistos = new Set<string>();
     const ext = new Set(r.extensiones);
+    const existentes = new Set(nombres.map((x) => x.name.toLowerCase())); // para detectar compañeros temporales (.part, .crdownload, ~$...)
     for (const e of nombres) {
       if (detenido) return;
       if (e.isSymbolicLink() || !e.isFile() || motivoIgnorado(e.name) || !ext.has(extensionDe(e.name))) continue;
@@ -185,7 +190,13 @@ export function crearVigilante(deps: DepsVigilante, opciones: Partial<OpcionesVi
         continue;
       }
       const prev = rt.obs.get(e.name);
-      if (!prev || prev.bytes !== s.size || prev.mtimeMs !== s.mtimeMs) { rt.obs.set(e.name, { bytes: s.size, mtimeMs: s.mtimeMs, desde: ahora, iguales: 0 }); continue; }
+      if (tieneCompaneroTemporal(e.name, existentes)) { // se sigue copiando/descargando: la espera empieza de cero cuando desaparezca el temporal
+        rt.obs.set(e.name, { bytes: s.size, mtimeMs: s.mtimeMs, desde: ahora, iguales: 0, fallos: prev?.fallos ?? 0 });
+        const k = `temp|${clave}`;
+        if (!rt.avisados.has(k)) { rt.avisados.add(k); await registrar(r, "estado", e.name, "Se está copiando o descargando (hay un archivo temporal a su lado): se espera."); }
+        continue;
+      }
+      if (!prev || prev.bytes !== s.size || prev.mtimeMs !== s.mtimeMs) { rt.obs.set(e.name, { bytes: s.size, mtimeMs: s.mtimeMs, desde: ahora, iguales: 0, fallos: 0 }); continue; }
       prev.iguales++;
       if (prev.iguales < o.comprobacionesEstable || ahora - prev.desde < o.antiReboteMs) continue;
       // Estable. Límite por minuto: lo que no cabe espera (sigue estable) hasta que se libere hueco.
@@ -193,6 +204,21 @@ export function crearVigilante(deps: DepsVigilante, opciones: Partial<OpcionesVi
       if (rt.marcas.length >= r.maxPorMinuto) {
         if (ahora - rt.limiteAvisadoEn >= 60_000) { rt.limiteAvisadoEn = ahora; await registrar(r, "estado", "", `Límite de ${r.maxPorMinuto} trabajos por minuto alcanzado: el resto espera.`); }
         continue;
+      }
+      try { await comprobarAperturaExclusiva(ruta); } catch (err) {
+        if (err instanceof ErrorArchivoInestable) { prev.iguales = 0; prev.desde = ahora; continue; }
+        throw err;
+      }
+      if (deps.validarArchivo) {
+        const v = await deps.validarArchivo(r, ruta, e.name).catch((er: unknown) => ({ ok: false as const, motivo: (er as Error)?.message ?? String(er) }));
+        if (!v.ok) {
+          prev.fallos++;
+          if (prev.fallos < o.intentosValidacion) { prev.iguales = 0; prev.desde = ahora; continue; } // «aún no estable»: se vuelve a mirar más tarde
+          const fila = await anotar(r, ix, ruta, s.size, s.mtimeMs, "error", null, null);
+          await registrar(r, "error", e.name, `El archivo no se puede leer como ${extensionDe(e.name).slice(1)} tras ${prev.fallos} intentos: ${v.motivo}`);
+          if (r.moverErrores) await moverSiProcede(r, real, fila, "errores");
+          continue;
+        }
       }
       let imp: EntradaImportada;
       try { imp = await deps.importar(r, ruta, e.name); } catch (err) {

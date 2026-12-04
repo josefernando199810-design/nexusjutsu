@@ -103,6 +103,7 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
     const d = decisiones.get(inf.stageId)!;
     if (d.action === "repeat" && manifest.entries[inf.stageId]) inf.invalidacion = { motivo: d.reason, ...(d.origin ? { origen: d.origin } : {}) };
   }
+  const cacheHash = new Map<string, { bytes: number; mtimeMs: number; sha256: string }>();
   const informe = (id: string) => informes.find((i) => i.stageId === id)!;
   const publicar = async () => {
     o.alCambiar?.(informes);
@@ -162,9 +163,15 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
           const lista: ManifestFile[] = [];
           for (const nombre of nombres) {
             const rel = filePathFor(etapa.stageId, assertFileName(nombre));
-            const sha = await hashFile(o.dir, rel);
             const st = await stat(await resolveInsideReal(o.dir, rel)).catch(() => null);
-            if (sha && st) lista.push({ path: rel, sha256: sha, bytes: st.size });
+            if (!st) continue;
+            // Un archivo ya anotado con el mismo tamaño y fecha no se vuelve a leer (evita O(n²) con muchos fragmentos grandes).
+            const c = cacheHash.get(rel);
+            if (c && c.bytes === st.size && c.mtimeMs === st.mtimeMs) { lista.push({ path: rel, sha256: c.sha256, bytes: st.size }); continue; }
+            const sha = await hashFile(o.dir, rel);
+            if (!sha) continue;
+            cacheHash.set(rel, { bytes: st.size, mtimeMs: st.mtimeMs, sha256: sha });
+            lista.push({ path: rel, sha256: sha, bytes: st.size });
           }
           parciales = lista;
           await guardar({ ...base, files: parciales, status: "running", updatedAt: ahora() });

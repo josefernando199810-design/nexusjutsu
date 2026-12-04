@@ -60,7 +60,7 @@ test("PRIVACIDAD: al fetch solo llegan consulta, filtros y (si se configuró) el
   const { b, llamadas } = montar({ cfg, local });
   await b.buscar({ consulta: "  gato   anime ", filtros: { tipo: "lora", base: "sdxl", licencia: "permisiva", formato: "safetensors" } });
   assert.equal(llamadas.length, 3);
-  const permitidos = new Set(["search", "query", "limit", "full", "types"]);
+  const permitidos = new Set(["search", "query", "limit", "full", "types", "cardData"]) // cardData = marca de petición documentada, no un dato;
   for (const l of llamadas) {
     const u = new URL(l.url);
     assert.equal(u.protocol, "https:");

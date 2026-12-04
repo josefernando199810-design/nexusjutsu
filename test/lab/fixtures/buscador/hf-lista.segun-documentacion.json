@@ -16,6 +16,7 @@
   {
     "_id": "000000000000000000000002",
     "id": "ejemplo/modelo-restringido",
+    "pipeline_tag": "text-generation",
     "private": false,
     "gated": "manual",
     "downloads": 5,

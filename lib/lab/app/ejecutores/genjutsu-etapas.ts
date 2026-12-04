@@ -25,6 +25,8 @@ import { ejecutarEtapas, ESTADO_ETAPAS_FILE, type Manejador, type ResultadoEtapa
 import { MANIFEST_FILE } from "../../etapas/manifiesto.ts";
 import { abrirArchivoRegular } from "../../importador/rutas.ts";
 import { manejadoresFfmpegGenjutsu, type OpcionesFfmpegEtapas } from "../../etapas/manejadores-ffmpeg.ts";
+import { manejadoresFragmentosGenjutsu } from "../../etapas/manejadores-fragmentos.ts";
+import type { MotorFragmentos } from "../../etapas/fragmentos-contrato.ts";
 
 /** Máximo de identidades por plan (la petición viene del usuario: no se confía en su tamaño). */
 export const MAX_IDENTIDADES_PLAN = 16;
@@ -109,6 +111,12 @@ export async function planEtapasGenjutsu(dir: string, t: TrabajoFila, herramient
   return { nombre: "etapas.json", mime: "application/json", bytes: (await stat(ruta)).size };
 }
 
+/** Etapa 11 (ffmpeg real) siempre; la 10 solo con motor (sin él el ejecutor la deja «bloqueada: no hay motor disponible», sin simular). */
+function fragmentosYContinuidad(deps: { motorFragmentos?: MotorFragmentos; ffmpeg?: Omit<OpcionesFfmpegEtapas, "video"> }): Record<string, Manejador> {
+  const m = manejadoresFragmentosGenjutsu({ motor: deps.motorFragmentos, ffmpeg: deps.ffmpeg?.ffmpeg, ffprobe: deps.ffmpeg?.ffprobe, exec: deps.ffmpeg?.exec });
+  return deps.motorFragmentos ? m : { continuidad: m.continuidad };
+}
+
 export type ResultadoEjecucionGenjutsu =
   | { estado: "no_planificado"; error: string; salidas: ArchivoSalida[] }
   | { estado: ResultadoEtapas["estado"]; resultado: ResultadoEtapas; salidas: ArchivoSalida[] };
@@ -119,14 +127,16 @@ export type ResultadoEjecucionGenjutsu =
  */
 export async function ejecutarEtapasGenjutsu(
   dir: string, t: TrabajoFila, herramienta: Herramienta, medios: { duracion: number; fps: number; audio: boolean },
-  deps: { video: string; senal?: AbortSignal; manejadores?: Record<string, Manejador>; ffmpeg?: Omit<OpcionesFfmpegEtapas, "video">; engineVersion?: string; continuarIndependientes?: boolean },
+  deps: { video: string; senal?: AbortSignal; manejadores?: Record<string, Manejador>;
+    /** Motor de vídeo por fragmento (etapa 10; adaptadores en motores/adaptadores/fragmentos.ts). Sin él la 10 queda bloqueada («no hay motor»); la 11 (ffmpeg) siempre está disponible. */
+    motorFragmentos?: MotorFragmentos; ffmpeg?: Omit<OpcionesFfmpegEtapas, "video">; engineVersion?: string; continuarIndependientes?: boolean },
 ): Promise<ResultadoEjecucionGenjutsu> {
   let plan;
   try { plan = construirPlanDetallado(herramienta, opcionesDePeticion(t, herramienta, medios)).plan; }
   catch (e) { return { estado: "no_planificado", error: e instanceof Error && e.message ? e.message : "No se pudo construir el plan de etapas.", salidas: [] }; }
   const resultado = await ejecutarEtapas({
     plan, dir, jobId: t.id, ownerId: t.ownerId, senal: deps.senal, engineVersion: deps.engineVersion, continuarIndependientes: deps.continuarIndependientes,
-    manejadores: { ...manejadoresFfmpegGenjutsu({ video: deps.video, ...(deps.ffmpeg ?? {}) }), ...(deps.manejadores ?? {}) },
+    manejadores: { ...manejadoresFfmpegGenjutsu({ video: deps.video, ...(deps.ffmpeg ?? {}) }), ...fragmentosYContinuidad(deps), ...(deps.manejadores ?? {}) },
   });
   const salidas: ArchivoSalida[] = [];
   for (const nombre of [ESTADO_ETAPAS_FILE, MANIFEST_FILE]) {

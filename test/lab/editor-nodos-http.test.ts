@@ -52,7 +52,7 @@ test("API del editor: crear vacío, guardar válido (versión sube), recargar el
     const datos0 = JSON.parse(/<script type="application\/json" id="nd-datos">(.*?)<\/script>/s.exec(pag)![1]);
     assert.equal(datos0.version, 1);
     assert.equal(datos0.nodos.length, 0);
-    assert.equal(datos0.catalogo.length, 20);
+    assert.equal(datos0.catalogo.length, 23);
 
     const r = await api(e.base, a, `/api/motion/flujos/${id}/grafo`, { version: 1, ...GRAFO_OK });
     assert.equal(r.status, 200);
