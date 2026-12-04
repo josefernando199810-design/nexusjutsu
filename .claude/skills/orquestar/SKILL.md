@@ -1,7 +1,44 @@
 ---
 name: orquestar
-description: Coordinador de agentes para proyectos grandes. Úsala cuando el usuario pida desarrollo continuo, trabajar por fases, "orquestar", avanzar un plan con varias tareas, o cuando una tarea toque varios módulos (arquitectura + código + pruebas + documentación). Planifica, reparte trabajo entre subagentes según el modelo adecuado, evita que dos agentes toquen los mismos archivos, integra, verifica, documenta y deja un punto de recuperación por fase.
+description: Coordinador de agentes de Nexusjutsu (versión de proyecto, con relevo, mapa y respaldos integrados). Úsala cuando el usuario pida desarrollo continuo, trabajar por fases, "orquestar", avanzar un plan con varias tareas, o cuando una tarea toque varios módulos (arquitectura + código + pruebas + documentación). Planifica, reparte trabajo entre subagentes según el modelo adecuado, evita que dos agentes toquen los mismos archivos, integra, verifica, documenta y deja un punto de recuperación por fase.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo · Fusión: versión del laboratorio (ZIP 65766f9, sin cabecera) + versión de continuidad del repo (2026-12-04). Prevalece sobre la skill general «orquestar». -->
+
+## REGLA SUPREMA — mapa, relevo y recuperación (prioridad sobre todo lo demás)
+
+El proyecto nunca depende de una conversación, sesión, agente, worktree o servidor temporal.
+
+- **Antes de la primera tarea:** `node scripts/continuidad/inicio.mjs`, leer `CLAUDE.md` §2 (restricciones vigentes),
+  `RELEVO.md`, `docs/lab/RELEVO_NUBE.md` y el mapa (`MAPA_PROYECTO.md`, `docs/lab/MAPA_TRABAJO_NUBE.md`).
+- **Después de cada tarea importante** (no solo al final): registrar en `docs/lab/RELEVO_NUBE.md` la ficha completa
+  (objetivo, archivos, funciones, conexiones, dependencias, decisiones, errores, soluciones, pruebas y resultado,
+  limitaciones, estado real, commit, siguiente tarea exacta — plantilla en `docs/continuidad/REGLAS_DE_DOCUMENTACION.md` R8),
+  actualizar mapas y `docs/lab/arquitectura/CONEXIONES.md` si cambió la estructura, `npm run continuidad` sin errores,
+  **commit + push**, y `node scripts/continuidad/respaldo.mjs` (punto de recuperación descargable con SHA-256).
+- **Ningún trabajo queda en un worktree:** el coordinador integra cada worktree en la rama de sesión antes de cerrar la
+  tarea; `verificar.mjs` avisa de worktrees y ramas locales con commits sin integrar.
+- **Estado honesto:** cada resultado se clasifica como *verificado realmente*, *verificado mediante simulación*,
+  *implementado sin validación real*, *pendiente* o *bloqueado*.
+- **Documentación:** la más reciente nunca se sobrescribe con otra más antigua; los documentos maestros que solo existen
+  en el PC del usuario (`PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, versiones de PC de `AGENTS.md`/`CLAUDE.md`) no se
+  inventan: se usan los provisionales marcados de `docs/continuidad/provisionales/`.
+
+## Agentes del proyecto (`.claude/agents/`)
+
+| Agente | Modelo | Uso |
+|---|---|---|
+| `arquitecto` | opus | diseño, contratos, decisiones difíciles |
+| `revisor` | opus | revisión independiente, seguridad |
+| `implementador` / `Desarrollador` | sonnet | implementación y corrección |
+| `probador` | sonnet | pruebas unitarias, integración, navegador |
+| `Explore` | haiku | lectura, inventarios (solo lectura) |
+| `documentador` | haiku | mapas, relevo, índices |
+
+Especialidades (ComfyUI, LightX2V, modelos y LoRA, GPU, vídeo, motion graphics, IA local, Windows/Electron, seguridad,
+documentación): se asignan cargando la skill correspondiente de `.claude/skills/` en el encargo del agente.
+Pasa `model` explícito al lanzar; si el tipo no existe en la sesión, usa `general-purpose` con el mismo modelo y pega
+las reglas del archivo del agente.
+
 
 # Orquestar
 
