@@ -63,7 +63,8 @@ export function ollamaMem(op: { modelos?: string[]; guion?: Guion; respuestaLige
   });
   return new Promise((ok) => server.listen(0, "127.0.0.1", () => {
     const puerto = String((server.address() as AddressInfo).port);
-    ok({ server, url: `http://127.0.0.1:${puerto}`, puerto, modelos, ...o, cerrar: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }) });
+    const salida = { server, url: `http://127.0.0.1:${puerto}`, puerto, modelos, ...o, get textosEmbebidos() { return o.textosEmbebidos; }, cerrar: () => new Promise<void>((r) => { server.closeAllConnections(); server.close(() => r()); }) };
+    ok(salida);
   }));
 }
 export const bloqueHerramienta = (name: string, args: Record<string, unknown> = {}) => `\`\`\`nexus-herramienta\n${JSON.stringify({ name, arguments: args })}\n\`\`\``;

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { lstat, mkdir, mkdtemp, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
-import { ejecutarLimpieza, planificarLimpieza, validarConfigLimpieza, type DepsLimpieza, type TrabajoDescartable } from "../../lib/lab/mantenimiento/limpieza.ts";
+import { ejecutarLimpieza, leerPartesProtegidas, planificarLimpieza, validarConfigLimpieza, type DepsLimpieza, type TrabajoDescartable } from "../../lib/lab/mantenimiento/limpieza.ts";
 
 const AHORA = Date.parse("2026-12-04T12:00:00Z");
 const HORA = 3_600_000;
@@ -180,3 +180,42 @@ test("la raíz de un disco nunca se limpia y la configuración se valida", async
   const mal = validarConfigLimpieza({ antiguedadMinHoras: "0" }); assert.equal(mal.ok, false); assert.equal(mal.config.antiguedadMinHoras, 24);
   assert.equal(validarConfigLimpieza({ antiguedadMinHoras: 1.5 }).ok, false); assert.equal(validarConfigLimpieza({ antiguedadMinHoras: 99999 }).ok, false);
 });
+
+test("almacén de descargas unificado (formato real del núcleo) y antiguos: protege .part vivos, cerrojos .lock e ilegibles", async () => {
+  const { crearNucleo } = await import("../../lib/descargas/nucleo.ts");
+  const t = await construir();
+  try {
+    const db = join(t.datos, "db", "descargas.json");
+    const nucleo = crearNucleo({ archivoEstado: db });
+    const viva = join(t.ubA, "checkpoints", "reanudable.safetensors");
+    await archivo(`${viva}.part`, 3000, 72); await archivo(join(t.ubA, "checkpoints", "etag.safetensors.part"), 3000, 72);
+    await archivo(join(t.ubA, "checkpoints", "bloqueada.safetensors.part"), 3000, 72); await archivo(join(t.ubA, "checkpoints", "bloqueada.safetensors.lock"), 20, 72);
+    await nucleo.seccion("laboratorio").guardar({ version: 1, registros: [{ id: "r1", rutaFinal: viva, estado: "pausada" }, { id: "r2", rutaFinal: join(t.ubA, "checkpoints", "grande.safetensors"), estado: "completada" }] });
+    nucleo.fijarEtag(join(t.ubA, "checkpoints", "etag.safetensors"), "\"abc\"");
+    await nucleo.seccion("modelos").guardar({ jobs: [{ modelId: "m", state: "done", downloadedBytes: 1, totalBytes: 1, error: null }] });
+    await esperarArchivo(db);
+    const prot = await leerPartesProtegidas([db, join(t.datos, "descargas-modelos.json-no-existe")]);
+    assert.ok(prot.includes(`${viva}.part`) && !prot.includes("*"));
+    const dep = { ...t.deps, partesProtegidas: () => leerPartesProtegidas([db]) };
+    const rutas = (await planificarLimpieza(dep)).candidatos.map((c) => c.relativa);
+    assert.ok(rutas.includes("checkpoints/grande.safetensors.part"), "el .part de un registro completado sigue siendo huérfano");
+    for (const p of ["reanudable.safetensors.part", "etag.safetensors.part", "bloqueada.safetensors.part"]) assert.ok(!rutas.includes(`checkpoints/${p}`), `protegido: ${p}`);
+    // un trabajo del administrador de modelos sin terminar (no se sabe su ruta): se protegen todos los .part
+    await nucleo.seccion("modelos").guardar({ jobs: [{ modelId: "m", state: "downloading", downloadedBytes: 1, totalBytes: 9, error: null }] });
+    await new Promise((r) => setTimeout(r, 50));
+    assert.deepEqual(await leerPartesProtegidas([db]), ["*"]);
+    // existe pero ilegible: todos
+    await writeFile(db, "{no es json");
+    assert.deepEqual(await leerPartesProtegidas([db]), ["*"]);
+    assert.ok(!(await planificarLimpieza({ ...t.deps, partesProtegidas: () => leerPartesProtegidas([db]) })).candidatos.some((c) => c.tipo === "parcial-huerfano"));
+    // formato antiguo (registros en la raíz)
+    const viejo = join(t.datos, "descargas-modelos.json");
+    await writeFile(viejo, JSON.stringify({ version: 1, registros: [{ rutaFinal: viva, estado: "fallida" }] }));
+    assert.deepEqual(await leerPartesProtegidas([viejo]), [`${viva}.part`]);
+  } finally { await t.limpiar(); }
+});
+async function esperarArchivo(ruta: string) {
+  const { esperarCondicion } = await import("./ayudantes/esperar.ts");
+  const { readFile } = await import("node:fs/promises");
+  await esperarCondicion("almacén escrito", async () => (await readFile(ruta, "utf8").catch(() => "")).includes('"modelos"'), 10_000, 25);
+}

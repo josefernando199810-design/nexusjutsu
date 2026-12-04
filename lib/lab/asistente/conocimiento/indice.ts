@@ -192,7 +192,10 @@ export function crearConocimiento(op: {
       const ocupada = (await op.gpuOcupada?.()) ?? null;
       if (!det.disponible) aviso = `Sin embeddings, búsqueda por palabras. ${det.motivo}`;
       else if (ocupada) aviso = `Búsqueda por palabras (hay una generación en curso y no se usa la GPU para embeddings: ${ocupada}).`;
-      else if (emb.modelo !== det.modelo || vectores.size < total * 0.95) aviso = `Búsqueda por palabras: los embeddings (${det.modelo}) aún se están preparando (${vectores.size}/${total} fragmentos).`;
+      else if (emb.modelo !== det.modelo || vectores.size < total * 0.95) {
+        aviso = `Búsqueda por palabras: los embeddings (${det.modelo}) aún se están preparando (${emb.modelo === det.modelo ? vectores.size : 0}/${total} fragmentos).`;
+        void completarEmbeddings().catch(() => undefined); // se preparan en segundo plano (solo si la GPU está libre; nunca interrumpe nada)
+      }
       else {
         try {
           const [qv] = await op.embeddings.embeber(det.modelo, [consulta], opciones.signal);

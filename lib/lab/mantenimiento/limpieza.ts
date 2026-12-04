@@ -12,7 +12,7 @@
 // Falta verificar: comportamiento con uniones/OneDrive/antivirus en Windows y discos externos reales (aquí, árbol real en Linux).
 
 import { createHash } from "node:crypto";
-import { lstat, readdir, realpath, rm } from "node:fs/promises";
+import { lstat, readdir, readFile, realpath, rm } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 export type RaizLimpieza = { id: string; etiqueta: string; ruta: string; tipo: "datos" | "ubicacion"; conectada: boolean | null };
@@ -52,7 +52,38 @@ export function validarConfigLimpieza(e: { activada?: unknown; antiguedadMinHora
   return { ok: errores.length === 0, config, errores };
 }
 
-const clave = (p: string, plat: NodeJS.Platform) => (plat === "win32" ? resolve(p).toLowerCase() : resolve(p));
+// Siempre en minúsculas: el núcleo de descargas guarda sus claves así (claveDestino) y proteger de más es seguro.
+const clave = (p: string, _plat?: NodeJS.Platform) => resolve(p).toLowerCase();
+
+const FIN_REGISTRO = ["completada", "cancelada", "cuarentena", "pendiente-verificar"], FIN_TRABAJO = ["done", "canceled"];
+/**
+ * `.part` que NO son huérfanos según el/los almacén(es) de descargas: el unificado (`<datos>/db/descargas.json`, secciones «modelos» y
+ * «laboratorio», con sus ETag por destino) y, por compatibilidad, los antiguos (`descargas-modelos.json`, `downloads.json`). Solo lee
+ * archivos (no crea el núcleo ni inicia nada). Archivo ausente = nada que proteger; existente pero ilegible o con trabajos del
+ * administrador de modelos sin ruta (que no se pueden situar) = «*» (se protegen TODOS los `.part`).
+ */
+export async function leerPartesProtegidas(archivos: string[]): Promise<string[]> {
+  const out = new Set<string>();
+  for (const f of archivos) {
+    let texto: string;
+    try { texto = await readFile(f, "utf8"); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT" || (e as NodeJS.ErrnoException).code === "ENOTDIR") continue; return ["*"]; }
+    let datos: unknown;
+    try { datos = JSON.parse(texto); } catch { return ["*"]; }
+    let todo = false;
+    const rec = (n: unknown, prof: number) => {
+      if (prof > 8 || !n || typeof n !== "object") return;
+      if (Array.isArray(n)) { for (const x of n) rec(x, prof + 1); return; }
+      const o = n as Record<string, unknown>;
+      for (const k of ["rutaFinal", "destino"]) if (typeof o[k] === "string" && !(typeof o.estado === "string" && FIN_REGISTRO.includes(o.estado))) out.add(`${o[k]}.part`);
+      if (Array.isArray(o.jobs) && o.jobs.some((j) => !(j && typeof j === "object" && FIN_TRABAJO.includes(String((j as { state?: unknown }).state))))) todo = true;
+      if (o.etags && typeof o.etags === "object" && !Array.isArray(o.etags)) for (const k of Object.keys(o.etags)) out.add(`${k}.part`);
+      for (const v of Object.values(o)) rec(v, prof + 1);
+    };
+    rec(datos, 0);
+    if (todo) return ["*"];
+  }
+  return [...out];
+}
 const dentro = (raiz: string, ruta: string) => { const r = relative(raiz, ruta); return r !== "" && r !== ".." && !r.startsWith(".." + sep) && !isAbsolute(r); };
 
 type Visita = { ruta: string; nombre: string; esDir: boolean; esEnlace: boolean };
@@ -146,6 +177,7 @@ export async function planificarLimpieza(d: DepsLimpieza): Promise<PlanLimpieza>
       for (const f of await archivosPorExtension(real, real, /\.(part|tmp)$/i, MAX_PROFUNDIDAD, avisos, raiz.etiqueta)) {
         if (/\.part$/i.test(f.nombre)) {
           if (todasProtegidas || protegidas.has(clave(f.ruta, plat))) continue; // descarga viva o reanudable
+          if (await lstat(f.ruta.replace(/\.part$/i, ".lock")).then(() => true, () => false)) continue; // cerrojo de otra descarga en curso
           await anadir(raiz, real, f.ruta, "parcial-huerfano", "Descarga parcial (.part) sin descarga que la reanude");
         } else await anadir(raiz, real, f.ruta, "temporal", "Archivo temporal (.tmp)");
       }

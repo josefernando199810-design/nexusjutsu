@@ -267,8 +267,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/motion-creativa-1440.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-creativa-390.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-creativa-820.jpg` | Recurso binario (jpg) |
-| `docs/lab/app/capturas/motion-doodle-pc.jpg` | Recurso binario (jpg) |
-| `docs/lab/app/capturas/motion-doodle-telefono.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-doodle-pc.jpg` | Captura de Historias animadas con el estilo Doodle 2D a 1280 px (T48) |
+| `docs/lab/app/capturas/motion-doodle-telefono.jpg` | Captura de Historias animadas con el estilo Doodle 2D a 390 px (T48) |
 | `docs/lab/app/capturas/motion-flujo-1440.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-flujo-390.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-flujo-820.jpg` | Recurso binario (jpg) |
@@ -291,6 +291,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/workflows-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/workflows-820.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
+| `docs/lab/asistente/ARQUITECTURA_MEMORIA.md` | Arquitectura de memoria, experiencias y conocimiento del asistente |
 | `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
@@ -317,7 +318,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/investigacion/MOTION_NODOS.md` | Motion Graphics — flujos de nodos y editor visual (decisión) |
 | `docs/lab/investigacion/PLAN_DESCARGAS.md` | Documento: Plan de descargas de modelos — Nexusjutsu (imagen y vídeo locales) |
 | `docs/lab/MAPA_TRABAJO_NUBE.md` | Documento: Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17) |
-| `docs/lab/motion/doodle-muestra.png` | Recurso binario (png) |
+| `docs/lab/motion/doodle-muestra.png` | Fotograma de muestra real del estilo Doodle 2D (T48) |
 | `docs/lab/paquete/crear-paquete-acumulativo.sh` | Crea el paquete ACUMULATIVO: todos los avances del laboratorio desde su comienzo (commit f3896ce del repositorio, el último que comparten la nube y Codex) hasta HEAD. Salida: .export/nexusjutsu-lab-acumulado.tgz (excluid |
 | `docs/lab/paquete/crear-paquete-incremental.sh` | Crea el paquete incremental de recuperación: SOLO los commits posteriores a la etiqueta local `base-relevo-32` (los 32 commits que Codex ya recibió). Salida: .export/nexusjutsu-lab-incremental.tgz (excluida de git). |
 | `docs/lab/paquete/crear-respaldo-completo.sh` | Respaldo COMPLETO y recuperable de Nexusjutsu (no incremental): código de la rama, historial Git entero en un bundle verificable (todas las ramas y etiquetas), parches acumulados desde f3896ce, la rama WIP, documentación |
@@ -508,7 +509,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/asistente/memoria/memoria.ts` | Memoria persistente del asistente, POR USUARIO (recuerdos que mejoran las respuestas SIN reentrenar ni tocar pesos). |
 | `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
 | `lib/lab/asistente/recomendar.ts` | Recomendación de modelos y LoRA para una tarea, con datos REALES (solo lectura): catálogo/recursos instalados, compatibilidad de |
-| `lib/lab/asistente/recursos-gpu.ts` | ¿Hay una generación pesada usando (o a punto de usar) la GPU? Consulta tolerante al árbitro de recursos del proceso. |
+| `lib/lab/asistente/recursos-gpu.ts` | ¿Hay una generación pesada usando (o a punto de usar) la GPU? Consulta tolerante al gestor/árbitro de recursos del proceso. |
 | `lib/lab/asistente/skills.ts` | «Skills» del asistente: plantillas de instrucciones por tarea que el modelo pide con la herramienta `consultarSkill`. |
 | `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
 | `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
@@ -851,8 +852,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/asistente-api.test.ts` | Pruebas de la API JSON del asistente ampliado con HTTP REAL (servidor del laboratorio en 127.0.0.1, servicios sobre carpeta temporal y |
 | `test/lab/asistente-ayudas-memoria.ts` | Ayudas de las pruebas de memoria, conocimiento, experiencias y herramientas del asistente (no es una prueba). |
 | `test/lab/asistente-ayudas.ts` | Ayudas de las pruebas del asistente ampliado (no es una prueba): constructores de archivos mínimos REALES (PNG, PDF, DOCX, XLSX, |
+| `test/lab/asistente-conocimiento.test.ts` | Biblioteca de conocimiento (RAG local) del asistente: fragmentado, BM25 en español, embeddings locales de Ollama (detección por /api/tags, |
+| `test/lab/asistente-espera-navegador.test.ts` | «Esperando recursos…» en Chromium REAL (Playwright; si no está, la prueba se OMITE y lo dice): con una generación activa el chat flotante |
 | `test/lab/asistente-experiencias.test.ts` | Experiencias del asistente con trabajos REALES de la cola (ejecutor simulado), HTTP real y almacén en disco: se registra lo MEDIDO |
 | `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
+| `test/lab/asistente-herramientas.test.ts` | Herramientas y «skills» del asistente (buscarConocimiento, buscarMemoria, experienciasSimilares, recomendarModelos, consultarSkill, |
 | `test/lab/asistente-memoria.test.ts` | Memoria persistente del asistente por usuario, con HTTP REAL (servidor del laboratorio en 127.0.0.1), almacén REAL en disco y un |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
 | `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |

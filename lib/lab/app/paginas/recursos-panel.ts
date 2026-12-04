@@ -18,7 +18,8 @@ import { buildSnapshot } from "../../recursos/snapshot.ts";
 import { perfilHardware, proyeccionAmpliacion } from "../../recursos/perfiles.ts";
 import { CLAVES_UMBRALES, crearSupervisor, type DepsSupervisor, estadoGestor, obtenerGestor, umbralesPara, type EstadoGestor, type LecturaSensores, type MotorGestor, type Supervisor } from "../../recursos/sensores.ts";
 import { crearHistorial, type HistorialRendimiento } from "../../recursos/historial-rendimiento.ts";
-import { CONFIG_LIMPIEZA_POR_DEFECTO, ejecutarLimpieza, planificarLimpieza, validarConfigLimpieza, type ConfigLimpieza, type DepsLimpieza, type PlanLimpieza } from "../../mantenimiento/limpieza.ts";
+import { resolveDataDir } from "../../../models/env.ts";
+import { CONFIG_LIMPIEZA_POR_DEFECTO, ejecutarLimpieza, leerPartesProtegidas, planificarLimpieza, validarConfigLimpieza, type ConfigLimpieza, type DepsLimpieza, type PlanLimpieza } from "../../mantenimiento/limpieza.ts";
 
 export type AjustesPanel = { limpieza: ConfigLimpieza; umbrales: Record<string, number> };
 type EstadoPanel = { sup: Supervisor; hist: HistorialRendimiento; ajustes: AjustesPanel; cargado: Promise<void>; ultima: { en: number; l: LecturaSensores } | null; erroresRecientes: () => Promise<{ en: number | null; texto: string }[]> };
@@ -230,23 +231,13 @@ ${p.notas.map((n) => `<p class="nx-pequeno nx-texto-2">${esc(n)}</p>`).join("")}
 }
 
 // ---------------------------------------------------------------- limpieza
-type RegistroDescargas = { estado?: unknown; rutaFinal?: unknown };
-async function partesProtegidas(datos: string): Promise<string[]> {
-  let texto: string;
-  try { texto = await readFile(join(datos, "descargas-modelos.json"), "utf8"); } catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT" ? [] : ["*"]; }
-  try {
-    const salida: string[] = [];
-    const rec = (n: unknown, prof: number) => {
-      if (prof > 6 || !n || typeof n !== "object") return;
-      if (Array.isArray(n)) { for (const x of n) rec(x, prof + 1); return; }
-      const r = n as RegistroDescargas;
-      if (typeof r.rutaFinal === "string" && typeof r.estado === "string" && !["completada", "cancelada", "cuarentena", "pendiente-verificar"].includes(r.estado)) salida.push(`${r.rutaFinal}.part`);
-      for (const v of Object.values(n)) rec(v, prof + 1);
-    };
-    rec(JSON.parse(texto), 0);
-    return salida;
-  } catch { return ["*"]; }
-}
+/** Almacenes de descargas (unificado y antiguos); solo lectura. */
+const partesProtegidas = (datos: string) => {
+  let dataDir: string | null = null;
+  try { dataDir = resolveDataDir(); } catch { /* sin carpeta de datos del administrador de modelos */ }
+  return leerPartesProtegidas([join(datos, "db", "descargas.json"), join(datos, "descargas-modelos.json"), join(datos, "db", "downloads.json"),
+    ...(dataDir ? [join(dataDir, "db", "descargas.json"), join(dataDir, "db", "downloads.json")] : [])]);
+};
 
 export async function depsLimpieza(c: Ctx): Promise<DepsLimpieza> {
   const e = estadoPanel(c);
