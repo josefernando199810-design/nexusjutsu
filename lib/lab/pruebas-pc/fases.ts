@@ -19,9 +19,10 @@ import {
 import type { ArgsPC, Comprobacion, Estado, Fase, PerfilEquipo } from "./nucleo.ts";
 
 export interface ResultadoCmd { codigo: number | null; stdout: string; stderr: string; noEncontrado: boolean; agotado: boolean }
-export type EjecutarCmd = (cmd: string, args: string[], o?: { cwd?: string; timeoutMs?: number }) => Promise<ResultadoCmd>;
+/** `env` se SUMA al entorno del proceso; `eco` = reenviar la salida a la consola/log de la fase mientras corre (comandos largos). */
+export type EjecutarCmd = (cmd: string, args: string[], o?: { cwd?: string; timeoutMs?: number; env?: Record<string, string>; eco?: boolean }) => Promise<ResultadoCmd>;
 export type RespuestaHttp = { status: number; text(): Promise<string> };
-export type FetchPC = (url: string, init?: { signal?: AbortSignal }) => Promise<RespuestaHttp>;
+export type FetchPC = (url: string, init?: { signal?: AbortSignal; method?: string; headers?: Record<string, string>; body?: string }) => Promise<RespuestaHttp>;
 export interface OsPC { release: string; arch: string; totalmem(): number; freemem(): number; cpus(): { model: string }[] }
 
 export interface MuestraPC { ramTotalMb: number; ramLibreMb: number; vramTotalMb: number | null; vramUsadaMb: number | null; tempC: number | null }
@@ -167,7 +168,7 @@ export async function faseGpu(c: ContextoPC): Promise<Comprobacion[]> {
 }
 
 // ---------- 6. motores ----------
-async function sondear(c: ContextoPC, base: string, ruta: string): Promise<{ estado: "ok" | "caido" | "no-permitida"; status?: number; cuerpo?: string; error?: string }> {
+export async function sondear(c: ContextoPC, base: string, ruta: string): Promise<{ estado: "ok" | "caido" | "no-permitida"; status?: number; cuerpo?: string; error?: string }> {
   let u: URL;
   try { u = new URL(base); } catch { return { estado: "no-permitida", error: "URL no válida." }; }
   if (u.protocol !== "http:" || !esHostLoopback(u.hostname)) return { estado: "no-permitida", error: "Solo se sondean motores en 127.0.0.1 (loopback) por http." };
@@ -183,7 +184,7 @@ const json = (s: string | undefined): unknown => { try { return s ? JSON.parse(s
 
 export const NODOS_COMFY_PRUEBA: readonly string[] = ["VAEDecodeTiled", ...NODOS_MOTOR.rife, ...NODOS_MOTOR.film, ...NODOS_MOTOR.seedvr2];
 
-export async function faseMotores(c: ContextoPC): Promise<Comprobacion[]> {
+export async function motorComfy(c: ContextoPC): Promise<Comprobacion[]> {
   const F: Fase = "motores", out: Comprobacion[] = [];
   // ComfyUI
   const s = await sondear(c, c.args.comfyUrl, "/system_stats");
@@ -204,11 +205,21 @@ export async function faseMotores(c: ContextoPC): Promise<Comprobacion[]> {
     else if (j[nodo]) out.push(comp(F, id, titulo, "correcto", "Nodo instalado."));
     else out.push(comp(F, id, titulo, "bloqueado", `Falta el nodo «${nodo}» en esta instalación de ComfyUI (nombre sin verificar en el repositorio: revisar si se llama distinto).`));
   }
+  return out;
+}
+
+export async function motorLightx2v(c: ContextoPC): Promise<Comprobacion[]> {
+  const F: Fase = "motores", out: Comprobacion[] = [];
   // LightX2V
   const l = await sondear(c, c.args.lightx2vUrl, RUTAS_LIGHTX2V.salud);
   if (l.estado === "no-permitida") out.push(comp(F, "motores.lightx2v", "LightX2V (/health)", "bloqueado", l.error ?? ""));
   else if (l.estado === "caido") out.push(comp(F, "motores.lightx2v", "LightX2V (/health)", "pendiente", "pendiente: motor no arrancado (no responde en 127.0.0.1).", ev(c, l.error ?? "")));
   else out.push(comp(F, "motores.lightx2v", "LightX2V (/health)", l.status === 200 ? "correcto" : "fallo", l.status === 200 ? "El servidor responde a /health." : `Respondió HTTP ${l.status}.`, ev(c, l.cuerpo ?? "", { maxLineas: 3 })));
+  return out;
+}
+
+export async function motorOllama(c: ContextoPC): Promise<Comprobacion[]> {
+  const F: Fase = "motores", out: Comprobacion[] = [];
   // Ollama
   const o = await sondear(c, c.args.ollamaUrl, "/api/tags");
   if (o.estado === "no-permitida") out.push(comp(F, "motores.ollama", "Ollama (/api/tags)", "bloqueado", o.error ?? ""));
@@ -224,6 +235,10 @@ export async function faseMotores(c: ContextoPC): Promise<Comprobacion[]> {
     }
   }
   return out;
+}
+
+export async function faseMotores(c: ContextoPC): Promise<Comprobacion[]> {
+  return [...await motorComfy(c), ...await motorLightx2v(c), ...await motorOllama(c)];
 }
 
 // ---------- 7. benchmark ----------

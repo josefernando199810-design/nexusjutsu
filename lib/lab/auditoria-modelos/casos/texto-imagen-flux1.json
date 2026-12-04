@@ -1,0 +1,52 @@
+{
+  "id": "texto-imagen-flux1",
+  "funcion": "texto-imagen",
+  "titulo": "Texto a imagen · FLUX.1 (DualCLIPLoader)",
+  "motor": "comfyui",
+  "aplicaA": {
+    "clases": [
+      "modelo-imagen"
+    ],
+    "familias": [
+      "flux1"
+    ]
+  },
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 900000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "",
+      "semilla": 123456,
+      "cfg": 3.5,
+      "enc1": "clip_l.safetensors",
+      "enc2": "t5xxl_fp16.safetensors",
+      "vae": "ae.safetensors",
+      "ancho": 512,
+      "alto": 512,
+      "pasos": 4
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 3,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "",
+      "semilla": 123456,
+      "cfg": 3.5,
+      "enc1": "clip_l.safetensors",
+      "enc2": "t5xxl_fp16.safetensors",
+      "vae": "ae.safetensors",
+      "ancho": 1024,
+      "alto": 1024,
+      "pasos": 20
+    }
+  },
+  "notas": "Plantilla «dev» (FluxGuidance); FLUX.1 Schnell funciona con la misma topología. Los nombres de text encoder y VAE (parámetros enc1/enc2/vae) son los de los blueprints de ComfyUI: confírmalos con los archivos instalados y edítalos en el caso si difieren. Workflow generado por lib/lab/auditoria-modelos/generar-casos.ts (<id>.api.json)."
+}

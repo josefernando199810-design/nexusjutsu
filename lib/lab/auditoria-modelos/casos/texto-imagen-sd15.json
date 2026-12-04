@@ -1,0 +1,46 @@
+{
+  "id": "texto-imagen-sd15",
+  "funcion": "texto-imagen",
+  "titulo": "Texto a imagen · SD 1.5 (checkpoint, 512 px)",
+  "motor": "comfyui",
+  "aplicaA": {
+    "clases": [
+      "checkpoint"
+    ],
+    "familias": [
+      "sd15"
+    ]
+  },
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 900000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7,
+      "ancho": 512,
+      "alto": 512,
+      "pasos": 4
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 3,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7,
+      "ancho": 512,
+      "alto": 512,
+      "pasos": 25
+    }
+  },
+  "notas": "Mismo grafo que «texto-imagen-checkpoint», acotado a la familia SD 1.5. Workflow generado por lib/lab/auditoria-modelos/generar-casos.ts (<id>.api.json)."
+}

@@ -771,7 +771,7 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
   - Vista previa a 360p, resoluciones 720p/1080p/4K, aspectos 16:9, 9:16 y 1:1, y 24/25/30/60 fps.
   - Motor: con `auto`, Remotion si está y, si no, ffmpeg declarado; con `remotion`, si falta, falla con el motivo.
   - Cancelable. Las secuencias ajenas no se encuentran.
-- **Pruebas** (todas reales: ffmpeg 6.1.1 y Remotion/Chromium):
+- **Pruebas:** `node --test --experimental-strip-types test/lab/secuencia-montaje.test.ts` → 22/22 (todas reales: ffmpeg 6.1.1 y Remotion/Chromium):
   - Agente: 22/22 más 89 relacionadas.
   - Medido:
     - duración ±0,1 s;
@@ -954,3 +954,29 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
   - sin InfiniteTalk.
 - **Pendiente en la interfaz:** captura de `puntos` e interruptores para interpolar y restaurar en la pantalla de GENJUTSU.
 - **Commit:** ver `git log --grep "T56"`.
+
+### T57 · 2026-12-04 · Ejecutor único de auditoría local para Codex (Bloque R): 17 fases reanudables
+- **Objetivo:** un solo comando (`scripts\auditoria\Auditar-Nexusjutsu.ps1` o `npm run auditar`) que ejecuta 17 fases seleccionables y reanudables, con estado persistente, paradas críticas seguras e informe. Codex solo ejecuta y corrige incompatibilidades (ahorro de créditos).
+- **Archivos creados:** `scripts/auditoria/{Auditar-Nexusjutsu.ps1,auditar.mjs,generar-workflows.mjs}` · `lib/lab/pruebas-pc/{orquestador,fases-auditoria}.ts` · `lib/lab/auditoria-modelos/generar-casos.ts` + 8 `casos/*.json` (zimage, flux1, flux2, qwen-image, sdxl, sd15, qwen-image-edit, seedvr2) · `test/lab/auditoria-ejecutor.test.ts` · `test/lab/pc/{ayudantes-pc,servicios-falsos}.ts` y `{asistente,imagen-arquitecturas,genjutsu-workflows,secuencia,video,motion,recursos,recuperacion,interfaz}-real.test.ts` · `docs/lab/cierre/{INICIO_RAPIDO_CODEX,INDICE_PROYECTO}.md`.
+- **Archivos modificados:** `lib/lab/pruebas-pc/fases.ts` (`EjecutarCmd` con `env`/`eco`; `FetchPC` con método/cabeceras/cuerpo; `faseMotores` dividida en `motorComfy`/`motorLightx2v`/`motorOllama`, mismo comportamiento) · `package.json` (script `auditar`) · `docs/lab/arquitectura/CONEXIONES.md` (3 filas).
+- **Funciones y responsabilidades:**
+  - `supervisar()`: cerrojo con PID, `progreso.json`, un hijo `--hijo N` por fase e informe.
+  - `ejecutarFaseHijo()`: casos con huella sha256, reanudación, archivo PAUSA y paradas críticas.
+  - `crearFasesAud()`: define las 17 fases.
+  - `generarWorkflows()`: genera `<id>.api.json` por arquitectura.
+- **Conexiones:** ps1 → `auditar.mjs` → orquestador → `pruebas-pc/{fases,nucleo}`, `auditoria-modelos/cli` (nunca `--aplicar`), `recursos/sensores` (umbral 88 °C), `test/lab/pc/*`, `scripts/demo/recorrido.ts`.
+- **Decisiones técnicas:**
+  - Un proceso hijo por fase, para aislamiento y log propio.
+  - La huella combina caso, URLs, opciones y git; si cambia, se invalida el resultado.
+  - Parada crítica por temperatura, disco, OOM o motor perdido (código 3).
+  - La fase 16 solo prepara `COMANDOS_PENDIENTES.txt`, no aplica nada.
+  - Códigos de salida: 0 correcto · 1 fallos · 2 argumentos · 3 parada crítica · 4 ya hay otra ejecución.
+- **Errores encontrados:** un `node --test` anidado hereda `NODE_TEST_CONTEXT` y cambia de formato. **Solución:** la prueba limpia esa variable (en el PC no ocurre).
+- **Pruebas (coordinador):** `auditoria-ejecutor` + `pruebas-pc` + `auditoria-modelos*` → 75/76, 1 omitida (`pwsh`, no existe en Linux). Agente: `test/lab/pc/*` + relacionadas → 73 pasan, 0 fallan, 36 omitidas (sin motores reales). `tsc` limpio.
+- **Limitaciones:**
+  - Windows, PowerShell, GPU y motores reales sin probar.
+  - Nombres de codificadores/VAE por arquitectura, a confirmar en el PC.
+  - `casoAplica` no filtra por variante.
+- **Estado real:** verificado mediante simulación (supervisor, reanudación, cerrojo y señales reales en Linux; motores falsos). Pendiente de Windows y de GPU.
+- **Commit:** «Ejecutor único de auditoría local… (T57)».
+- **Siguiente tarea exacta:** en el PC, `scripts\auditoria\Auditar-Nexusjutsu.ps1 -Fases 1,2,3,4`; después las demás fases. En la nube: integrar U1 y U2.

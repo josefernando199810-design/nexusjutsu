@@ -304,6 +304,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
 | `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
+| `docs/lab/cierre/INDICE_PROYECTO.md` | Índice del proyecto: función → archivos → prueba → documento |
+| `docs/lab/cierre/INICIO_RAPIDO_CODEX.md` | Inicio rápido para Codex: auditar Nexusjutsu en el PC con un solo comando |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
 | `docs/lab/cierre/INVENTARIO_INTEGRACION.md` | Inventario mecánico de integración laboratorio ↔ programa original |
 | `docs/lab/cierre/MULTIDISCO_VERIFICACION.md` | Almacenamiento multidisco: verificación de que está implementado y probado (no solo documentado) |
@@ -578,7 +580,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/auditoria-modelos/casos.ts` | Definiciones de CASOS comparables por función (JSON en ./casos/*.json) y su carga/validación. Un caso fija prompts, referencias |
 | `lib/lab/auditoria-modelos/casos/asistente-conversacion.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/edicion-imagen.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/edicion-qwen-image-edit.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/embeddings-texto.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/escalado-video-seedvr2.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/escalado.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/imagen-imagen-checkpoint.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/imagen-video.json` | Datos/configuración JSON |
@@ -591,6 +595,12 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/auditoria-modelos/casos/seguimiento.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/texto-imagen-checkpoint.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/texto-imagen-difusion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-flux1.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-flux2.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-qwen-image.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-sd15.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-sdxl.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-zimage.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/texto-video.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/vision-descripcion.json` | Datos/configuración JSON |
 | `lib/lab/auditoria-modelos/casos/voz.json` | Datos/configuración JSON |
@@ -606,6 +616,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/auditoria-modelos/evaluacion.ts` | Hoja de EVALUACIÓN VISUAL (la hace una persona o Codex mirando la evidencia): plantilla Markdown + JSON editable. Es independiente de |
 | `lib/lab/auditoria-modelos/evidencia.ts` | Análisis OBJETIVO de los archivos de evidencia de un caso: dimensiones (PNG por su cabecera IHDR, sin dependencias), y fps/duración/ |
 | `lib/lab/auditoria-modelos/fsutil.ts` | Utilidades de archivo del módulo: JSON atómico (temporal exclusivo + rename), JSONL de solo añadir y lectura tolerante. |
+| `lib/lab/auditoria-modelos/generar-casos.ts` | GENERADORES de workflows `<id>.api.json` para la auditoría de modelos (docs/lab/auditoria/AUDITORIA_MODELOS.md): hasta ahora solo había |
 | `lib/lab/auditoria-modelos/huella.ts` | Huella de un caso: sha256( modelo + workflow + versión del motor + configuración relevante ). Si cambia cualquiera, el resultado |
 | `lib/lab/auditoria-modelos/informe.ts` | Informe de la auditoría en Markdown + JSON. Separa lo medido (métricas objetivas) de lo evaluado visualmente, e indica qué NO está |
 | `lib/lab/auditoria-modelos/integridad.ts` | Integridad ESTRUCTURAL de un archivo de modelo (no es verificación de contenido): detecta TRUNCADOS e incoherencias que la |
@@ -797,8 +808,10 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/prompts/memoria.ts` | Coordinación de memoria con la cola de generación (Fase 7). Qué hace: antes de una generación pesada, `beforeHeavyGeneration(model)` pide al servidor LOCAL descargar de VRAM el modelo conversacional, pero solo si lo gest |
 | `lib/lab/prompts/secuencia-plan.ts` | Planificación REGLAS (sin modelo) de una secuencia cinematográfica para la herramienta `planificarSecuencia` del asistente. |
 | `lib/lab/prompts/seguridad.ts` | Seguridad del asistente de prompts (Fase 7). Qué hace: (1) envuelve textos de archivos, metadatos de modelos, resultados y adjuntos como DATOS no confiables con delimitadores únicos (nonce) y escapa delimitadores falsos; |
+| `lib/lab/pruebas-pc/fases-auditoria.ts` | Las 17 FASES de la auditoría local (orquestador.ts las ejecuta; scripts/auditoria/auditar.mjs cablea la E/S real). Cada fase es una lista de |
 | `lib/lab/pruebas-pc/fases.ts` | Fases de las pruebas locales del PC (punto 4), con TODA la E/S inyectada (ejecutar comandos, fetch, SO, escritura): |
 | `lib/lab/pruebas-pc/nucleo.ts` | Núcleo PURO del sistema de pruebas locales del PC (punto 4): tipos del informe, clasificación honesta, código de |
+| `lib/lab/pruebas-pc/orquestador.ts` | ORQUESTADOR de la auditoría local de Nexusjutsu para Codex (Windows): 17 fases seleccionables, estado persistente por fase y caso, |
 | `lib/lab/recursos/admision.ts` | Control de admisión de trabajos (Fase 5, recursos). Qué hace: admitir(trabajo, estado, reservas) decide "admitir" / "esperar" / "rechazar" con motivo y remedio en español. Reglas: nunca saturar RAM y VRAM a la vez; nunca |
 | `lib/lab/recursos/arbitro.ts` | Árbitro compartido entre motores (Fase 5, recursos). Qué hace: cola común para ComfyUI, LightX2V, ffmpeg… mediante concesiones (leases) de clase "pesado" o "ligero". Máximo 1 pesado a la vez y un tope de ligeros. Orden: |
 | `lib/lab/recursos/hardware.ts` | Detección de hardware inyectable (Fase 5, recursos). Qué hace: parsers PUROS de la salida de nvidia-smi (GPU y procesos externos en la GPU), lectura de CPU/RAM desde un objeto compatible con node:os, espacio libre en dis |
@@ -944,6 +957,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `remotion/src/tipos.ts` | Props de las composiciones. El adaptador de Nexusjutsu (lib/lab/motion/remotion/props.ts) valida el MISMO contrato |
 | `remotion/src/TituloTipografico.tsx` | Tipografía cinética: cada palabra entra con un resorte, se mantiene y sale con fundido; al compás de `bpm`. |
 | `remotion/tsconfig.json` | Datos/configuración JSON |
+| `scripts/auditoria/Auditar-Nexusjutsu.ps1` | Envoltorio FINO (solo traduce parámetros) del ejecutor único de auditoría local de Nexusjutsu. Windows 11 / PowerShell: |
+| `scripts/auditoria/auditar.mjs` | EJECUTOR ÚNICO de la auditoría local de Nexusjutsu (Windows). Núcleo Node del comando `scripts\auditoria\Auditar-Nexusjutsu.ps1`. |
+| `scripts/auditoria/generar-workflows.mjs` | Genera los workflows `<id>.api.json` de la auditoría de modelos (imagen por arquitectura + plantillas GENJUTSU) en una carpeta. |
 | `scripts/auditoria/modelos.mjs` | Auditoría de modelos de Nexusjutsu (Bloque M): multidisco sin copiar, motor reanudable de pruebas, clasificación, NO_UTIL_NEXUSJUTSU y |
 | `scripts/continuidad/comparar-zip.mjs` | Inventario de diferencias entre este repositorio y un proyecto extraído de un ZIP. |
 | `scripts/continuidad/inicio.mjs` | Resumen de arranque de sesión (lo invoca el hook SessionStart de .claude/settings.json). |
@@ -1014,6 +1030,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
 | `test/lab/asistente-reranker.test.ts` | Bloque E · reranker opcional del RAG. REAL: crearReranker, crearProveedorEmbeddings, crearConocimiento (BM25+RRF) con índice en disco temporal. |
 | `test/lab/asistente-secuencia.test.ts` | Bloque E · planificarSecuencia + destinos de los borradores. REAL: validación, reglas de planificación, motor del asistente, HTTP del laboratorio, |
+| `test/lab/auditoria-ejecutor.test.ts` | Ejecutor de la auditoría local (scripts/auditoria/auditar.mjs + lib/lab/pruebas-pc/orquestador.ts) en Linux. |
 | `test/lab/auditoria-modelos-ayuda.ts` | Ayudas de las pruebas de la auditoría de modelos: árboles de archivos SINTÉTICOS reales (safetensors con cabecera válida, GGUF mínimo, |
 | `test/lab/auditoria-modelos-motor.test.ts` | Auditoría de modelos (Bloque M) — motor reanudable, huella, ejecutores de ComfyUI y Ollama contra servidores FALSOS, métricas y |
 | `test/lab/auditoria-modelos-no-util.test.ts` | Auditoría de modelos (Bloque M) — clasificación con reglas explícitas, NO_UTIL_NEXUSJUTSU (plan/aplicar/restaurar, byte a byte), |
@@ -1125,7 +1142,18 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/multidisco.test.ts` | Pruebas del almacenamiento MULTIDISCO (lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base}.ts). |
 | `test/lab/panel-recursos-navegador.test.ts` | Panel /recursos en Chromium REAL (Playwright preinstalado; si no está, se OMITE y lo dice): PC (1440) y teléfono (390×844) sin |
 | `test/lab/panel-recursos.test.ts` | Panel /recursos y sección de recursos de /configuracion por HTTP REAL (servicios reales sobre carpeta temporal, servidor en |
+| `test/lab/pc/asistente-real.test.ts` | Fase 7 de la auditoría local: el asistente contra un Ollama REAL (NX_OLLAMA_URL, por defecto 127.0.0.1:11434). Sin Ollama o sin el modelo |
+| `test/lab/pc/ayudantes-pc.ts` | Ayudantes de las pruebas REALES del PC (test/lab/pc/*.test.ts). Las ejecuta la auditoría local (scripts/auditoria/auditar.mjs, fases 7-15) con |
 | `test/lab/pc/genjutsu-real.test.ts` | Prueba REAL de las etapas de GENJUTSU con ComfyUI (PC con GPU, Windows; la ejecuta Codex). SOLO corre si NX_COMFY_URL está definida |
+| `test/lab/pc/genjutsu-workflows.test.ts` | Fase 11 de la auditoría local: las plantillas de lib/lab/genjutsu/workflows frente al /object_info REAL de ComfyUI (nodos y paquetes instalados). |
+| `test/lab/pc/imagen-arquitecturas.test.ts` | Fase 8 de la auditoría local: imagen por ARQUITECTURA contra el ComfyUI REAL (NX_COMFY_URL). Para cada arquitectura con plantilla |
+| `test/lab/pc/interfaz-real.test.ts` | Fase 14: pantallas clave en PC, tablet y teléfono con Chromium real (Playwright) sobre la app real en 127.0.0.1: sin desborde horizontal ni errores de consola. |
+| `test/lab/pc/motion-real.test.ts` | Fase 12: Motion graphics / Doodle 2D por la app real en 127.0.0.1 (plan, fotograma y render con ffmpeg/librsvg; no necesita ComfyUI). |
+| `test/lab/pc/recuperacion-real.test.ts` | Fase 15: recuperación. (1) la app se reinicia a mitad de un trabajo y la cola lo reanuda (disco REAL, app real en 127.0.0.1); |
+| `test/lab/pc/recursos-real.test.ts` | Fase 13: liberación REAL de VRAM medida con nvidia-smi y gestor de recursos con inactividad corta (app real en 127.0.0.1 + ComfyUI real). |
+| `test/lab/pc/secuencia-real.test.ts` | Fase 9: secuencia cinematográfica REAL (7 imágenes → mejora a Ultra → secuencia-video) por la app de laboratorio en 127.0.0.1 con ComfyUI real. |
+| `test/lab/pc/servicios-falsos.ts` | Servicios FALSOS en 127.0.0.1 para probar el ejecutor de la auditoría en Linux (ComfyUI, Ollama y LightX2V mínimos + nvidia-smi falso). |
+| `test/lab/pc/video-real.test.ts` | Fase 10: vídeo por la app real en 127.0.0.1 con ComfyUI REAL (datos de prueba con ffmpeg). Elige los modelos de vídeo realmente instalados |
 | `test/lab/perfiles-hardware.test.ts` | Pruebas del perfil del hardware real (perfiles.ts: perfilHardware / resolverConPerfilHardware / proyeccionAmpliacion) con |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
