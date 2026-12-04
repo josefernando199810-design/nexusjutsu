@@ -16,6 +16,7 @@ import { actores, cookieSesionBorrada, volver, type Ctx, type Rutas } from "../s
 import { tablaMotor } from "./inicio.ts";
 import { catalogoDeSerie } from "../../motores/catalogo.ts";
 import { guardarRaicesAdicionales, raicesAdicionales } from "./modelos.ts";
+import { limpiarMotionDeUsuario } from "../ejecutores/motion-limpieza.ts";
 
 const PERFILES: ProfileName[] = ["automatico", "maxima-calidad-segura", "equilibrado", "economico"];
 function describirPerfil(p: ProfileName): { nombre: string; texto: string } {
@@ -246,6 +247,7 @@ export function registrar(r: Rutas) {
     if (!objetivo) return volver("/usuarios", "error", "Usuario no encontrado.");
     if (objetivo.rol === "admin" && (await c.s.sesiones.listar()).filter((x) => x.rol === "admin").length <= 1) return volver("/usuarios", "error", "No se puede eliminar la última cuenta de administración.");
     const inf = await c.s.eliminarUsuario(c.v.usuario!, id, privados);
+    await limpiarMotionDeUsuario(c.s.datos, id); // flujos y biblioteca de Motion Graphics (personales: se borran siempre)
     return volver("/usuarios", "ok", `Usuario eliminado. Privados ${privados === "borrar" ? "borrados" : "reasignados"}: ${inf.privadosAfectados}; gestionados por la administración: ${inf.gestionadosPorAdmin}.`);
   });
 }
