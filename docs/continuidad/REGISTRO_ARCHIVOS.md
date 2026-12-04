@@ -402,6 +402,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/secuencia/ARQUITECTURA_SECUENCIA.md` | Secuencia cinematográfica — arquitectura de imágenes, guía y editor (bloque S1) |
 | `docs/lab/secuencia/CONTRATO_SECUENCIA.md` | Contrato: Secuencia cinematográfica |
 | `docs/lab/secuencia/MONTAJE.md` | Montaje «Unir imágenes y crear video» (bloque S2) |
+| `docs/lab/secuencia/NODOS_SECUENCIA.md` | Nodos de «Secuencia cinematográfica» en el editor visual |
 | `docs/LIMITACIONES.md` | Documento: Limitaciones y pendientes |
 | `docs/MANUAL_INSTALACION.md` | Documento: Manual de instalación de Nexusjutsu |
 | `docs/MANUAL_USUARIO.md` | Documento: Manual de usuario de Nexusjutsu |
@@ -766,6 +767,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motion/flujos/metadatos.ts` | Flujos de nodos de Motion Graphics — metadatos para redes (títulos, descripción, hashtags) sin LLM. |
 | `lib/lab/motion/flujos/modo-sencillo.ts` | Flujos de nodos de Motion Graphics — modo sencillo: descripción en español + herramienta → flujo inicial revisable. |
 | `lib/lab/motion/flujos/persistencia.ts` | Flujos de nodos de Motion Graphics — guardar, cargar (validación estricta), duplicar y biblioteca por usuario. |
+| `lib/lab/motion/flujos/plantillas-secuencia.ts` | Flujos de nodos — plantillas listas de la categoría «Secuencia». |
+| `lib/lab/motion/flujos/tipos-secuencia.ts` | Flujos de nodos — catálogo de la categoría «Secuencia» (Secuencia cinematográfica en el editor visual). |
 | `lib/lab/motion/flujos/tipos.ts` | Flujos de nodos de Motion Graphics — catálogo de tipos de nodo, puertos tipados y parámetros con validación. |
 | `lib/lab/motion/herramientas/capas.ts` | Fase 13 (herramientas): modelo de "capas" y renderizador ffmpeg propio para las tres herramientas de motion graphics (Historias, Publicidad, Animación creativa), como capa SOBRE el motor de ../render.ts. Qué hace: una es |
 | `lib/lab/motion/herramientas/creativa.ts` | Fase 13 (herramientas): «Animación creativa» (capacidad `animacion-creativa`). Qué hace: contrato de entrada validado (palabras o frase, paleta, estilo, BPM opcional), presets (pulso, neón-loop, minimal) y constructor qu |
@@ -836,6 +839,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/secuencia/montaje/plan.ts` | Resolución del plan de montaje (común a ffmpeg y Remotion): dimensiones, duraciones en FOTOGRAMAS enteros (reparto |
 | `lib/lab/secuencia/montaje/ritmo.ts` | Detección de pulsos (onsets) y de tempo en un audio, y alineación de los cortes del montaje a esos pulsos. |
 | `lib/lab/secuencia/montaje/tipos.ts` | Secuencia cinematográfica · «Unir imágenes y crear video» (bloque S2). Contrato del plan de montaje y su validación. |
+| `lib/lab/secuencia/nodos-metricas.ts` | Secuencia cinematográfica — métricas REALES de imagen para el nodo «Evaluar escenas» del editor visual. |
+| `lib/lab/secuencia/nodos.ts` | Secuencia cinematográfica — ejecución REAL de los nodos de la categoría «Secuencia» del editor visual (adaptadores). |
 | `lib/lab/secuencia/planificar.ts` | Secuencia cinematográfica — del prompt general a los prompts individuales de cada escena. |
 | `lib/lab/secuencia/puente-montaje.ts` | Secuencia cinematográfica — puente TOLERANTE hacia el montaje de vídeo (bloque S2). S1 y S2 se desarrollan en paralelo: aquí se |
 | `lib/lab/secuencia/referencias.ts` | Secuencia cinematográfica — condicionamiento REAL de cada escena a partir de la guía: modelo y LoRA, referencias (personaje, estilo, |
@@ -1184,6 +1189,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/secuencia-app.test.ts` | Secuencia cinematográfica — pantalla sobre servidor HTTP REAL en 127.0.0.1 con servicios reales en carpeta temporal, y Chromium real. |
 | `test/lab/secuencia-ejecutores.test.ts` | Secuencia cinematográfica — ejecutores de la cola contra un ComfyUI FALSO. SIMULADO: ComfyUI/GPU/modelos (no existen aquí). |
 | `test/lab/secuencia-montaje.test.ts` | Secuencia cinematográfica · Unir imágenes y crear video (bloque S2). |
+| `test/lab/secuencia-nodos.test.ts` | Secuencia cinematográfica en el editor visual de nodos: categoría «Secuencia», plantillas, ejecución real, permisos, reanudación, |
 | `test/lab/seguridad-host.test.ts` | Pruebas REALES (servidor HTTP en 127.0.0.1) de la protección contra DNS rebinding de lib/lab/app/servidor.ts (hallazgo X1). |
 | `test/lab/seguridad-lightx2v.test.ts` | [simulado] Revisión de seguridad del cliente LightX2V: solo loopback, sin redirecciones, rutas peligrosas en el cuerpo |
 | `test/lab/seguridad-modelos.test.ts` | [sintético] Revisión de seguridad de lectores de cabecera (safetensors/GGUF), hash e inventario: cabeceras maliciosas, |

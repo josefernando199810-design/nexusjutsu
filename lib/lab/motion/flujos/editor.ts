@@ -21,13 +21,15 @@ const PELIGROSAS = new Set(["__proto__", "constructor", "prototype"]);
 
 export interface CatalogoNodo {
   id: string; etiqueta: string; descripcion: string; ejecutable: boolean; motor: string; motivoNoEjecutable?: string;
+  /** Grupo de la paleta: «Motion Graphics» o «Secuencia». */
+  categoria: string;
   entradas: { id: string; tipo: string; etiqueta: string; requerido: boolean }[];
   salidas: { id: string; tipo: string; etiqueta: string }[];
   parametros: { id: string; etiqueta: string; tipo: string; requerido: boolean; max?: number; min?: number; maxNumero?: number; opciones?: string[]; porDefecto?: string | number | boolean }[];
 }
 export function catalogoEditor(): CatalogoNodo[] {
   return TIPOS_NODO.map((t) => ({
-    id: t.id, etiqueta: t.etiqueta, descripcion: t.descripcion, ejecutable: t.ejecutable, motor: t.motor,
+    id: t.id, etiqueta: t.etiqueta, descripcion: t.descripcion, ejecutable: t.ejecutable, motor: t.motor, categoria: t.categoria ?? "Motion Graphics",
     ...(t.motivoNoEjecutable ? { motivoNoEjecutable: t.motivoNoEjecutable } : {}),
     entradas: t.entradas.map((p) => ({ id: p.id, tipo: p.tipo, etiqueta: p.etiqueta, requerido: p.requerido })),
     salidas: t.salidas.map((p) => ({ id: p.id, tipo: p.tipo, etiqueta: p.etiqueta })),

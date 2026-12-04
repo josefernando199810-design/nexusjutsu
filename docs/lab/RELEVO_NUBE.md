@@ -1012,3 +1012,34 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente: HTTP, ffmpeg, Chromium, aislamiento y sha256. Verificado mediante simulación: ComfyUI (servidor HTTP falso). Pendiente de GPU: Wan I2V real, SAM 2 con puntos reales, RIFE y SeedVR2.
 - **Commit:** «GENJUTSU: puntos, topología… (T58)».
 - **Siguiente tarea exacta:** integrar U2 (nodos de secuencia en el editor). En el PC: `test/lab/pc/video-real.test.ts` con ComfyUI real y comprobar `format.codec` frente a `codec`.
+
+### T59 · 2026-12-04 · Nodos «Secuencia cinematográfica» en el editor visual, plantillas versionadas y enlace desde la biblioteca de workflows (Bloque U2)
+- **Objetivo:** añadir al editor visual (Motion) los nodos y workflows del punto 6.5: planificación, prompts por escena, referencias, paleta, generación secuencial, evaluación, regeneración selectiva, mejora, montaje y exportación. Deben poder editarse, guardarse, reutilizarse, exportarse y versionarse.
+- **Archivos creados:** `lib/lab/motion/flujos/{tipos-secuencia,plantillas-secuencia}.ts` · `lib/lab/secuencia/{nodos,nodos-metricas}.ts` · `test/lab/secuencia-nodos.test.ts` · `docs/lab/secuencia/NODOS_SECUENCIA.md`.
+- **Archivos modificados:**
+  - `lib/lab/motion/flujos/{tipos,persistencia,editor,index}.ts`
+  - `lib/lab/app/paginas/{motion-automatizacion,workflows-lab}.ts`
+  - `lib/lab/app/estatico/nodos.{js,css}`
+  - `test/lab/{motion-flujos,editor-nodos-validador,editor-nodos-http}.test.ts`: solo el recuento de catálogo, que pasa de 23 a 38 (23 Motion + 15 Secuencia). Se añaden comprobaciones por categoría y de ids únicos; no se debilita ninguna aserción.
+  - `docs/lab/arquitectura/CONEXIONES.md` (3 filas)
+- **Funciones y responsabilidades:**
+  - **Nodos.** 15 nodos `sq-*`: crear, abrir, continuar, planificar, prompt-escena, guía+bloqueos, paleta, referencias, generar, evaluar, regenerar, mejorar, ordenar, montaje y exportar. Puertos nuevos: `secuencia` y `evaluacion`.
+  - **Ejecución.** `ejecutarFlujoSecuencia` recorre el flujo en orden topológico y encola los trabajos reales (`secuencia-imagenes`, `secuencia-mejora`, `secuencia-video`) a nombre del dueño. Es reanudable y no repite lo ya hecho. Si falta un motor, el paso queda «pendiente de motor» y la ejecución «pausada».
+  - **Evaluar.** Mide píxeles decodificados con ffmpeg: nitidez, exposición, ΔE entre escenas y desvío de la paleta. No juzga rostros ni la narrativa.
+  - **Plantillas con versión.** `secuencia-completa` v1 y `continuar-secuencia` v1.
+  - **Exportar e importar.** JSON `nexusjutsu-flujo` v1 con validación estricta (rechaza `__proto__`, versión futura, etc.), historial de instantáneas y restauración.
+  - **Biblioteca de workflows.** La de ComfyUI no admite tareas de Nexusjutsu, así que `/workflows` enlaza a estos flujos con una tarjeta (`NODOS_SECUENCIA.md` §7).
+- **Seguridad:** solo secuencias propias (la ajena da «Secuencia no encontrada»), CSRF, confirmación antes de ejecutar y máximo 3 ejecuciones por flujo y usuario.
+- **Pruebas:**
+  - Coordinador: `npx tsc --noEmit` limpio.
+  - Agente: `secuencia-nodos` 9/9 (flujo completo de 7 escenas; 1 rechazada por medidas reales; 13 llamadas a ComfyUI falso; montaje con ffmpeg real medido con ffprobe: 720p, 24 fps; Chromium a 1440 y 390 px sin desbordamiento).
+  - Agente, relacionadas: `motion-*` 57/57 · `editor-nodos-*` 17/17 · `workflows*` 35/35 · `app-workflows*` 5/5 · `secuencia-*` 45/45.
+  - La batería completa del coordinador va en la ficha siguiente.
+- **Limitaciones:**
+  - Umbrales de evaluación estimados y sin calibrar (nitidez 5, exposición 25–230, salto 60 ΔE, desvío 70 ΔE).
+  - Reinicio real del servidor no probado (se simuló una fila huérfana).
+  - `chatLocal` está duplicado en `motion-automatizacion.ts`.
+  - El comentario de `lib/lab/secuencia/flujo.ts` («no se añaden tipos a `tipos.ts`») quedó desactualizado.
+- **Estado real:** verificado mediante simulación (ComfyUI falso) con ffmpeg, HTTP y Chromium reales. Pendiente de GPU: calidad Ultra real y calibración de umbrales.
+- **Commit:** «Nodos de Secuencia cinematográfica en el editor visual… (T59)».
+- **Siguiente tarea exacta:** batería completa (`test/lab`, `npm test`, build), auditoría de la interfaz, demo, revisión independiente y documentación final.

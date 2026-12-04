@@ -1,6 +1,6 @@
 /*
  * Flujos de nodos de Motion Graphics — catálogo de tipos de nodo, puertos tipados y parámetros con validación.
- * Qué hace: declara los 20 tipos de nodo de la automatización visual (Prioridad 9), sus puertos de entrada/salida, sus
+ * Qué hace: declara los 23 tipos de nodo de Motion Graphics (Prioridad 9) + los 15 de la categoría «Secuencia» (tipos-secuencia.ts), sus puertos de entrada/salida, sus
  * parámetros y si el nodo es ejecutable HOY en este entorno. «Ejecutable» significa que existe una implementación real
  * (datos manuales, texto, ffmpeg programado). Lo que necesita un motor local ausente (imágenes IA, voz, 3D, investigación
  * web) se declara «requiere motor local no disponible» y NUNCA se simula como hecho.
@@ -11,7 +11,9 @@
  */
 
 export type TipoPuerto =
-  | "proyecto" | "texto" | "guion" | "estilo" | "personajes" | "escenas" | "imagenes" | "clips" | "audio" | "subtitulos" | "video" | "metadatos";
+  | "proyecto" | "texto" | "guion" | "estilo" | "personajes" | "escenas" | "imagenes" | "clips" | "audio" | "subtitulos" | "video" | "metadatos"
+  // Categoría «Secuencia» (lib/lab/secuencia/nodos.ts): una secuencia cinematográfica propia del usuario y el informe de su evaluación.
+  | "secuencia" | "evaluacion";
 
 /** Un puerto de salida `guion` también sirve donde se pide `texto`. */
 const ASIGNABLE: Partial<Record<TipoPuerto, TipoPuerto[]>> = { guion: ["texto"] };
@@ -24,12 +26,18 @@ export interface ParametroDef {
   id: string; etiqueta: string; tipo: "texto" | "numero" | "booleano" | "opcion";
   requerido?: boolean; max?: number; min?: number; maxNumero?: number; opciones?: string[]; porDefecto?: string | number | boolean;
 }
-export type Motor = "ninguno" | "ffmpeg" | "local-no-disponible";
+/** «comfyui»: se ejecuta de verdad con ComfyUI vía la cola; si el motor no está, el trabajo queda «pendiente de validación» (el nodo se pausa, nunca se simula). */
+export type Motor = "ninguno" | "ffmpeg" | "comfyui" | "local-no-disponible";
+export type CategoriaNodo = "Motion Graphics" | "Secuencia";
 export interface TipoNodoDef {
   id: string; etiqueta: string; descripcion: string;
+  /** Grupo de la paleta del editor (ausente = «Motion Graphics»). */
+  categoria?: CategoriaNodo;
   entradas: PuertoDef[]; salidas: PuertoDef[]; parametros: ParametroDef[];
   ejecutable: boolean; motor: Motor; motivoNoEjecutable?: string;
 }
+
+import { TIPOS_SECUENCIA } from "./tipos-secuencia.ts";
 
 export type ValorParametro = string | number | boolean;
 export type Parametros = Record<string, ValorParametro>;
@@ -39,7 +47,7 @@ const txt = (id: string, etiqueta: string, o: Partial<ParametroDef> = {}): Param
 const NO_MOTOR = (m: string) => `Requiere ${m}: motor local no disponible en este entorno. No se simula.`;
 
 const def = (d: TipoNodoDef): TipoNodoDef => d;
-export const TIPOS_NODO: TipoNodoDef[] = [
+const TIPOS_MOTION: TipoNodoDef[] = [
   def({ id: "proyecto", etiqueta: "Proyecto / canal", descripcion: "Nombre del proyecto, canal e idioma.", entradas: [], salidas: [ent("proyecto", "proyecto", "Proyecto")],
     parametros: [txt("nombre", "Nombre del proyecto", { requerido: true, max: 120 }), txt("canal", "Canal o marca", { max: 120 }), { id: "idioma", etiqueta: "Idioma", tipo: "opcion", opciones: ["es", "en"], porDefecto: "es" }], ejecutable: true, motor: "ninguno" }),
   def({ id: "nicho", etiqueta: "Nicho", descripcion: "Temática general del canal.", entradas: [ent("proyecto", "proyecto", "Proyecto")], salidas: [ent("texto", "texto", "Nicho")],
@@ -87,6 +95,9 @@ export const TIPOS_NODO: TipoNodoDef[] = [
   def({ id: "metadatos", etiqueta: "Metadatos para redes", descripcion: "Títulos, descripción y hashtags sugeridos (texto local; no se publica nada).", entradas: [ent("guion", "texto", "Guion o texto", true), ent("proyecto", "proyecto", "Proyecto")], salidas: [ent("metadatos", "metadatos", "Metadatos")],
     parametros: [{ id: "red", etiqueta: "Red de destino", tipo: "opcion", opciones: ["youtube", "tiktok", "instagram"], porDefecto: "youtube" }], ejecutable: true, motor: "ninguno" }),
 ];
+
+/** Catálogo completo: los 23 tipos de Motion Graphics + los nodos de «Secuencia cinematográfica» (tipos-secuencia.ts). */
+export const TIPOS_NODO: TipoNodoDef[] = [...TIPOS_MOTION, ...TIPOS_SECUENCIA];
 
 export const MAPA_TIPOS: ReadonlyMap<string, TipoNodoDef> = new Map(TIPOS_NODO.map((t) => [t.id, t]));
 export const tipoNodo = (id: string): TipoNodoDef | undefined => MAPA_TIPOS.get(id);

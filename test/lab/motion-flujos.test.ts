@@ -21,9 +21,12 @@ function cadena(): Flujo {
   return f;
 }
 
-test("catálogo: 23 tipos, todos con puertos y parámetros válidos; los de motor ausente no son ejecutables", () => {
-  assert.equal(TIPOS_NODO.length, 23);
-  assert.equal(new Set(TIPOS_NODO.map((t) => t.id)).size, 23);
+test("catálogo: 23 tipos de Motion Graphics + 15 de Secuencia (38), todos con puertos y parámetros válidos; los de motor ausente no son ejecutables", () => {
+  // El recuento pasó de 23 a 38 al añadir la categoría «Secuencia» (lib/lab/motion/flujos/tipos-secuencia.ts): los 23 de Motion Graphics siguen exactos.
+  assert.equal(TIPOS_NODO.filter((t) => !t.categoria).length, 23);
+  assert.equal(TIPOS_NODO.filter((t) => t.categoria === "Secuencia").length, 15);
+  assert.equal(TIPOS_NODO.length, 38);
+  assert.equal(new Set(TIPOS_NODO.map((t) => t.id)).size, 38);
   for (const id of ["imagenes-ia", "voz", "animacion-3d", "clips", "investigacion"]) {
     const t = tipoNodo(id)!;
     assert.equal(t.ejecutable, false);
