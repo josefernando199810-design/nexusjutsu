@@ -11,15 +11,24 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   `docs/continuidad/provisionales/PLAN_MAESTRO.md`). Encargo «Completar funciones pendientes» (2026-12-04) **implementado en
   la nube** (T28–T37): buscador de recursos, anatomías de ave/serpentiforme/otro, Remotion junto a FFmpeg, desinstalación
   conservadora + `D:\descargas_nexusjutsu` + multidisco verificado de extremo a extremo, gestor de descargas, editor visual de
-  nodos, carpetas vigiladas, regeneración selectiva + etapa 13 «unión» + 5–12 escenas, e integración. Lo que sigue sin
-  implementar o solo puede validarse en el PC: `docs/lab/cierre/COBERTURA_PLAN.md` §3 y `docs/lab/PLAN_MAESTRO_NUBE.md`.
+  nodos, carpetas vigiladas, regeneración selectiva + etapa 13 «unión» + 5–12 escenas, e integración. Después:
+  «Últimos ajustes» (T38–T41), asistente completo y flotante (T42–T44), y el encargo «Asistente inteligente, optimización
+  global y revisión visual» (T45–T50):
+  - gestor global de recursos;
+  - sensores y panel `/recursos`;
+  - limpieza segura;
+  - Doodle 2D;
+  - memoria/RAG del asistente;
+  - demostración visual en `docs/lab/demo/`;
+  - auditoría en `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md`.
+  Lo que sigue sin implementar o solo puede validarse en el PC: esa auditoría, `COBERTURA_PLAN.md` §3 y `PLAN_MAESTRO_NUBE.md`.
 - **Rama de trabajo:** `ccr-121d3786-khqmzu`, subida a `origin` y al día. Historial real: `59fdd33` → `7b95f9d`
-  (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T37 de esta sesión.
+  (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T50 de esta sesión.
 - **Ramas auxiliares:** `wip/genjutsu-anatomia` (integrada, `a8baa26`); `wip/agentes-en-curso` (instantáneas de agentes
   en curso; todo su contenido revisado ya está en la rama de trabajo: obsoleta, no se borra sin autorización).
 - **Guardado:** regla R9 (commit y push tras cada bloque; sin force push; respaldos solo a petición o si falla el push).
-- **Pruebas (2026-12-04, tras T37):** `npm test` 402/402 (incluye `tsc --noEmit`), `test/lab` 1251/1251 en una pasada
-  completa; antes 1062/1062 (T27) y 1007/1007 tres veces seguidas (T19); navegador real (Chromium) también para el editor de nodos.
+- **Pruebas (2026-12-04, tras T50):** `test/lab` 1393/1396 (3 omitidas: buscador en vivo), `npm test` 409/409 (incluye
+  `tsc --noEmit`), `npm run build` correcto. Tras T37: 402/402 y 1251/1251; antes 1062/1062 (T27) y 1007/1007 tres veces seguidas (T19); navegador real (Chromium) también para el editor de nodos.
 - **Hecho hoy (fichas en `docs/lab/RELEVO_NUBE.md`):** T0 recuperación · T1 reglas/validación · T2 GENJUTSU anatomías ·
   T3 auditoría de seguridad · T4 Motion flujos · T5 guía Codex · T6 edición inteligente · T7 árbitro + OOM · T8 biblioteca
   multicarpeta · T9 calidad y reintentos · T10 canalización y etapas · T11 cableado · T12 asistente Ollama · T13
@@ -28,10 +37,16 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   instalador y recuperación · T21 pantallas y controles · T22 cobertura del plan · T23 inventario de integración · T24
   selección sin degradar · T25 pruebas locales del PC · T26 perfil automático sin bajar precisión · T27 seguridad T16–T19 · T28 buscador · T29 anatomías · T30 Remotion · T31 desinstalación y multidisco e2e · T32 gestor
   de descargas · T33 editor de nodos · T34 carpetas vigiladas · T35 regeneración, unión y escenas · T36 anatomía en etapas
-  y D1/D2 · T37 integración.
+  y D1/D2 · T37 integración · T38 contratos del buscador · T39 carpetas como entrada de nodos · T40/T41 etapas 10/11 y
+  gestos del editor · T42 descargas únicas · T43 asistente con adjuntos · T44 chat flotante · T45 pruebas de descargas sin
+  intermitencia · T46 gestor global de recursos · T47 sensores, panel y limpieza · T48 Doodle 2D · T49 memoria y RAG del
+  asistente · T50 demostración visual y auditoría.
 
 ## 2. Siguiente paso
 
+00. **«Asistente inteligente, optimización global y revisión visual» (2026-12-04): COMPLETADO en la nube** (T45–T50).
+   Lo que debe validar Codex: pasos 26–35 de `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`. Brechas reales:
+   `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` (GENJUTSU no llega de extremo a extremo; la etapa 10 no tiene motor en la app).
 0. **Encargo final de la nube (2026-12-04): COMPLETADO.** (1) Reintentos → T17; (2) multidisco → T18; (3) pruebas
    ffmpeg → T19 (causa real en `detener()`, corregida con prueba); (4) mapa, plan, relevo e instrucciones para Codex al
    día; ninguna rama borrada; sin ZIP. Qué está verificado en la nube y qué requiere Windows, GPU o modelos reales:
@@ -105,6 +120,33 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - Decisiones D1, D8, D9 de `docs/lab/cierre/COBERTURA_PLAN.md`, prefijo `/lab`, política de motores con `modelos: []`
   y confirmación aparte para `models\` al desinstalar (guía de Codex §5).
 - Borrado de `wip/agentes-en-curso` y de las ramas antiguas de `origin`: el usuario ordena **no eliminarlas todavía** (2026-12-04).
+
+### Encargo «Cierre definitivo del desarrollo, secuencia cinematográfica y preparación de auditoría local» (usuario, 2026-12-04)
+
+Hacer en la nube todo el desarrollo posible; Codex solo ejecuta, mide, compara y corrige incompatibilidades de Windows.
+
+**Bloques del encargo**
+1. GENJUTSU completo: manejadores de las 16 etapas, `motorFragmentos` cableado y workflows ComfyUI con nodos reales verificados en el código fuente oficial.
+2. Nuevo módulo **Secuencia cinematográfica**:
+   - menú justo debajo de «Crear imagen»;
+   - reutiliza el motor de imagen y las calidades Normal/Medio/Ultra;
+   - guía visual con bloqueos y editor de escenas;
+   - «Mejorar secuencia a Ultra» y «Crear video secuencial» con ffmpeg/Remotion;
+   - contrato en `docs/lab/secuencia/CONTRATO_SECUENCIA.md`.
+3. Integración de motores, modelos y workflows sin inventar nodos ni endpoints.
+4. Biblioteca multidisco sin copiar archivos: `D:\lora`, `C:\Users\<usuario>\Downloads\Nexusjutsu`, `Downloads`, `C:\Forge-Neo`…
+5. Motor automatizado de auditoría de modelos, reanudable y con invalidación.
+6. Clasificación de modelos y carpeta `NO_UTIL_NEXUSJUTSU` (subcarpetas 01–05, en la misma unidad).
+   - **Nunca borrar nada**; los LoRA de imagen y sus bases siempre se conservan.
+7. Consolidación preparada; los traslados solo los hace Codex.
+8. Optimización final y asistente conectado (planificación de secuencias).
+9. Ejecutor único de 17 fases para Codex, reanudable.
+10. Auditoría de interfaz, revisión independiente, demo actualizada e inicio rápido para Codex.
+
+**Hardware definitivo**
+- 7800X3D, RTX 5070 Ti 16 GB, **32 GB de RAM (ya no se ampliará a 64 GB)**, MSI MAG B650 Tomahawk WiFi, Windows.
+- Disco D: aplicación, motores, modelos, LoRA, workflows, configuración y bases de datos.
+- Disco C: imágenes, vídeos, audios, exportaciones y temporales.
 
 ## 5. Bitácora de relevos (histórico — solo añadir al final)
 
@@ -187,3 +229,23 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   desinstalación que conserva datos salvo confirmación explícita; ninguna rama borrada).
 - Multidisco: comprobado que está implementado, con prueba de extremo a extremo por HTTP (T31).
 - Pruebas: `npm test` 402/402, `test/lab` 1251/1251, `tsc` limpio. Sin GPU, Windows ni modelos reales: nada de eso se declara verificado.
+
+### 2026-12-04 · «Asistente inteligente, optimización global y revisión visual» (T45–T50) · session_01FUpGGhSkAnKqtjV7rikVBa
+- **Gestor global de recursos** (amplía el árbitro, no lo duplica):
+  - motores registrados, carga bajo demanda e inactividad de 3 min configurable;
+  - liberación manual, que nunca borra archivos;
+  - un trabajo pesado a la vez;
+  - el asistente responde sin GPU o espera, y nunca interrumpe.
+- **Supervisión y limpieza:**
+  - sensores con `null` honesto cuando no hay dato;
+  - perfil 7800X3D/5070 Ti/32→64 GB;
+  - panel `/recursos`;
+  - limpieza desactivada por defecto que nunca toca lo protegido.
+- **Doodle 2D** con render real en Linux.
+- **Asistente:** memoria por usuario que el usuario confirma, experiencias medidas y RAG con BM25 más embeddings solo si ya están instalados.
+- **Demostración visual:** 39 capturas y vídeo, con 0 errores y 0 desbordamientos.
+- **Auditoría por el código:** GENJUTSU solo ejecuta de verdad las etapas 1 y 6 en la app.
+- **Pruebas:** `test/lab` 1393/1396 (3 omitidas a propósito), `npm test` 409/409, build correcto.
+- **Sin verificar:** Windows, GPU, modelos ni sensores reales; nada de eso se declara verificado.
+- **Ramas:** ninguna borrada. Sin ZIP.
+- **Siguiente:** guía Codex, pasos 26–35.

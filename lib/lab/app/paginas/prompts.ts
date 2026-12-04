@@ -26,6 +26,9 @@ import { ASPECTOS } from "./imagen.ts";
 import { crearAsistente, type EventoAsistente } from "../../prompts/asistente.ts";
 import { newNonce, wrapUntrusted } from "../../prompts/seguridad.ts";
 import { createSendGate, DESTINOS, SendError, type Borrador, type Destino, type Referencia } from "../../prompts/borradores.ts";
+import { enlaceDestino, ErrorDestino, INFO_DESTINO, parametrosEncolar } from "../../prompts/destinos.ts";
+import { planificarSecuenciaReglas } from "../../prompts/secuencia-plan.ts";
+import { explicarErrorDeTrabajo } from "../../asistente/explicar-error.ts";
 import { ChatError, attachmentDir, type ChatMessageRecord } from "../../prompts/conversaciones.ts";
 import type { ReadOnlyProviders, ToolActor } from "../../prompts/seguridad.ts";
 import { NxBorrador, NxMensaje, type BorradorVista } from "../../diseno/componentes.ts";
@@ -51,13 +54,13 @@ const MAX_ADJUNTO = 10 * 1024 * 1024;
 const MAX_ADJUNTOS_POR_MENSAJE = MAX_ADJUNTOS_MENSAJE;
 const MAX_BORRADORES = 300;
 
-const CAPACIDAD: Record<Destino, string> = { "crear-imagen": "crear-imagen", "crear-video": "crear-video", "editar-imagen": "editar-imagen", "editar-video": "editar-video", "genjutsu-control": "video-referencia" };
-const TIPO_TRABAJO: Record<Destino, string> = { "crear-imagen": "crear-imagen", "crear-video": "crear-video", "editar-imagen": "editar-imagen-ia", "editar-video": "editar-video-ia", "genjutsu-control": "genjutsu" };
+const CAPACIDAD = (d: Destino) => INFO_DESTINO[d].capacidad;
 
 export type EntradaBorrador = {
   id: string; actorId: string; chatId: string; borrador: Borrador; vista: BorradorVista;
   token: string | null; expiraEn: number | null; coste: string | null;
   estado: "pendiente" | "enviado" | "descartado"; jobId: string | null;
+  /** Destinos que se «abren» (no se encolan): enlace donde continuar tras confirmar. */ enlace?: string | null;
 };
 export type Estado = {
   gate: ReturnType<typeof createSendGate>;
@@ -102,7 +105,7 @@ export function estadoDe(c: Ctx): Estado {
       gate: null as unknown as Estado["gate"],
     };
     nuevo.gate = createSendGate({
-      availableTools: () => DESTINOS.filter((d) => nuevo.caps[CAPACIDAD[d]] === null),
+      availableTools: () => DESTINOS.filter((d) => nuevo.caps[CAPACIDAD(d)] === null),
       canUseReference: async (actor, ref) => {
         const u = await usuarioDe(s, actor.id);
         if (ref.tipo === "adjunto") {
@@ -113,6 +116,15 @@ export function estadoDe(c: Ctx): Estado {
       },
       enqueue: async (draft, actor) => {
         const u = await usuarioDe(s, actor.id);
+        const info = INFO_DESTINO[draft.destino];
+        if (info.modo === "abrir") {
+          // Módulos que necesitan algo más que un prompt: nada se encola. La secuencia se CREA solo si hay un creador conectado (S1); si no, enlace.
+          if (draft.destino === "secuencia-cinematografica" && AJUSTES_ASISTENTE.crearSecuencia && draft.plan) {
+            const r = await AJUSTES_ASISTENTE.crearSecuencia({ s, ownerId: u.id }, { titulo: draft.plan.titulo, prompt: draft.prompt, guia: draft.plan.guia, escenas: draft.plan.escenas });
+            return { jobId: "", enlace: `${info.ruta}/${encodeURIComponent(r.id)}` };
+          }
+          return { jobId: "", enlace: enlaceDestino(draft) };
+        }
         const referencias: Referencia[] = [];
         for (const r of draft.referencias) {
           if (r.tipo !== "adjunto") { referencias.push(r); continue; }
@@ -123,10 +135,9 @@ export function estadoDe(c: Ctx): Estado {
           const fila = await s.subidas.guardar(u, a.nombre, datos, ["imagen"]);
           referencias.push({ ...r, id: fila.id });
         }
-        const t = await s.trabajos.encolar(actores(u).trabajos, {
-          tipo: TIPO_TRABAJO[draft.destino], titulo: draft.prompt.replace(/\s+/g, " ").slice(0, 60),
-          parametros: { prompt: draft.prompt, estilo: draft.estilo, calidad: draft.calidad, referencias },
-        });
+        let parametros: Record<string, unknown>;
+        try { parametros = parametrosEncolar(draft, referencias, Math.floor(Math.random() * 2 ** 31)); } catch (e) { if (e instanceof ErrorDestino) throw new SendError(e.message); throw e; }
+        const t = await s.trabajos.encolar(actores(u).trabajos, { tipo: info.tipoTrabajo!, titulo: draft.prompt.replace(/\s+/g, " ").slice(0, 60), parametros });
         return { jobId: t.id };
       },
     });
@@ -137,7 +148,7 @@ export function estadoDe(c: Ctx): Estado {
   return st;
 }
 
-const disponibles = (st: Estado) => DESTINOS.filter((d) => st.caps[CAPACIDAD[d]] === null);
+const disponibles = (st: Estado) => DESTINOS.filter((d) => st.caps[CAPACIDAD(d)] === null);
 
 // ---- Herramientas de solo lectura -------------------------------------------------------------------------------
 const KINDS_TIPO: Record<string, string[]> = {
@@ -214,8 +225,30 @@ export function proveedores(c: Ctx, st: Estado): ReadOnlyProviders {
       const r = await asistenteDe(s).memoria.proponer({ id: a.id }, { tipo, texto });
       return { ok: true, id: r.id, estado: r.estado, activo: r.activo, mensaje: "Propuesta registrada como SUPUESTA y pendiente: solo cuenta cuando el usuario la confirme en «Memoria del asistente». No afirmes que ya lo recuerdas." };
     },
+    async planificarSecuencia(_a, args) {
+      // Solo propone: el borrador viaja por la misma validación y confirmación que los demás; no se crea ninguna secuencia aquí.
+      const r = planificarSecuenciaReglas(args);
+      return { origen: r.origen, titulo: r.plan.titulo, guia: r.plan.guia, escenas: r.plan.escenas, supuestos: r.supuestos, borrador: r.borrador, nota: r.nota, estado: "borrador-pendiente-de-confirmacion" };
+    },
+    async explicarError(a, { trabajoId, consulta }) {
+      const uid = a.id;
+      const lista = (await s.trabajos.listar((await act(a)).trabajos)).filter((t) => t.ownerId === uid);
+      const t = trabajoId ? lista.find((x) => x.id === trabajoId) ?? null : lista.find((x) => !!x.mensaje && (x.estado === "fallido" || x.estado === "pendiente-validacion")) ?? lista.find((x) => !!x.mensaje) ?? null;
+      if (trabajoId && !t) throw new Error("Ese trabajo no existe o no es tuyo.");
+      const as = asistenteDe(s);
+      await as.sincronizar(uid).catch(() => 0);
+      const mensaje = t?.mensaje ?? consulta ?? "";
+      const [exp, doc] = await Promise.all([
+        mensaje ? as.experiencias.similares({ id: uid }, `${t?.tipo ?? ""} ${mensaje}`, { limite: 4 }) : Promise.resolve({ experiencias: [] as never[] }),
+        mensaje ? as.conocimiento.buscar(`${t?.tipo ?? ""} ${mensaje} error`.slice(0, 300), { limite: 3 }) : Promise.resolve({ resultados: [], aviso: null, modo: "palabras" as const }),
+      ]);
+      return explicarErrorDeTrabajo({
+        trabajo: t ? { id: t.id, tipo: t.tipo, titulo: t.titulo, estado: t.estado, error: t.mensaje ? t.mensaje.slice(0, 600) : null } : null, ...(consulta ? { consulta } : {}),
+        experiencias: exp.experiencias as never, documentos: doc.resultados.map((r) => ({ fuente: r.fuente, titulo: r.titulo, texto: r.texto })), avisoDocumentos: doc.aviso,
+      });
+    },
     async herramientasDisponibles() {
-      return { disponibles: disponibles(st), noDisponibles: DESTINOS.filter((d) => !disponibles(st).includes(d)).map((d) => ({ destino: d, motivo: st.caps[CAPACIDAD[d]] ?? "Sin comprobar." })) };
+      return { disponibles: disponibles(st), noDisponibles: DESTINOS.filter((d) => !disponibles(st).includes(d)).map((d) => ({ destino: d, motivo: st.caps[CAPACIDAD(d)] ?? "Sin comprobar." })) };
     },
   };
 }
@@ -353,7 +386,16 @@ function htmlBorrador(c: Ctx, chatId: string, e: EntradaBorrador): string {
     ? formulario(c.v, `${base}/revisar`, `<button type="submit" class="nx-boton nx-boton--primario">Revisar y enviar</button>`, `class="nx-en-linea"`)
     : `<span class="nx-pequeno">Corrige el borrador pidiéndoselo al asistente.</span>`;
   h = h.replace(/<button type="button"[^>]*>[^<]*<\/button>/, boton);
-  return `<div class="pr-borrador" id="borrador-${esc(e.id)}">${h}<div class="nx-acciones">${botonAccion(c.v, `${base}/descartar`, "Descartar borrador", { clase: "nx-boton--fantasma nx-boton--pequeno" })}</div></div>`;
+  return `<div class="pr-borrador" id="borrador-${esc(e.id)}">${h}${planHtml(e.borrador)}<div class="nx-acciones">${botonAccion(c.v, `${base}/descartar`, "Descartar borrador", { clase: "nx-boton--fantasma nx-boton--pequeno" })}</div></div>`;
+}
+
+/** Guía visual y escenas de un borrador de secuencia (texto escapado: es dato del modelo/usuario). */
+function planHtml(b: Borrador): string {
+  if (!b.plan) return "";
+  const g = b.plan.guia;
+  return `<details class="pr-plan" open><summary>Secuencia «${esc(b.plan.titulo)}»: ${b.plan.escenas.length} escena(s)</summary>
+<p class="nx-pequeno">Guía visual: estilo «${esc(g.estilo || "sin indicar")}» · iluminación «${esc(g.iluminacion || "sin indicar")}» · paleta ${g.paleta.length ? esc(g.paleta.join(", ")) : "sin indicar"} · bloqueos: ${esc(g.bloqueos.join(", ") || "ninguno")}.</p>
+<ol>${b.plan.escenas.map((x) => `<li>${esc(x.prompt)}</li>`).join("")}</ol></details>`;
 }
 
 function panelRevision(c: Ctx, chatId: string, e: EntradaBorrador): string {
@@ -362,9 +404,9 @@ function panelRevision(c: Ctx, chatId: string, e: EntradaBorrador): string {
   const refs = e.borrador.referencias.length
     ? `<ul>${e.borrador.referencias.map((r) => `<li>@${esc(r.numero)} · ${esc(r.tipo)} · ${esc(r.papel)} <code>${esc(r.id)}</code></li>`).join("")}</ul>` : "<p class=\"nx-pequeno\">Sin referencias.</p>";
   return tarjeta("Confirmar envío a la cola", `
-<dl><dt>Destino</dt><dd>${esc(e.borrador.destino)} (trabajo «${esc(TIPO_TRABAJO[e.borrador.destino])}»)</dd>
+<dl><dt>Destino</dt><dd>${esc(INFO_DESTINO[e.borrador.destino].etiqueta)} (${INFO_DESTINO[e.borrador.destino].modo === "encolar" ? `se encola un trabajo «${esc(INFO_DESTINO[e.borrador.destino].tipoTrabajo!)}»` : "no se encola nada: se abre el módulo para que lo completes allí"})</dd>
 <dt>Estilo y calidad</dt><dd>${esc(e.borrador.estilo)} · ${esc(e.borrador.calidad)}</dd>
-<dt>Prompt</dt><dd class="pr-prompt">${esc(e.borrador.prompt)}</dd></dl>${refs}
+<dt>Prompt</dt><dd class="pr-prompt">${esc(e.borrador.prompt)}</dd></dl>${planHtml(e.borrador)}${refs}
 <p>${e.coste ? esc(e.coste) : "Sin coste calculado."}</p>
 ${vigente
     ? `<div class="nx-acciones">${botonAccion(c.v, `${base}/confirmar`, "Confirmar y encolar", { clase: "nx-boton--primario" })}<a class="nx-boton nx-boton--fantasma" href="/creacion-prompts/${esc(chatId)}">Volver sin enviar</a></div>`
@@ -399,7 +441,7 @@ async function paginaChat(c: Ctx, chatId: string, revisar: string | null) {
   const generando = chat.messages.some((m) => m.status === "generando");
   const propios = [...st.borradores.values()].filter((b) => b.actorId === u.id && b.chatId === chatId && b.estado !== "descartado");
   const pend = propios.filter((b) => b.estado === "pendiente").map((b) => htmlBorrador(c, chatId, b)).join("");
-  const enviados = propios.filter((b) => b.estado === "enviado").map((b) => `<li>Enviado a la cola: «${esc(b.borrador.prompt.slice(0, 80))}» ${insignia("en cola", "ok")} <a href="/cola">Ver cola</a></li>`).join("");
+  const enviados = propios.filter((b) => b.estado === "enviado").map((b) => (b.enlace ? `<li>Confirmado: «${esc(b.borrador.prompt.slice(0, 80))}» ${insignia("abierto", "ok")} <a href="${esc(b.enlace)}">Abrir ${esc(INFO_DESTINO[b.borrador.destino].etiqueta)}</a></li>` : `<li>Enviado a la cola: «${esc(b.borrador.prompt.slice(0, 80))}» ${insignia("en cola", "ok")} <a href="/cola">Ver cola</a></li>`)).join("");
   const rev = revisar ? st.borradores.get(revisar) : undefined;
   const panel = rev && rev.actorId === u.id && rev.chatId === chatId && rev.estado === "pendiente" ? panelRevision(c, chatId, rev) : "";
   const base = `/creacion-prompts/${esc(chatId)}`;
@@ -712,8 +754,10 @@ export function registrar(r: Rutas) {
     const token = e.token;
     e.token = null; // un solo uso
     try {
-      const { jobId } = await st.gate.confirmSend(e.borrador, token, { id: c.v.usuario!.id });
-      e.estado = "enviado"; e.jobId = jobId;
+      const { jobId, enlace } = await st.gate.confirmSend(e.borrador, token, { id: c.v.usuario!.id });
+      e.estado = "enviado"; e.jobId = jobId || null; e.enlace = enlace ?? null;
+      // Destinos que se abren (editar, Genjutsu, Motion, Secuencia): nada se encoló; se continúa en el módulo.
+      if (enlace) return volver(enlace, "ok", `Borrador confirmado. Continúa en «${INFO_DESTINO[e.borrador.destino].etiqueta}»: aquí no se ha generado nada.`);
       return volver(destino, "ok", "Enviado a la cola de generación.");
     } catch (x) {
       const mensaje = (x as Error).message || "No se pudo enviar.";

@@ -707,3 +707,44 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** coordinador: `asistente-*`, `prompts*`, `app-prompts*`, `chat-flotante-navegador`, `sistema-asistente*`, `eliminar-usuario*` 125/126 en una pasada conjunta (1 fallo puntual en `asistente-experiencias` «fallido → reintento», no reproducido en 11 ejecuciones más, 8 de ellas en paralelo; queda vigilado); `asistente-ollama` + `gestor-recursos*` 35/35; `tsc` limpio. RAG real con los documentos del repo (solo BM25): 46 archivos, ~890 fragmentos, ~73 ms indexado completo, ~14 ms sin cambios.
 - **Estado real:** verificado mediante simulación (Ollama falso; HTTP, disco y Chromium reales). **Requiere el PC:** embeddings reales (BGE-M3/nomic) frente a BM25, tool calling real de Qwen 3.5 9B, modelo ligero en CPU (latencia/calidad), visión y Whisper reales, espera con ComfyUI generando, VRAM real de embeddings (BGE-M3 ≈1,1–1,2 GB fp16, estimado). Reranker solo evaluado (no usado). Lista para Codex: ARQUITECTURA_MEMORIA.md §10.
 - **Commit:** ver `git log --grep "T49"`.
+
+### T50 · 2026-12-04 · Demostración visual, auditoría del estado real, chat flotante sin falso 404 y batería completa
+- **Objetivo:** puntos 17, 18 y 20 del encargo: demostración navegable, auditoría clasificada y documentación al día.
+- **Archivos:** nuevos `scripts/demo/recorrido.ts` (recorrido reproducible en Chromium real con datos ficticios temporales, solo 127.0.0.1), `docs/lab/demo/{DEMO.md,indice.json,recorrido.mp4,capturas/*.jpg}` (39 capturas: 32 PC 1440×900, 7 teléfono 390×844; vídeo de ~65 s; 5,6 MB en total), `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md`; modificados `lib/lab/app/estatico/chat-flotante.js` (las subpantallas `/creacion-prompts/{memoria,herramientas}` ya no se guardan como conversación activa: provocaban un 404 en la pantalla siguiente), `GUIA_DEFINITIVA_CODEX.md` (pasos 30–35), `COBERTURA_PLAN.md`, `PLAN_MAESTRO_NUBE.md`, `REGLAS_AGENTES.md` (reglas 26–29), `MAPA_TRABAJO_NUBE.md`, `MAPA_PROYECTO.md`, `RELEVO.md`.
+- **Demostración:** 30 pantallas + chat flotante abierto/minimizado; todas HTTP 200, 0 desbordamientos, 0 errores de consola en la ejecución final. Lo que no hay en la nube se muestra con su estado real: asistente «no disponible» sin modelo, ComfyUI/GPU «Pendiente», sin lectura de GPU. Datos sembrados: conversación, flujo de 12 nodos, una animación creativa renderizada de verdad con ffmpeg y una regla de carpeta vigilada. Diagrama Mermaid de motores y generación leído del código en `DEMO.md`.
+- **Auditoría:** GENJUTSU tiene 16 etapas. En la app solo corren de verdad la 1 y la 6. La 11, la 13 y la 16 son reales en prueba, pero en la app quedan bloqueadas en cadena porque `video.ts` no pasa `motorFragmentos` a la 10. Las etapas 2–5, 7–9 y 12 no tienen manejador; la 14 y la 15 tienen un adaptador sin conectar. Ninguna ejecución de extremo a extremo.
+- **Pruebas:** batería completa: `test/lab` **1393/1396** (3 omitidas: buscador en vivo), `npm test` **409/409** (incluye `tsc`), `npm run build` correcto. Tras la corrección del flotante: `chat-flotante-navegador` y `asistente-espera-navegador` 2/2.
+- **Estado real:** pantallas y demo verificadas realmente en Linux (Chromium); motores de IA, GPU y Windows pendientes (guía Codex, pasos 26–35).
+- **Commit:** ver `git log --grep "T50"`.
+- **Siguiente tarea exacta:** en el PC (Codex), `GUIA_DEFINITIVA_CODEX.md` desde el paso 1; las nuevas validaciones son los pasos 30–35.
+
+### T51 · 2026-12-04 · Modelos de imagen por arquitectura, componentes separados, validador de grafos y catálogo de motores/nodos
+- **Objetivo:** encargo «Cierre definitivo…», punto 7. Usar Z-Image, FLUX.1, FLUX.2 Klein, Qwen-Image/Edit, SDXL y SD1.5 sin conectar nada a mano y sin mezclar arquitecturas.
+- **Archivos nuevos:**
+  - `lib/lab/modelos/firmas-familias.ts`: familias reconocidas por claves y formas de tensores, según ComfyUI `d57b9d0` y el mapa GGUF de ComfyUI-GGUF `6ea2651`.
+  - `lib/lab/workflows/plantillas-imagen.ts`: grafo por arquitectura con cargadores separados.
+  - `lib/lab/seleccion/componentes-imagen.ts`: text encoder y VAE desde la biblioteca multicarpeta; compatibilidad LoRA↔base.
+  - `lib/lab/motores/validar-workflow.ts`: `validarGrafoAntesDeEnviar` contra `/object_info`.
+  - `test/lab/fixtures/object-info/comfyui-d57b9d0-imagen.json`.
+  - Pruebas `imagen-arquitecturas` (28), `firmas-familias`, `validar-workflow` y `lightx2v-api`.
+  - `docs/lab/motores/CATALOGO_MOTORES_NODOS.md`.
+- **Archivos modificados:**
+  - `lib/lab/edicion/imagen-arquitectura.ts` (aditivo: zimage, flux2, qwen-image, qwen-image-edit).
+  - `lib/lab/app/ejecutores/imagen.ts`: el grafo sd15/sdxl queda idéntico, con prueba de regresión.
+  - `lib/lab/workflows/validar.ts`.
+  - `lib/lab/motores/lightx2v-cliente.ts`: rutas y flags contrastados con ModelTC/LightX2V `0e5e721`.
+- **Reglas:**
+  - Si falta el encoder: bloqueada con «falta el text encoder X»; nunca se sustituye por otro de otra familia.
+  - LoRA de otra arquitectura: rechazada; el archivo nunca se modifica.
+  - Sin plantilla verificada: bloqueada con «arquitectura sin plantilla verificada». Afecta a la edición de Klein, al inpaint con las arquitecturas nuevas, a FLUX.2 en GGUF y a SD3.
+- **Pruebas:**
+  - Agente: 257/257 en las suites afectadas.
+  - Coordinador: 59/59 (nuevas + `app-imagen*`).
+- **Estado real:** verificado mediante simulación con un `/object_info` falso hecho a partir de los `INPUT_TYPES` reales.
+- **Requiere el PC:**
+  - `/object_info` real de su ComfyUI.
+  - Una generación por arquitectura.
+  - Pasos de Klein destilado y FLUX.1 schnell, y resoluciones de Qwen-Image.
+  - LightX2V real.
+  - Pasos 1–8 de la sección «PC» del catálogo.
+- **Commit:** ver `git log --grep "T51"`.

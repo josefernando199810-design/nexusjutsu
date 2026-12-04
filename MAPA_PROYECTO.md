@@ -97,6 +97,13 @@ Punto de entrada para cualquier IA que continúe el trabajo de la nube. Todo viv
 - Almacenamiento multidisco: `lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base,servicio}.ts`; pantalla `/modelos/ubicaciones`; `extra_model_paths.yaml` para ComfyUI y argumentos para Forge Neo, sin enlaces simbólicos.
 - **Cierre definitivo (2026-12-04): `docs/lab/cierre/`**. Punto de entrada para Codex: `GUIA_DEFINITIVA_CODEX.md`; además instalador, pantallas, cobertura, inventario de integración, selección y pruebas del PC. Pruebas locales del PC: `scripts/pruebas-pc/Ejecutar-PruebasPC.ps1` (lógica en `lib/lab/pruebas-pc/`).
 - **Funciones completadas (2026-12-04, T28–T37):** buscador `lib/lab/buscador/` (`/buscar-recursos`) → gestor de descargas `lib/lab/modelos/gestor-descargas.ts` (`/modelos/descargas`); anatomías `lib/lab/genjutsu/anatomia/`; Remotion `lib/lab/motion/remotion/` + `remotion/`; carpetas vigiladas `lib/lab/automatizacion/` (`/carpetas-vigiladas`); editor de nodos `lib/lab/motion/flujos/editor.ts` + `estatico/nodos.js`; unión y regeneración `lib/lab/continuidad/{union-completa,regeneracion}.ts`; desinstalador `build/installer.nsh`.
+- **Asistente inteligente, optimización global y revisión visual (2026-12-04, T45–T50):**
+  - gestor global de recursos `lib/lab/recursos/motores.ts` (`GestorRecursos extends Arbitro`, `s.gestorRecursos`, inactividad de 3 min, contrato en `docs/lab/recursos/CONTRATO_GESTOR.md`);
+  - sensores, perfil y panel `/recursos`, y limpieza segura en `lib/lab/mantenimiento/`;
+  - Doodle 2D en Historias animadas;
+  - memoria, experiencias y RAG del asistente (`docs/lab/asistente/ARQUITECTURA_MEMORIA.md`);
+  - demostración visual en `docs/lab/demo/DEMO.md`;
+  - auditoría en `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md`.
 - Ayudante de pruebas: `test/lab/ayudantes/esperar.ts` (esperar por condición, nunca por tiempo fijo).
 - Biblioteca universal de modelos con varias raíces: `lib/lab/modelos/{raices,universal,firmas,workflows}.ts` + pantalla `lib/lab/app/paginas/modelos.ts`; firmas del usuario en `<datos>/firmas-modelos.json`.
 - Aplicación de laboratorio: `lib/lab/app/` (`node --experimental-strip-types lib/lab/app/iniciar.ts`, solo 127.0.0.1).

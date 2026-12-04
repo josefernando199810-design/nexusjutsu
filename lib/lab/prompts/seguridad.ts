@@ -36,7 +36,7 @@ export function buildSystemMessage(nonce: string, extra = ""): string {
 
 // ---- Herramientas de solo lectura (lista cerrada) ----
 export const TOOL_NAMES = ["consultarCatalogo", "recursosActivos", "workflowsProbados", "capacidadesHardware", "herramientasDisponibles", "trabajosRecientes",
-  "buscarConocimiento", "buscarMemoria", "experienciasSimilares", "recomendarModelos", "consultarSkill", "proponerRecuerdo"] as const;
+  "buscarConocimiento", "buscarMemoria", "experienciasSimilares", "recomendarModelos", "consultarSkill", "proponerRecuerdo", "planificarSecuencia", "explicarError"] as const;
 /** Tareas que entiende `recomendarModelos` y tipos de recuerdo que admite `buscarMemoria`/`proponerRecuerdo` (lista cerrada). */
 export const TAREAS_RECOMENDACION = ["imagen", "video", "edicion-imagen", "edicion-video", "genjutsu", "texto-a-voz", "audio"] as const;
 const TIPOS_MEMORIA = ["preferencia", "instruccion", "personaje", "proyecto", "prompt-aprobado", "modelo", "workflow", "configuracion", "calidad", "error-solucion", "rendimiento", "otro"];
@@ -66,7 +66,12 @@ export interface ReadOnlyProviders {
   consultarSkill?(actor: ToolActor, args: { nombre?: string }): Promise<unknown>;
   /** Propone un recuerdo: queda «supuesto» e inactivo hasta que el usuario lo confirme. Nunca desde turnos con adjuntos. */
   proponerRecuerdo?(actor: ToolActor, args: { tipo: string; texto: string }): Promise<unknown>;
+  /** Solo PROPUESTA: devuelve guía visual + prompts por escena y un `borrador` del destino «secuencia-cinematografica» (el motor lo emite para revisar y confirmar). No crea nada. */
+  planificarSecuencia?(actor: ToolActor, args: ArgsPlanificarSecuencia): Promise<unknown>;
+  /** Causa y solución de un error de trabajo del PROPIO usuario con fuentes citadas; lo supuesto va marcado. Solo lectura. */
+  explicarError?(actor: ToolActor, args: { trabajoId?: string; consulta?: string }): Promise<unknown>;
 }
+export type ArgsPlanificarSecuencia = { prompt: string; escenas: number | string[]; titulo?: string; estilo?: string; paleta?: string[]; iluminacion?: string; direccion?: string; personajes?: string[]; bloqueos?: string[]; estiloGeneral?: string; calidad?: string };
 
 export class ToolCallError extends Error {
   constructor(message: string) {
@@ -148,6 +153,35 @@ export function validateToolCall(call: unknown): ParsedCall {
     if (a.nombre !== undefined && (typeof a.nombre !== "string" || !SKILLS_VALIDAS.includes(a.nombre))) throw new ToolCallError(`consultarSkill: «nombre» debe ser una de ${SKILLS_VALIDAS.join(", ")}.`);
     return { name: tool, args: a.nombre !== undefined ? { nombre: a.nombre } : {} };
   }
+  if (tool === "planificarSecuencia") {
+    onlyKeys(a, ["prompt", "escenas", "titulo", "estilo", "paleta", "iluminacion", "direccion", "personajes", "bloqueos", "estiloGeneral", "calidad"], tool);
+    const prompt = textoEntre(a.prompt, tool, "prompt", 2000, true)!;
+    let escenas: number | string[];
+    if (Array.isArray(a.escenas)) {
+      if (a.escenas.length < 1 || a.escenas.length > 12 || !a.escenas.every((x) => typeof x === "string" && x.trim().length > 0 && x.length <= 500)) throw new ToolCallError("planificarSecuencia: «escenas» debe ser un número de 1 a 12 o una lista de 1 a 12 textos de hasta 500 caracteres.");
+      escenas = a.escenas as string[];
+    } else if (typeof a.escenas === "number" && Number.isInteger(a.escenas) && a.escenas >= 1 && a.escenas <= 12) escenas = a.escenas;
+    else throw new ToolCallError("planificarSecuencia: «escenas» debe ser un número de 1 a 12 o una lista de textos.");
+    const lista = (k: string, max: number, ok: (x: string) => boolean): string[] | undefined => {
+      const v = a[k];
+      if (v === undefined) return undefined;
+      if (!Array.isArray(v) || v.length > max || !v.every((x) => typeof x === "string" && ok(x))) throw new ToolCallError(`planificarSecuencia: «${k}» no es válido.`);
+      return v as string[];
+    };
+    const opc = (k: string, max: number) => textoEntre(a[k], tool, k, max, false);
+    const out: ArgsPlanificarSecuencia = { prompt, escenas };
+    for (const [k, v] of [["titulo", opc("titulo", 120)], ["estilo", opc("estilo", 600)], ["iluminacion", opc("iluminacion", 600)], ["direccion", opc("direccion", 600)], ["estiloGeneral", opc("estiloGeneral", 20)], ["calidad", opc("calidad", 10)]] as const) if (v !== undefined) (out as Record<string, unknown>)[k] = v;
+    const paleta = lista("paleta", 12, (x) => /^#[0-9a-fA-F]{6}$/.test(x)); if (paleta) out.paleta = paleta;
+    const personajes = lista("personajes", 12, (x) => x.length > 0 && x.length <= 80); if (personajes) out.personajes = personajes;
+    const bloqueos = lista("bloqueos", 10, (x) => ["identidad", "rostro", "proporciones", "vestimenta", "accesorios", "estilo", "paleta", "iluminacion", "sombras", "texturas"].includes(x)); if (bloqueos) out.bloqueos = bloqueos;
+    return { name: tool, args: out as unknown as Record<string, unknown> };
+  }
+  if (tool === "explicarError") {
+    onlyKeys(a, ["trabajoId", "consulta"], tool);
+    if (a.trabajoId !== undefined && (typeof a.trabajoId !== "string" || !/^[\w-]{1,80}$/.test(a.trabajoId))) throw new ToolCallError("explicarError: «trabajoId» no es válido.");
+    const c = textoEntre(a.consulta, tool, "consulta", 400, false);
+    return { name: tool, args: { ...(a.trabajoId !== undefined ? { trabajoId: a.trabajoId } : {}), ...(c !== undefined ? { consulta: c } : {}) } };
+  }
   if (tool === "proponerRecuerdo") {
     onlyKeys(a, ["tipo", "texto"], tool);
     if (typeof a.tipo !== "string" || !TIPOS_MEMORIA.includes(a.tipo)) throw new ToolCallError("proponerRecuerdo: «tipo» no válido.");
@@ -159,17 +193,22 @@ export function validateToolCall(call: unknown): ParsedCall {
 
 /** Ejecuta una llamada validada con los proveedores inyectados; el resultado vuelve envuelto como dato no confiable. */
 export async function runReadOnlyTool(call: unknown, providers: ReadOnlyProviders, nonce: string, actor: ToolActor): Promise<string> {
+  return (await runReadOnlyToolDetallado(call, providers, nonce, actor)).texto;
+}
+
+/** Como runReadOnlyTool, pero devuelve además el nombre y el resultado SIN envolver (el motor lo usa para emitir el borrador de `planificarSecuencia`). */
+export async function runReadOnlyToolDetallado(call: unknown, providers: ReadOnlyProviders, nonce: string, actor: ToolActor): Promise<{ texto: string; nombre: ToolName; resultado: unknown }> {
   if (!actor || typeof actor.id !== "string" || actor.id === "") throw new ToolCallError("Falta el usuario que ejecuta la herramienta.");
   const { name, args } = validateToolCall(call);
   let result: unknown;
   if (name === "consultarCatalogo") result = await providers.consultarCatalogo(actor, args as { consulta: string; tipo?: string; limite: number });
   else if (name === "workflowsProbados") result = await providers.workflowsProbados(actor, args as { destino?: string });
   else if (name === "trabajosRecientes") { if (!providers.trabajosRecientes) throw new ToolCallError("trabajosRecientes no está disponible."); result = await providers.trabajosRecientes(actor); }
-  else if (name === "buscarConocimiento" || name === "buscarMemoria" || name === "experienciasSimilares" || name === "recomendarModelos" || name === "consultarSkill" || name === "proponerRecuerdo") {
+  else if (name === "buscarConocimiento" || name === "buscarMemoria" || name === "experienciasSimilares" || name === "recomendarModelos" || name === "consultarSkill" || name === "proponerRecuerdo" || name === "planificarSecuencia" || name === "explicarError") {
     const f = providers[name] as ((a: ToolActor, x: never) => Promise<unknown>) | undefined;
     if (!f) throw new ToolCallError(`${name} no está disponible.`);
     if (name === "proponerRecuerdo" && actor.conAdjuntos) throw new ToolCallError("proponerRecuerdo no está disponible en un turno con archivos adjuntos (su contenido no es de confianza). Pídele al usuario que lo diga él en un mensaje sin adjuntos.");
     result = await f.call(providers, actor, args as never);
   } else result = await providers[name](actor);
-  return wrapUntrusted(JSON.stringify(result ?? null).slice(0, 20_000), "resultado", name, nonce);
+  return { texto: wrapUntrusted(JSON.stringify(result ?? null).slice(0, 20_000), "resultado", name, nonce), nombre: name, resultado: result };
 }

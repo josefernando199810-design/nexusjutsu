@@ -25,6 +25,7 @@ export const MENU: readonly SeccionMenu[] = [
       { id: "inicio", etiqueta: "Inicio", ruta: "/" },
       { id: "prompts", etiqueta: "Creación de prompts", ruta: "/creacion-prompts", capacidad: "asistente-local" },
       { id: "crear-imagen", etiqueta: "Crear imagen", ruta: "/crear-imagen", capacidad: "crear-imagen" },
+      { id: "secuencia", etiqueta: "Secuencia cinematográfica", ruta: "/secuencia-cinematografica", capacidad: "crear-imagen" },
       { id: "crear-video", etiqueta: "Crear video", ruta: "/crear-video", capacidad: "crear-video" },
       { id: "editar-imagen", etiqueta: "Editar imagen", ruta: "/editar-imagen", capacidad: "editar-imagen" },
       { id: "editar-video", etiqueta: "Editar video", ruta: "/editar-video", capacidad: "editar-video" },

@@ -18,6 +18,11 @@
  *                                            GET /v1/tasks/queue/status
  *  - lightx2v/server/api/service_routes.py   GET  /v1/service/status, /v1/service/metadata
  *  - lightx2v/server/task_manager.py         estados: pending, processing, completed, failed, cancelled
+ * Revisado de nuevo (Bloque I, 2026-12-04) contra ModelTC/LightX2V commit 0e5e721e1242f3bfb4a29a5ee842353fd3ebfa62 (shallow clone, solo lectura):
+ *  - rutas añadidas: POST /v1/tasks/sync y /v1/tasks/image/sync (sync.py), GET /v1/tasks/{id}/result (resultado directo),
+ *    GET /v1/tasks/{id}/results/{name}, DELETE /v1/tasks/all/running, POST /v1/images/generations y /v1/images/edits (openai_images.py;
+ *    solo si el modelo desplegado tiene t2i / i2i), GET /v1/files/download/{ruta} (files.py);
+ *  - __main__.py: --task ya es OPCIONAL (modelos multitarea eligen la tarea en cada petición) y existe --model-variant (con guion).
  * El CUERPO de las tareas NO es fijo: lo genera build_task_request() (server/schema.py)
  * según el modelo desplegado (campos como prompt, image_path, seed, lora_name, lora_strength...).
  * Por eso aquí el cuerpo es un objeto libre; los nombres concretos por modelo están "sin verificar"
@@ -44,8 +49,14 @@ export const RUTAS_LIGHTX2V = {
   metadatos: "/v1/service/metadata",
   cola: "/v1/tasks/queue/status",
   tarea: { video: "/v1/tasks/video/", imagen: "/v1/tasks/image/", generica: "/v1/tasks/" },
+  sincrona: { generica: "/v1/tasks/sync", imagen: "/v1/tasks/image/sync" },
+  imagenesOpenAI: { generar: "/v1/images/generations", editar: "/v1/images/edits" },
+  cancelarTodas: "/v1/tasks/all/running",
   estado: (id: string) => `/v1/tasks/${id}/status`,
+  resultado: (id: string) => `/v1/tasks/${id}/result`,
   resultados: (id: string) => `/v1/tasks/${id}/results`,
+  resultadoNombrado: (id: string, nombre: string) => `/v1/tasks/${id}/results/${encodeURIComponent(nombre)}`,
+  descarga: (ruta: string) => `/v1/files/download/${ruta.split("/").map(encodeURIComponent).join("/")}`,
   cancelar: (id: string) => `/v1/tasks/${id}`,
 } as const;
 
@@ -179,7 +190,7 @@ export type OpcionesCliente = {
  * prometheus_client.start_http_server(puerto) SIN dirección, es decir, TODAS las interfaces aunque se pase --host. Hasta
  * verificarlo con el servidor real hay que bloquear ese puerto en el cortafuegos de Windows (entrada) o no exponer el equipo.
  */
-export function argumentosServidor(o: { modelCls: string; task: string; modelPath: string; configJson: string; port?: number; metricPort?: number; loraDir?: string }): string[] {
+export function argumentosServidor(o: { modelCls: string; task?: string; modelVariant?: string; modelPath: string; configJson: string; port?: number; metricPort?: number; loraDir?: string }): string[] {
   const port = o.port ?? 8000;
   const puertoValido = (p: number) => Number.isInteger(p) && p >= 1024 && p <= 65535;
   if (!puertoValido(port)) throw new ErrorLightX2V("host-no-permitido", "Puerto de LightX2V no válido.");
@@ -187,12 +198,14 @@ export function argumentosServidor(o: { modelCls: string; task: string; modelPat
   const metricPort = o.metricPort ?? port + 1;
   if (!puertoValido(metricPort) || metricPort === port) throw new ErrorLightX2V("host-no-permitido", "Puerto de métricas de LightX2V no válido (debe ser distinto del principal).");
   // Un valor que empiece por «-» se interpretaría como otra opción (p. ej. «--host=0.0.0.0»): se rechaza.
-  for (const [nombre, valor] of [["modelCls", o.modelCls], ["task", o.task], ["modelPath", o.modelPath], ["configJson", o.configJson], ["loraDir", o.loraDir ?? "x"]] as const) {
+  for (const [nombre, valor] of [["modelCls", o.modelCls], ["task", o.task ?? "x"], ["modelVariant", o.modelVariant ?? "x"], ["modelPath", o.modelPath], ["configJson", o.configJson], ["loraDir", o.loraDir ?? "x"]] as const) {
     if (typeof valor !== "string" || valor.trim() === "" || valor.trimStart().startsWith("-") || valor.includes("\0")) {
       throw new ErrorLightX2V("cuerpo-no-permitido", `Argumento de arranque de LightX2V no válido (${nombre}).`);
     }
   }
-  const args = ["-m", "lightx2v.server", "--model_cls", o.modelCls, "--task", o.task, "--model_path", o.modelPath, "--config_json", o.configJson, "--port", String(port), "--metric_port", String(metricPort), "--max_queue_size", "1"];
+  const args = ["-m", "lightx2v.server", "--model_cls", o.modelCls, "--model_path", o.modelPath, "--config_json", o.configJson, "--port", String(port), "--metric_port", String(metricPort), "--max_queue_size", "1"];
+  if (o.task) args.push("--task", o.task); // opcional desde 0e5e721: los modelos multitarea la eligen en cada petición
+  if (o.modelVariant) args.push("--model-variant", o.modelVariant); // con guion, tal como lo declara __main__.py
   if (o.loraDir) args.push("--lora_dir", o.loraDir);
   // --host al final: si hubiera una opción repetida, argparse se queda con la última.
   args.push("--host", "127.0.0.1");

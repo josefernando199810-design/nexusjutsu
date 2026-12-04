@@ -1,0 +1,45 @@
+{
+ "1": {
+  "class_type": "VHS_LoadVideo",
+  "inputs": {
+   "video": "{{video}}",
+   "force_rate": 0,
+   "custom_width": 0,
+   "custom_height": 0,
+   "frame_load_cap": 0,
+   "skip_first_frames": 0,
+   "select_every_nth": 1
+  }
+ },
+ "2": {
+  "class_type": "Unimatch_OptFlowPreprocessor",
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ],
+   "ckpt_name": "gmflow-scale2-regrefine6-mixdata.pth",
+   "backward_flow": false,
+   "bidirectional_flow": false
+  }
+ },
+ "3": {
+  "class_type": "VHS_VideoCombine",
+  "inputs": {
+   "images": [
+    "2",
+    1
+   ],
+   "frame_rate": "{{fps}}",
+   "loop_count": 0,
+   "filename_prefix": "nexus-lab/{{prefijo}}",
+   "format": "video/h264-mp4",
+   "pingpong": false,
+   "save_output": true,
+   "pix_fmt": "yuv420p",
+   "crf": 12,
+   "save_metadata": false,
+   "trim_to_audio": false
+  }
+ }
+}

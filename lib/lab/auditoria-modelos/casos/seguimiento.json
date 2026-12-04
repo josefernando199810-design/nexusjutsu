@@ -1,0 +1,35 @@
+{
+  "id": "seguimiento",
+  "funcion": "seguimiento",
+  "titulo": "Seguimiento de objeto en vídeo",
+  "motor": "comfyui",
+  "aplicaA": {},
+  "referencias": [
+    "video-base"
+  ],
+  "rapida": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 600000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 3,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7
+    }
+  },
+  "notas": "Sin plantilla de workflow comparable: aporta <carpetaWorkflows>/<id>.api.json (grafo API de ComfyUI con los marcadores {{modelo}}, {{prompt}}, {{semilla}}, {{ref:<id>}}). No se inventa un grafo."
+}

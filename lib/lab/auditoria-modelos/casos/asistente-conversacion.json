@@ -1,0 +1,64 @@
+{
+  "id": "asistente-conversacion",
+  "funcion": "asistente",
+  "titulo": "Asistente: respuesta corta y razonada",
+  "motor": "ollama",
+  "aplicaA": {},
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "chat",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "stream": false,
+        "keep_alive": "5m",
+        "options": {
+          "temperature": 0,
+          "seed": 7,
+          "num_predict": 32
+        },
+        "messages": [
+          {
+            "role": "user",
+            "content": "Reply with the single word OK."
+          }
+        ]
+      }
+    },
+    "repeticiones": 1,
+    "timeoutMs": 300000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "chat",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "stream": false,
+        "keep_alive": "5m",
+        "options": {
+          "temperature": 0,
+          "seed": 7,
+          "num_predict": 256
+        },
+        "messages": [
+          {
+            "role": "user",
+            "content": "Explain in three short sentences why the sky is blue."
+          }
+        ]
+      }
+    },
+    "repeticiones": 3,
+    "timeoutMs": 900000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  }
+}

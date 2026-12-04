@@ -113,7 +113,25 @@ function dependenciasVacias(): Dependencias {
   return { clases: [], modelos: [], loras: [], nodosFaltantes: [], nodosPersonalizados: [] };
 }
 
-function validarApi(grafo: Record<string, Record<string, unknown>>, esquema: EsquemaNodos | undefined): Informe {
+/** Bloque I: comprueba un valor literal contra [TIPO, {min,max}] del /object_info (INT, FLOAT, STRING, BOOLEAN). Devuelve el problema o null. */
+function problemaEscalar(spec: unknown[], valor: unknown): string | null {
+  const tipo = typeof spec[0] === "string" ? spec[0] : null;
+  const o = esObjeto(spec[1]) ? spec[1] : {};
+  const min = typeof o.min === "number" ? o.min : null, max = typeof o.max === "number" ? o.max : null;
+  if (tipo === "INT" || tipo === "FLOAT") {
+    if (typeof valor !== "number" || !Number.isFinite(valor)) return `debe ser un número (${tipo})`;
+    if (tipo === "INT" && !Number.isInteger(valor)) return "debe ser un entero";
+    if (min !== null && valor < min) return `es menor que el mínimo ${min}`;
+    if (max !== null && valor > max) return `es mayor que el máximo ${max}`;
+  } else if (tipo === "STRING") {
+    if (typeof valor !== "string") return "debe ser texto";
+  } else if (tipo === "BOOLEAN") {
+    if (typeof valor !== "boolean") return "debe ser verdadero o falso";
+  }
+  return null;
+}
+
+function validarApi(grafo: Record<string, Record<string, unknown>>, esquema: EsquemaNodos | undefined, valores = false): Informe {
   const incidencias: Incidencia[] = [];
   const modelos: Acumulador = new Map();
   const clases = new Set<string>();
@@ -166,6 +184,9 @@ function validarApi(grafo: Record<string, Record<string, unknown>>, esquema: Esq
       if (typeof valor === "string" && /^\{\{[a-z0-9]{1,12}\}\}$/.test(valor)) continue;
       if (opciones && (typeof valor === "string" || typeof valor === "number") && !opciones.includes(valor as string)) {
         incidencias.push({ nivel: "error", codigo: "combo_invalido", mensaje: `El valor "${String(valor)}" de "${clave}" en el nodo ${id} (${clase}) no está entre las opciones disponibles.`, nodo: id, entrada: clave });
+      } else if (valores && !opciones) {
+        const problema = problemaEscalar(spec, valor);
+        if (problema) incidencias.push({ nivel: "error", codigo: "valor_invalido", mensaje: `El valor ${JSON.stringify(valor)} de "${clave}" en el nodo ${id} (${clase}) ${problema}.`, nodo: id, entrada: clave });
       }
     }
   }
@@ -264,9 +285,10 @@ function validarVisual(grafo: Record<string, unknown>, esquema: EsquemaNodos | u
   };
 }
 
-export function validarWorkflow(json: unknown, esquema?: EsquemaNodos): Informe {
+/** `opciones.valores`: además comprueba tipos y rangos (min/max) de los valores literales contra el /object_info (Bloque I; por defecto no). */
+export function validarWorkflow(json: unknown, esquema?: EsquemaNodos, opciones: { valores?: boolean } = {}): Informe {
   const formato = detectFormat(json);
-  if (formato === "api") return validarApi(json as Record<string, Record<string, unknown>>, esquema);
+  if (formato === "api") return validarApi(json as Record<string, Record<string, unknown>>, esquema, opciones.valores === true);
   if (formato === "visual") return validarVisual(json as Record<string, unknown>, esquema);
   return {
     formato,

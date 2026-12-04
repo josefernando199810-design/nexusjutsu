@@ -121,6 +121,7 @@ async function main() {
       const consola: string[] = [];
       p.on("console", (m: any) => { if (m.type() === "error") consola.push(m.text()); });
       p.on("pageerror", (e: Error) => consola.push(`pageerror: ${e.message}`));
+      p.on("response", (r: any) => { if (r.status() >= 400 && r.request().resourceType() !== "document") consola.push(`HTTP ${r.status()} en ${new URL(r.url()).pathname}`); });
       const cap = async (id: string) => { const f = `${id}-${vp.n}.jpg`; await p.screenshot({ path: join(dirCapturas, f), type: "jpeg", quality: 80 }); return f; };
       for (const pa of PANTALLAS.filter((x) => (vp.n === "pc" ? x.pc : x.tel))) {
         const ruta = pa.ruta === "@editor" ? rutaEditor : pa.ruta;

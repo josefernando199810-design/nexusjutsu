@@ -22,6 +22,18 @@ Leyenda: **Hecho** (con pruebas) · **En curso** · **Pendiente** · **PC** = ne
 | 11 | Pruebas de seguridad y recuperación | **Hecho** | `test/lab/transversal-*.test.ts` | 60 pruebas adversariales; encontraron **13 fallos reales (1 alto), todos corregidos** con prueba que lo demuestra (mutación detectada). Ver [pruebas/F16_TRANSVERSAL.md](pruebas/F16_TRANSVERSAL.md). |
 | 12 | Nexus Worker | **Hecho** (simulado) | `lib/lab/worker/` | Respuestas firmadas, estado persistente, nonces tras reinicio, rotación/revocación, límites. 42/42. PC: dos equipos reales con Tailscale. |
 
+## Recuentos tras «Asistente inteligente, optimización global y revisión visual» (2026-12-04, T45–T50)
+- `test/lab`: **1393/1396** en una pasada completa (3 omitidas a propósito: `buscador-vivo`, requiere red y `NX_BUSCADOR_VIVO=1`); `npm test`: **409/409** (incluye `tsc --noEmit`); `npm run build` correcto. Archivos de prueba: 174 en `test/lab`, 47 en `test/`.
+- Módulos nuevos o ampliados:
+  - gestor global de recursos `lib/lab/recursos/{motores,inactividad,vigilancia}.ts` + `lib/lab/motores/registro-gestor.ts` (T46);
+  - sensores, historial, perfil del hardware y limpieza `lib/lab/recursos/{sensores,historial-rendimiento}.ts`, `lib/lab/mantenimiento/` (T47);
+  - Doodle 2D `lib/lab/motion/herramientas/doodle*.ts` + `remotion/src/HistoriaDoodle.tsx` (T48);
+  - memoria, experiencias y RAG del asistente `lib/lab/asistente/{memoria,experiencias,conocimiento}/`, `skills.ts`, `recomendar.ts` y `recursos-gpu.ts` (T49).
+- Pantallas nuevas o ampliadas: `/recursos` (panel vivo, liberar, historial), `/recursos/limpieza`, `/creacion-prompts/memoria`, y el estilo Doodle en `/motion-graphics/historias`.
+- Demostración visual (T50): `scripts/demo/recorrido.ts` → `docs/lab/demo/` (`DEMO.md`, 39 capturas, `recorrido.mp4`, `indice.json`).
+- Auditoría del estado real: `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md`.
+- Fichas T45–T50 en `docs/lab/RELEVO_NUBE.md`.
+
 ## Recuentos tras «Completar funciones pendientes» (2026-12-04, T37)
 - `test/lab`: **1251/1251** en una pasada completa; `npm test`: **402/402** (incluye `tsc --noEmit`).
 - Módulos nuevos: `lib/lab/buscador/`, `lib/lab/automatizacion/`, `lib/lab/genjutsu/anatomia/`, `lib/lab/motion/remotion/` y proyecto `remotion/`,

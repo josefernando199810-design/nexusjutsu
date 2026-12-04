@@ -15,7 +15,7 @@ import { actores, type Ctx } from "../servidor.ts";
 import { runnerNodo } from "../nucleo/recursos.ts";
 import type { StatFs } from "../../recursos/hardware.ts";
 import { buildSnapshot } from "../../recursos/snapshot.ts";
-import { perfilHardware, proyeccionAmpliacion } from "../../recursos/perfiles.ts";
+import { perfilHardware } from "../../recursos/perfiles.ts";
 import { CLAVES_UMBRALES, crearSupervisor, type DepsSupervisor, estadoGestor, obtenerGestor, umbralesPara, type EstadoGestor, type LecturaSensores, type MotorGestor, type Supervisor } from "../../recursos/sensores.ts";
 import { crearHistorial, type HistorialRendimiento } from "../../recursos/historial-rendimiento.ts";
 import { resolveDataDir } from "../../../models/env.ts";
@@ -222,11 +222,9 @@ export async function htmlPerfilHardware(c: Ctx): Promise<string> {
   const snap = buildSnapshot({ ramUsableMB: total, ramAvailableMB: total - (l.ram.usadaMB.valor ?? 0), gpuName: l.gpu.nombre, nvidia: l.gpu.vramTotalMB.valor === null ? null : { vramTotalMB: l.gpu.vramTotalMB.valor, vramUsedMB: l.gpu.vramUsadaMB.valor ?? 0, vramFreeMB: l.gpu.vramTotalMB.valor - (l.gpu.vramUsadaMB.valor ?? 0), tempC: l.gpu.tempC.valor, utilPct: l.gpu.utilPct.valor } });
   const deteccion = { cpuModel: l.cpu.modelo, plataforma: process.platform, discos: l.discos.filter((d) => d.id !== "datos").map((d) => ({ etiqueta: d.etiqueta, tipo: undefined, libreMB: d.libreMB.valor })) };
   const p = perfilHardware(snap, deteccion);
-  const proy = snap.ramInstalledNominalGB !== null && snap.ramInstalledNominalGB < 64 ? proyeccionAmpliacion(snap, 64, deteccion) : null;
   const li = (t: string, d: string) => `<li><strong>${esc(t)}</strong>: ${esc(d)}</li>`;
   return tarjeta("Perfil del hardware detectado", `<p class="nx-texto-2">${esc(`${p.equipo.cpu ?? "CPU sin identificar"} · ${p.equipo.gpu ?? "sin GPU NVIDIA"}${p.equipo.vramGB ? ` ${p.equipo.vramGB} GB` : ""} · RAM ${p.equipo.ramGB ?? "?"} GB`)}${p.equipo.coincideConReferenciaDelDueno ? " — coincide con el equipo de referencia" : ""}. Calculado de lo detectado ahora; cifras ESTIMADAS.</p>
 <ul>${li("Reserva para Windows y otras aplicaciones", mb(p.reservaSistemaMB))}${li("RAM para modelos", mb(p.ramParaModelosMB))}${li("Offloading", p.offloading.motivo)}${li("Fragmentos", p.fragmentos.motivo)}${li("Caché y reutilización", p.cache.motivo)}${li("Cuantización", p.cuantizacion.motivo)}</ul>
-${proy && proy.cambios.length ? `<p class="nx-pequeno"><strong>Si la RAM pasara a 64 GB:</strong> ${esc(proy.cambios.join(" "))}</p>` : ""}
 ${p.notas.map((n) => `<p class="nx-pequeno nx-texto-2">${esc(n)}</p>`).join("")}`);
 }
 

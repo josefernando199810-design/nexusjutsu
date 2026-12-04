@@ -11,20 +11,30 @@ import { validarHistoriaDoodle, type HistoriaDoodle } from "../herramientas/dood
 import type { ProyectoCapas } from "../herramientas/capas.ts";
 import { duracionProyecto } from "../herramientas/capas.ts";
 
-export type Composicion = "TituloTipografico" | "TarjetaPublicitaria" | "HistoriaDoodle";
-export const COMPOSICIONES: Composicion[] = ["TituloTipografico", "TarjetaPublicitaria", "HistoriaDoodle"];
+export type Composicion = "TituloTipografico" | "TarjetaPublicitaria" | "HistoriaDoodle" | "SecuenciaFotos";
+export const COMPOSICIONES: Composicion[] = ["TituloTipografico", "TarjetaPublicitaria", "HistoriaDoodle", "SecuenciaFotos"];
 
 export interface PropsBase { ancho: number; alto: number; fps: number; duracionSec: number; fondoDesde: string; fondoHasta: string; colorTexto: string; colorAcento: string }
 export interface PropsTitulo extends PropsBase { palabras: string[]; bpm: number; palabrasPorPulso: number }
 export interface PropsTarjeta extends PropsBase { marca: string; producto: string; eslogan: string; oferta: string; precio: string; precioAnterior: string; cta: string }
 export interface PropsDoodle extends PropsBase { historia: HistoriaDoodle }
-export type PropsDe<C extends Composicion> = C extends "TituloTipografico" ? PropsTitulo : C extends "HistoriaDoodle" ? PropsDoodle : PropsTarjeta;
+/** «Secuencia de fotos» (Secuencia cinematográfica): escenas con la imagen ya recortada a la salida como data-URI. */
+export interface EscenaSecuencia { src: string; inicioFotograma: number; fotogramas: number; subtitulo: string }
+export interface PropsSecuencia extends PropsBase {
+  escenas: EscenaSecuencia[];
+  transicion: "corte" | "fundido" | "fundido-negro";
+  transicionFotogramas: number;
+  movimiento: "ninguno" | "zoom" | "paneo-h" | "paneo-v" | "parallax";
+  intensidad: number;
+}
+export type PropsDe<C extends Composicion> = C extends "TituloTipografico" ? PropsTitulo : C extends "HistoriaDoodle" ? PropsDoodle : C extends "SecuenciaFotos" ? PropsSecuencia : PropsTarjeta;
 
 const BASE = ["ancho", "alto", "fps", "duracionSec", "fondoDesde", "fondoHasta", "colorTexto", "colorAcento"];
 export const CLAVES: Record<Composicion, string[]> = {
   TituloTipografico: [...BASE, "palabras", "bpm", "palabrasPorPulso"],
   TarjetaPublicitaria: [...BASE, "marca", "producto", "eslogan", "oferta", "precio", "precioAnterior", "cta"],
   HistoriaDoodle: [...BASE, "historia"],
+  SecuenciaFotos: [...BASE, "escenas", "transicion", "transicionFotogramas", "movimiento", "intensidad"],
 };
 
 export const LIMITES_REMOTION = { lado: [64, 4096] as const, fps: [1, 60] as const, duracionSec: [0.5, 300] as const, palabras: 64, textoCorto: 200, bpm: [30, 240] as const, ppp: [1, 8] as const };
@@ -33,7 +43,7 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
 
 /** Valida las props de una composición. Devuelve los problemas (vacío = válidas) y las props normalizadas. */
-export function validarProps(composicion: string, crudo: unknown): { problemas: string[]; props?: PropsTitulo | PropsTarjeta | PropsDoodle } {
+export function validarProps(composicion: string, crudo: unknown): { problemas: string[]; props?: PropsTitulo | PropsTarjeta | PropsDoodle | PropsSecuencia } {
   const p: string[] = [];
   if (!(COMPOSICIONES as string[]).includes(composicion)) return { problemas: [`La composición «${composicion}» no existe.`] };
   const c = composicion as Composicion;
@@ -55,7 +65,9 @@ export function validarProps(composicion: string, crudo: unknown): { problemas: 
     if (v.length > LIMITES_REMOTION.textoCorto) p.push(`«${k}» supera ${LIMITES_REMOTION.textoCorto} caracteres.`);
     if (obligatorio && !v.trim()) p.push(`«${k}» no puede estar vacío.`);
   };
-  if (c === "HistoriaDoodle") {
+  if (c === "SecuenciaFotos") {
+    p.push(...validarEscenasSecuencia(o));
+  } else if (c === "HistoriaDoodle") {
     p.push(...validarHistoriaDoodle(o.historia));
   } else if (c === "TituloTipografico") {
     const w = o.palabras;
@@ -66,7 +78,36 @@ export function validarProps(composicion: string, crudo: unknown): { problemas: 
     texto("marca", true); texto("producto", true); texto("cta", true);
     for (const k of ["eslogan", "oferta", "precio", "precioAnterior"]) texto(k, false);
   }
-  return p.length ? { problemas: p } : { problemas: [], props: o as unknown as PropsTitulo | PropsTarjeta | PropsDoodle };
+  return p.length ? { problemas: p } : { problemas: [], props: o as unknown as PropsTitulo | PropsTarjeta | PropsDoodle | PropsSecuencia };
+}
+
+/** Límites de «SecuenciaFotos»: hasta 60 escenas; cada src es una data-URI de imagen (JPEG/PNG) de como mucho 12 MB. */
+export const LIMITES_SECUENCIA = { escenas: 60, bytesSrc: 12 * 1024 * 1024, subtitulo: 200 };
+const DATA_URI = /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/]+=*$/;
+
+function validarEscenasSecuencia(o: Record<string, unknown>): string[] {
+  const p: string[] = [];
+  const e = o.escenas;
+  if (!Array.isArray(e) || e.length < 1 || e.length > LIMITES_SECUENCIA.escenas) p.push(`«escenas» debe tener entre 1 y ${LIMITES_SECUENCIA.escenas} elementos.`);
+  else {
+    let siguiente = 0;
+    e.forEach((x, i) => {
+      if (!x || typeof x !== "object" || Array.isArray(x)) { p.push(`La escena ${i + 1} debe ser un objeto.`); return; }
+      const q = x as Record<string, unknown>;
+      for (const k of Object.keys(q)) if (!["src", "inicioFotograma", "fotogramas", "subtitulo"].includes(k)) p.push(`Campo no permitido en la escena ${i + 1}: «${k}».`);
+      if (typeof q.src !== "string" || q.src.length > LIMITES_SECUENCIA.bytesSrc * 1.4 || !DATA_URI.test(q.src)) p.push(`La imagen de la escena ${i + 1} debe ser una data-URI JPEG/PNG de hasta 12 MB.`);
+      if (typeof q.inicioFotograma !== "number" || !Number.isInteger(q.inicioFotograma) || q.inicioFotograma !== siguiente) p.push(`La escena ${i + 1} debe empezar en el fotograma ${siguiente} (escenas contiguas).`);
+      if (typeof q.fotogramas !== "number" || !Number.isInteger(q.fotogramas) || q.fotogramas < 1 || q.fotogramas > 60 * 600) p.push(`«fotogramas» de la escena ${i + 1} no es válido.`);
+      else if (typeof q.inicioFotograma === "number") siguiente = q.inicioFotograma + q.fotogramas;
+      if (typeof q.subtitulo !== "string" || q.subtitulo.length > LIMITES_SECUENCIA.subtitulo || CONTROL.test(q.subtitulo)) p.push(`El subtítulo de la escena ${i + 1} no es válido.`);
+    });
+    if (typeof o.fps === "number" && typeof o.duracionSec === "number" && siguiente > 0 && Math.abs(siguiente - o.duracionSec * o.fps) > 1) p.push("La suma de fotogramas de las escenas no coincide con duracionSec × fps.");
+  }
+  if (!["corte", "fundido", "fundido-negro"].includes(o.transicion as string)) p.push("«transicion» no es válida.");
+  if (!["ninguno", "zoom", "paneo-h", "paneo-v", "parallax"].includes(o.movimiento as string)) p.push("«movimiento» no es válido.");
+  if (typeof o.transicionFotogramas !== "number" || !Number.isInteger(o.transicionFotogramas) || o.transicionFotogramas < 0 || o.transicionFotogramas > 600) p.push("«transicionFotogramas» debe ser un entero entre 0 y 600.");
+  if (typeof o.intensidad !== "number" || !Number.isFinite(o.intensidad) || o.intensidad < 0 || o.intensidad > 1) p.push("«intensidad» debe ser un número entre 0 y 1.");
+  return p;
 }
 
 function comunes(proyecto: ProyectoCapas, paleta: ReturnType<typeof obtenerPaleta>): PropsBase {
@@ -98,4 +139,13 @@ export function propsTarjetaDesdePublicidad(e: EntradaPublicidad, proyecto: Proy
 export function propsDoodle(historia: HistoriaDoodle, ancho: number, alto: number, fps: number, duracionSec: number): PropsDoodle {
   const pal = obtenerPaleta("cuento");
   return { ancho, alto, fps, duracionSec: Math.round(duracionSec * 1000) / 1000, fondoDesde: pal.fondoDesde, fondoHasta: pal.fondoHasta, colorTexto: pal.texto, colorAcento: pal.acento, historia };
+}
+
+/** Props de «SecuenciaFotos»: fondo negro; el resto lo fija el plan resuelto del montaje (la composición no usa la paleta). */
+export function propsSecuencia(a: { ancho: number; alto: number; fps: number; totalFotogramas: number; escenas: EscenaSecuencia[]; transicion: PropsSecuencia["transicion"]; transicionFotogramas: number; movimiento: PropsSecuencia["movimiento"]; intensidad: number }): PropsSecuencia {
+  return {
+    ancho: a.ancho, alto: a.alto, fps: a.fps, duracionSec: Math.round((a.totalFotogramas / a.fps) * 1000) / 1000,
+    fondoDesde: "#000000", fondoHasta: "#000000", colorTexto: "#FFFFFF", colorAcento: "#FFFFFF",
+    escenas: a.escenas, transicion: a.transicion, transicionFotogramas: a.transicionFotogramas, movimiento: a.movimiento, intensidad: a.intensidad,
+  };
 }

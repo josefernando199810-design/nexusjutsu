@@ -6,7 +6,23 @@
 // las cifras de memoria son ESTIMADAS (heurística lineal), no medidas en ninguna GPU.
 import { createHash } from "node:crypto";
 
-export type Arquitectura = "sd15" | "sdxl" | "sd3" | "flux";
+// Bloque I (prioridad 3, 2026-12-04): se AÑADEN zimage, flux2 (Klein/Dev), qwen-image y qwen-image-edit. Los perfiles de sd15, sdxl,
+// sd3 y flux no cambian. Los pasos/cfg por calidad de las arquitecturas nuevas salen de los blueprints oficiales de ComfyUI
+// (comfyanonymous/ComfyUI, master @ d57b9d0, carpeta blueprints/) y se marcan `verificado:false` cuando solo proceden de la ficha del modelo.
+export type Arquitectura = "sd15" | "sdxl" | "sd3" | "flux" | "zimage" | "flux2" | "qwen-image" | "qwen-image-edit";
+export const CALIDADES_IMAGEN = ["Normal", "Medio", "Ultra"] as const;
+export type CalidadImagen = (typeof CALIDADES_IMAGEN)[number];
+export type ParametrosCalidad = { pasos: number; cfg: number };
+/** Variante dentro de una arquitectura (p. ej. Z-Image Turbo/Base, FLUX.2 Klein base/destilado): mismas cargas, otros pasos/cfg. */
+export type PerfilVariante = {
+  nombre: string;
+  usaNegativo: boolean;
+  negativoPorDefecto: string;
+  calidades: Record<CalidadImagen, ParametrosCalidad>;
+  /** true = pasos/cfg leídos de un blueprint oficial de ComfyUI; false = solo de la ficha del modelo (se avisa al usuario). */
+  verificado: boolean;
+  fuente: string;
+};
 export type PerfilArquitectura = {
   id: Arquitectura;
   nombre: string;
@@ -23,6 +39,10 @@ export type PerfilArquitectura = {
   activacionMBporMP: number;
   /** Pesos típicos del modelo en MB si el recurso no trae cifra (ESTIMADO). */
   pesosTipicosMB: number;
+  /** Solo arquitecturas nuevas: variantes con sus pasos/cfg por calidad (Normal/Medio/Ultra). */
+  variantes?: Record<string, PerfilVariante>;
+  /** Solo arquitecturas nuevas: resoluciones nativas publicadas por el modelo (ficha, NO verificadas en código). */
+  resolucionesNativas?: readonly (readonly [number, number])[];
 };
 
 export const PERFILES: Record<Arquitectura, PerfilArquitectura> = {
@@ -33,13 +53,99 @@ export const PERFILES: Record<Arquitectura, PerfilArquitectura> = {
   sd3: { id: "sd3", nombre: "Stable Diffusion 3", multiplo: 64, megapixeles: 1.05, ladoMin: 512, ladoMax: 2048, usaNegativo: true,
     negativoPorDefecto: "", activacionMBporMP: 4500, pesosTipicosMB: 10000 },
   flux: { id: "flux", nombre: "Flux", multiplo: 16, megapixeles: 1.0, ladoMin: 256, ladoMax: 2048, usaNegativo: false,
-    negativoPorDefecto: "", activacionMBporMP: 5500, pesosTipicosMB: 17000 },
+    negativoPorDefecto: "", activacionMBporMP: 5500, pesosTipicosMB: 17000,
+    // Bloque I: variantes para el flujo con UNET + text encoders + VAE separados. «cfg» = guía embebida (FluxGuidance); el KSampler va con cfg 1.
+    variantes: {
+      dev: { nombre: "FLUX.1 Dev", usaNegativo: false, negativoPorDefecto: "", verificado: true,
+        fuente: "blueprints/Text to Image (Flux.1 Dev).json: KSampler 20 pasos, cfg 1, euler/simple, negativo = ConditioningZeroOut; FluxGuidance 3.5 (valor por defecto del nodo, nodes_flux.py)",
+        calidades: { Normal: { pasos: 20, cfg: 3.5 }, Medio: { pasos: 28, cfg: 3.5 }, Ultra: { pasos: 40, cfg: 3.5 } } },
+      schnell: { nombre: "FLUX.1 Schnell", usaNegativo: false, negativoPorDefecto: "", verificado: false,
+        fuente: "SIN VERIFICAR en el código de ComfyUI: 4 pasos procede de la ficha del modelo, no de un blueprint",
+        calidades: { Normal: { pasos: 4, cfg: 1 }, Medio: { pasos: 4, cfg: 1 }, Ultra: { pasos: 4, cfg: 1 } } },
+    } },
+  // --- Bloque I: arquitecturas con cargadores separados (UNET + text encoder + VAE) ---
+  zimage: { id: "zimage", nombre: "Z-Image", multiplo: 16, megapixeles: 1.0, ladoMin: 512, ladoMax: 2048, usaNegativo: false,
+    negativoPorDefecto: "", activacionMBporMP: 4000, pesosTipicosMB: 12300,
+    variantes: {
+      turbo: { nombre: "Z-Image Turbo", usaNegativo: false, negativoPorDefecto: "", verificado: true,
+        fuente: "blueprints/Text to Image (Z-Image-Turbo).json: KSampler 8 pasos, cfg 1, res_multistep/simple, ModelSamplingAuraFlow shift 3, negativo = ConditioningZeroOut",
+        calidades: { Normal: { pasos: 8, cfg: 1 }, Medio: { pasos: 8, cfg: 1 }, Ultra: { pasos: 8, cfg: 1 } } },
+      base: { nombre: "Z-Image Base", usaNegativo: true, negativoPorDefecto: "", verificado: true,
+        fuente: "blueprints/Text to Image (Z-Image-Base).json: KSampler 25 pasos, cfg 4 (nota del blueprint: 30-50 pasos, cfg 3-5), res_multistep/simple, shift 3",
+        calidades: { Normal: { pasos: 25, cfg: 4 }, Medio: { pasos: 30, cfg: 4 }, Ultra: { pasos: 50, cfg: 4 } } },
+    } },
+  flux2: { id: "flux2", nombre: "FLUX.2", multiplo: 16, megapixeles: 1.0, ladoMin: 256, ladoMax: 2048, usaNegativo: false,
+    negativoPorDefecto: "", activacionMBporMP: 5000, pesosTipicosMB: 7800,
+    variantes: {
+      "klein-base": { nombre: "FLUX.2 Klein (base)", usaNegativo: true, negativoPorDefecto: "", verificado: true,
+        fuente: "blueprints/Image Edit (Flux.2 Klein 4B).json: CFGGuider cfg 5, Flux2Scheduler 20 pasos, euler (topología de texto→imagen derivada de ese blueprint)",
+        calidades: { Normal: { pasos: 20, cfg: 5 }, Medio: { pasos: 28, cfg: 5 }, Ultra: { pasos: 40, cfg: 5 } } },
+      "klein-destilado": { nombre: "FLUX.2 Klein (destilado)", usaNegativo: false, negativoPorDefecto: "", verificado: false,
+        fuente: "SIN VERIFICAR en el código de ComfyUI: 4 pasos y cfg 1 proceden de la ficha del modelo destilado, no de un blueprint",
+        calidades: { Normal: { pasos: 4, cfg: 1 }, Medio: { pasos: 4, cfg: 1 }, Ultra: { pasos: 4, cfg: 1 } } },
+      dev: { nombre: "FLUX.2 Dev", usaNegativo: false, negativoPorDefecto: "", verificado: true,
+        fuente: "blueprints/Text to Image (Flux.2 Dev).json: FluxGuidance 4, Flux2Scheduler 20 pasos, euler, BasicGuider",
+        calidades: { Normal: { pasos: 20, cfg: 4 }, Medio: { pasos: 28, cfg: 4 }, Ultra: { pasos: 40, cfg: 4 } } },
+    } },
+  "qwen-image": { id: "qwen-image", nombre: "Qwen-Image", multiplo: 16, megapixeles: 1.76, ladoMin: 512, ladoMax: 2048, usaNegativo: true,
+    negativoPorDefecto: "", activacionMBporMP: 5000, pesosTipicosMB: 20000,
+    resolucionesNativas: [[1328, 1328], [1664, 928], [928, 1664], [1472, 1104], [1104, 1472], [1584, 1056], [1056, 1584]],
+    variantes: {
+      base: { nombre: "Qwen-Image", usaNegativo: true, negativoPorDefecto: "", verificado: true,
+        fuente: "blueprints/Text to Image (Qwen-Image).json: 20 pasos cfg 4 (ComfyUI), 50 pasos (Qwen original, nota del blueprint), euler/simple, ModelSamplingAuraFlow shift 3.1",
+        calidades: { Normal: { pasos: 20, cfg: 4 }, Medio: { pasos: 30, cfg: 4 }, Ultra: { pasos: 50, cfg: 4 } } },
+    } },
+  "qwen-image-edit": { id: "qwen-image-edit", nombre: "Qwen-Image Edit", multiplo: 16, megapixeles: 1.0, ladoMin: 512, ladoMax: 2048, usaNegativo: true,
+    negativoPorDefecto: "", activacionMBporMP: 5000, pesosTipicosMB: 20000,
+    variantes: {
+      base: { nombre: "Qwen-Image Edit", usaNegativo: true, negativoPorDefecto: "", verificado: true,
+        fuente: "blueprints/Image Edit (Qwen 2511).json: 20 pasos cfg 4 (ComfyUI; Qwen 40), euler/simple, shift 3.1, CFGNorm 1",
+        calidades: { Normal: { pasos: 20, cfg: 4 }, Medio: { pasos: 30, cfg: 4 }, Ultra: { pasos: 40, cfg: 4 } } },
+    } },
 };
+
+/** Arquitecturas que solo existen con cargadores separados (no hay checkpoint «todo en uno» verificado). */
+export const ARQUITECTURAS_SEPARADAS: readonly Arquitectura[] = ["zimage", "flux2", "qwen-image", "qwen-image-edit"];
+export const esArquitecturaSeparada = (a: Arquitectura | null | undefined): boolean => !!a && ARQUITECTURAS_SEPARADAS.includes(a);
+
+const textoIdentidad = (...partes: (string | null | undefined)[]) => partes.filter(Boolean).join(" ").toLowerCase();
+
+/**
+ * Variante de una arquitectura a partir del NOMBRE del archivo (los tensores no distinguen turbo/base ni destilado/base).
+ * zimage: «turbo» en el nombre → turbo; si no, base. flux2: «klein» + «base» → klein-base; «klein» sin «base» → klein-destilado;
+ * sin «klein» → dev. Devuelve null si la arquitectura no tiene variantes.
+ */
+export function varianteDeArquitectura(arq: Arquitectura, ...nombres: (string | null | undefined)[]): string | null {
+  const t = textoIdentidad(...nombres);
+  if (arq === "flux") return /schnell/.test(t) ? "schnell" : "dev";
+  if (arq === "zimage") return /turbo/.test(t) ? "turbo" : "base";
+  if (arq === "flux2") return /klein/.test(t) ? (/(^|[^a-z0-9])base([^a-z0-9]|$)/.test(t) ? "klein-base" : "klein-destilado") : "dev";
+  if (arq === "qwen-image" || arq === "qwen-image-edit") return "base";
+  return null;
+}
+
+/** Pasos/cfg para una calidad Normal/Medio/Ultra. Solo arquitecturas con variantes; null si no hay perfil (se usan los valores del usuario). */
+export function parametrosPorCalidad(arq: Arquitectura, variante: string | null, calidad: string): (ParametrosCalidad & { verificado: boolean; fuente: string }) | null {
+  const v = variante ? PERFILES[arq].variantes?.[variante] : undefined;
+  if (!v || !(CALIDADES_IMAGEN as readonly string[]).includes(calidad)) return null;
+  const c = v.calidades[calidad as CalidadImagen];
+  return { ...c, verificado: v.verificado, fuente: v.fuente };
+}
+
+/** Si un modelo qwen-image se llama «…edit…» es la variante de edición (los tensores no las distinguen). */
+export function refinarArquitectura(arq: Arquitectura | null, ...nombres: (string | null | undefined)[]): Arquitectura | null {
+  if (arq === "qwen-image" && /edit/.test(textoIdentidad(...nombres))) return "qwen-image-edit";
+  return arq;
+}
 
 /** Normaliza el texto libre de arquitectura de un recurso ("SDXL 1.0", "flux.1-dev", "sd1.5"…). */
 export function normalizarArquitectura(texto: string | null | undefined): Arquitectura | null {
   const t = (texto ?? "").toLowerCase().replace(/[\s_.-]/g, "");
   if (!t) return null;
+  if (t.includes("qwenimageedit") || t.includes("qwenedit")) return "qwen-image-edit";
+  if (t.includes("qwenimage")) return "qwen-image";
+  if (t.includes("zimage")) return "zimage";
+  if (t.includes("flux2") || t.includes("klein")) return "flux2";
   if (t.includes("flux")) return "flux";
   if (t.includes("sdxl") || t.includes("pony") || t.includes("illustrious")) return "sdxl";
   if (t.includes("sd3") || t.includes("stablediffusion3")) return "sd3";
@@ -75,6 +181,12 @@ export function resolucionParaAspecto(arq: Arquitectura, aspecto: string | numbe
   if (r > 4 || r < 0.25) return { error: `La relación ${r.toFixed(2)} es demasiado extrema para ${p.nombre}; usa entre 1:4 y 4:1.` };
   const mp = megapixelesObjetivo ?? p.megapixeles;
   if (!(mp > 0) || mp > 16) return { error: "Los megapíxeles objetivo no son válidos (0–16)." };
+  // Resoluciones nativas publicadas (solo arquitecturas nuevas, sin megapíxeles forzados): si una coincide con la relación pedida, se usa tal cual.
+  if (p.resolucionesNativas && megapixelesObjetivo === undefined) {
+    let mejor: readonly [number, number] | null = null, dMin = Infinity;
+    for (const n of p.resolucionesNativas) { const d = Math.abs(n[0] / n[1] / r - 1); if (d < dMin) { dMin = d; mejor = n; } }
+    if (mejor && dMin <= 0.03) return { width: mejor[0], height: mejor[1], aspectoPedido: r, aspectoReal: mejor[0] / mejor[1], desviacionPct: dMin * 100, megapixeles: (mejor[0] * mejor[1]) / 1_000_000, avisos: [] };
+  }
   const P = mp * 1_000_000, m = p.multiplo;
   const wIdeal = Math.sqrt(P * r), hIdeal = Math.sqrt(P / r);
   const cand: [number, number][] = [];

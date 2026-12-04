@@ -3,8 +3,8 @@
 // protocolo), guarda las salidas en la carpeta del trabajo y las asigna a los artefactos del paso por orden. Antes de ejecutar
 // comprueba los nodos exigidos con /object_info: si falta alguno, el paso queda BLOQUEADO («falta nodo X»), nunca simulado.
 // Pasa la estrategia de memoria (ContextoEjecucion.estrategia) al cliente. descargar() = POST /free (inyectado).
-// Depende de: ../canalizacion.ts, ../../app/ejecutores/comfy.ts. Sin verificar: nombres reales de los nodos de RIFE/FILM/SeedVR2
-// (NODOS_MOTOR son los nombres publicados por sus proyectos, sin comprobar contra una instalación) ni nada con GPU.
+// Depende de: ../canalizacion.ts, ../../app/ejecutores/comfy.ts. Nombres de nodos de RIFE/FILM/SeedVR2 verificados en el código fuente oficial
+// (ver NODOS_MOTOR); sin verificar contra una instalación real ni nada con GPU. Conectado en la app por lib/lab/etapas/manejadores-comfy.ts.
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ErrorBloqueado } from "../canalizacion.ts";
@@ -16,11 +16,16 @@ import { dentroDe, nombreSeguro } from "./comun.ts";
 export type PlantillaComfy = { grafo: Record<string, unknown>; entradas?: EntradaComfy[]; /** Clases de nodo que deben estar instaladas. */ nodosRequeridos?: string[]; tiempoMaxMs?: number };
 export type ConstructorPlantilla = (paso: PasoPlanificado, artefactos: Readonly<Record<string, string>>) => PlantillaComfy | Promise<PlantillaComfy>;
 
-/** Nodos de ComfyUI que exige cada motor de postproceso (nombres de sus proyectos; SIN verificar con una instalación real). */
+/**
+ * Nodos de ComfyUI que exige cada motor de postproceso. Nombres VERIFICADOS leyendo el código oficial (2026-12-04; ver
+ * lib/lab/genjutsu/workflows/nodos.ts): «RIFE VFI» y «FILM VFI» (Fannovel16/ComfyUI-Frame-Interpolation, rama main, __init__.py
+ * NODE_CLASS_MAPPINGS); SeedVR2 (numz/ComfyUI-SeedVR2_VideoUpscaler, rama main, src/interfaces/__init__.py: SeedVR2VideoUpscaler más los
+ * dos cargadores SeedVR2LoadDiTModel y SeedVR2LoadVAEModel que exige su entrada). Sin probar contra una instalación real (GPU: Codex).
+ */
 export const NODOS_MOTOR: Readonly<Record<string, readonly string[]>> = {
   rife: ["RIFE VFI"],
   film: ["FILM VFI"],
-  seedvr2: ["SeedVR2VideoUpscaler"],
+  seedvr2: ["SeedVR2VideoUpscaler", "SeedVR2LoadDiTModel", "SeedVR2LoadVAEModel"],
 };
 
 export type OpcionesComfyui = {
@@ -40,6 +45,8 @@ export type OpcionesComfyui = {
   estrategia?: () => { estrategia: MemoryStrategy; intento?: number } | undefined;
   informeEstrategia?: (pasoId: string, informe: InformeEstrategia) => void;
   progreso?: (pasoId: string, fraccion: number | null, etapa?: string) => void;
+  /** Datos «ui» de los nodos (p. ej. `openpose_json`) de la ejecución de un paso: ver OpcionesComfy.datosUi en ejecutores/comfy.ts. */
+  datosUi?: (pasoId: string, nodos: Record<string, Record<string, unknown>>) => void;
   motorId?: string;
 };
 
@@ -77,6 +84,7 @@ export function crearEjecutorComfyui(o: OpcionesComfyui): EjecutorMotor {
         ...(plantilla.tiempoMaxMs ? { tiempoMaxMs: plantilla.tiempoMaxMs } : {}),
         ...(est ? { estrategia: est.estrategia, ...(est.intento ? { intento: est.intento } : {}) } : {}),
         ...(o.informeEstrategia ? { informeEstrategia: (i: InformeEstrategia) => o.informeEstrategia?.(id, i) } : {}),
+        ...(o.datosUi ? { datosUi: (n: Record<string, Record<string, unknown>>) => o.datosUi?.(id, n) } : {}),
       });
       if (salidas.length < paso.salidas.length) throw new Error(`ComfyUI devolvió ${salidas.length} archivo(s) pero el paso «${id}» espera ${paso.salidas.length}.`);
       await mkdir(o.dir, { recursive: true });

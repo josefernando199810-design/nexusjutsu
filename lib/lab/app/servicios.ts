@@ -79,6 +79,7 @@ const CLAVE_ARBITRO = Symbol.for("nexusjutsu.arbitro");
  */
 export const MOTOR_POR_TIPO: Readonly<Record<string, string>> = {
   "crear-imagen": "comfyui", "editar-imagen-ia": "comfyui", "crear-video": "comfyui", "editar-video-ia": "comfyui", genjutsu: "comfyui",
+  "secuencia-imagenes": "comfyui", "secuencia-mejora": "comfyui", "secuencia-video": "ffmpeg",
 };
 export const motorPorDefecto = (tipo: string): string => MOTOR_POR_TIPO[tipo] ?? (clasificarTipo(tipo).clase === "pesado" ? "comfyui" : "local");
 /** Cuántos avisos de recursos se conservan (los más recientes). */

@@ -6,6 +6,7 @@
 // `keep_alive` corto (por defecto 60 s) para no dejar el modelo de embeddings ocupando VRAM junto a una generación.
 // Sin verificar: contra un Ollama real (las pruebas usan un Ollama FALSO que habla el mismo protocolo). Ver docs/lab/asistente/ARQUITECTURA_MEMORIA.md.
 import { assertLocalBaseUrl } from "../../prompts/adaptador.ts";
+import { conMotor } from "../uso-motores.ts";
 
 export const PREFERENCIA_EMBEDDINGS = ["bge-m3", "nomic-embed-text", "mxbai-embed-large", "snowflake-arctic-embed", "all-minilm"] as const;
 export type FetchEmb = (url: string, init: { method: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; redirect?: "error" }) => Promise<Response>;
@@ -20,7 +21,9 @@ export function elegirModeloEmbeddings(nombres: readonly string[], forzado?: str
   return nombres.find(esEmbedding) ?? null;
 }
 
-export function crearProveedorEmbeddings(op: { baseUrl: string; fetch?: FetchEmb; forzado?: string | null; keepAlive?: string; tiempoMs?: number; cacheMs?: number }) {
+export function crearProveedorEmbeddings(op: { baseUrl: string; fetch?: FetchEmb; forzado?: string | null; keepAlive?: string; tiempoMs?: number; cacheMs?: number;
+  /** Gestor de recursos (lib/lab/recursos/motores.ts), si lo hay: cada `embeber` pide el turno del motor `embeddings` (`gestor.usar`) y lo libera. Tolerante: sin gestor o sin el motor registrado, no cambia nada. */
+  gestor?: () => unknown | null }) {
   const raiz = assertLocalBaseUrl(op.baseUrl).replace(/\/v1$/, "");
   const doFetch: FetchEmb = op.fetch ?? ((u, i) => fetch(u, i));
   const tiempo = op.tiempoMs ?? 60_000;
@@ -59,6 +62,9 @@ export function crearProveedorEmbeddings(op: { baseUrl: string; fetch?: FetchEmb
   /** Vectores NORMALIZADOS (norma 1) de cada texto. Lanza si la respuesta no es válida. */
   async function embeber(modelo: string, textos: readonly string[], signal?: AbortSignal): Promise<number[][]> {
     if (!textos.length) return [];
+    return conMotor(op.gestor?.() ?? null, "embeddings", { tipo: "asistente-embeddings", ...(signal ? { signal } : {}) }, () => embeberSinTurno(modelo, textos, signal));
+  }
+  async function embeberSinTurno(modelo: string, textos: readonly string[], signal?: AbortSignal): Promise<number[][]> {
     const resp = await pedir("/api/embed", "POST", { model: modelo, input: textos.map((t) => t.slice(0, 6000)), truncate: true, keep_alive: op.keepAlive ?? "60s" }, signal);
     if (!resp.ok) throw new Error(`Ollama /api/embed respondió con error ${resp.status}.`);
     const d = (await resp.json()) as { embeddings?: unknown };

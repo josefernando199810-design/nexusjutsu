@@ -25,7 +25,9 @@ test("16 GB de VRAM con 32 GB de RAM: reserva a Windows, offloading limitado, fr
   assert.equal(p.fragmentos.recomendado, true);
   assert.ok(p.cache.ramCacheMB < 4096, "con 32 GB la caché en RAM es pequeña (lo que sobra tras el offloading)");
   assert.equal(p.cuantizacion.aplicada, false); assert.equal(p.cuantizacion.ofrecible, false); assert.match(p.cuantizacion.motivo, /sin tu autorización/);
-  assert.ok(p.notas.some((n) => /64 GB/.test(n)));
+  // 2026-12-04: el usuario confirmó que NO ampliará a 64 GB; la nota ya no planifica la ampliación.
+  assert.ok(p.notas.some((n) => /32 GB de RAM/.test(n) && /no se planifica ninguna ampliación/.test(n)));
+  assert.ok(!p.notas.some((n) => /ampliación a 64 GB/.test(n)));
   assert.ok(p.notas.some((n) => /externo/.test(n)));
   assert.equal(p.perfilSugerido, "equilibrado");
 });
@@ -68,7 +70,7 @@ test("nunca baja la calidad sin autorización: automático solo usa palancas que
   assert.equal(permitido.hardware.cuantizacion.ofrecible, true); assert.equal(permitido.hardware.cuantizacion.aplicada, false);
 });
 
-test("proyección de ampliación 32 → 64 GB: lista lo que mejora", () => {
+test("proyeccionAmpliacion sigue siendo una función GENÉRICA para comparar equipos (la app ya no la muestra)", () => {
   const { antes, despues, cambios } = proyeccionAmpliacion(equipo(32), 64, DET);
   assert.equal(antes.equipo.ramGB, 32); assert.equal(despues.equipo.ramGB, 64);
   assert.ok(cambios.some((c) => /RAM utilizable por los modelos/.test(c)));

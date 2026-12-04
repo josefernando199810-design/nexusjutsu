@@ -30,7 +30,7 @@ export const SUBCARPETAS_COMFYUI = [
   "checkpoints", "loras", "vae", "diffusion_models", "unet", "text_encoders", "clip", "clip_vision",
   "controlnet", "upscale_models", "embeddings", "vae_approx", "configs", "style_models", "gligen", "hypernetworks",
 ];
-const IGNORAR_DIRS = new Set(["node_modules", ".git", "__pycache__", "venv", ".venv", "site-packages", "$recycle.bin", "system volume information"]);
+const IGNORAR_DIRS = new Set(["node_modules", ".git", "__pycache__", "venv", ".venv", "site-packages", "$recycle.bin", "system volume information", "no_util_nexusjutsu"]);
 
 export interface OpcionesEscaneo {
   raices: string[];
