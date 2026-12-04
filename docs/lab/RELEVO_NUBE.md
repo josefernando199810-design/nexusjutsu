@@ -1164,3 +1164,15 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente en Linux (Chromium, HTTP y ffmpeg reales). GPU pendiente.
 - **Commit:** «Demostración visual actualizada… (T63)».
 - **Siguiente tarea exacta:** batería final completa y redacción del informe final.
+
+### T64 · 2026-12-04 · Batería final y cierre del encargo «Cierre definitivo»
+- **Objetivo:** verificar todo tras T51–T63 y dejar el relevo para Codex.
+- **Pruebas:**
+  - `node --test --experimental-strip-types test/lab/*.test.ts` → 1623/1627, 0 fallos (4 omitidas: 3 del buscador en vivo, 1 de `pwsh`).
+  - `test/lab/pc/*.test.ts` → 8 correctas, 0 fallos, 36 omitidas (necesitan ComfyUI, Ollama o GPU reales).
+  - `npm test` → 409/409, más `tsc`.
+  - `npm run build` → 0.
+- **Archivos modificados:** `docs/continuidad/RELEVO.md` (§1–3 y bitácora), esta ficha.
+- **Estado real:** cierre de la nube terminado. Lo pendiente es solo de Windows/GPU (`GUIA_DEFINITIVA_CODEX.md` §8).
+- **Commit:** «Batería final y relevo… (T64)».
+- **Siguiente tarea exacta:** en el PC, `scripts\auditoria\Auditar-Nexusjutsu.ps1 -Fases 1,2,3,4`.

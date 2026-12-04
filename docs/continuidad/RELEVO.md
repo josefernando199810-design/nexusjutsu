@@ -7,6 +7,18 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 ## 1. Estado actual
 
+- **Encargo «Cierre definitivo del desarrollo, secuencia cinematográfica y preparación de auditoría local»: COMPLETADO en
+  la nube (T51–T63).** Puntos principales:
+  - GENJUTSU con las 16 etapas con manejador, puntos por personaje y estado de etapas en pantalla (T56, T58).
+  - Secuencia cinematográfica completa: guía, escenas, Ultra, «Animar escena», montaje con ffmpeg/Remotion y nodos en el
+    editor (T52, T54, T58, T59).
+  - Imagen por arquitectura (Z-Image, FLUX, FLUX.2, Qwen Image/Edit) validada contra `/object_info` (T51).
+  - Auditoría multidisco de modelos que nunca borra y conserva los LoRA (T53, T60).
+  - Asistente conectado y perfil de 32 GB (T55).
+  - Ejecutor único de 17 fases para Codex (T57).
+  - Revisión independiente y correcciones (T60), documentación (T61), auditoría de toda la interfaz (T62) y demo en PC,
+    tablet y teléfono (T63).
+  - **Punto de entrada para Codex:** `docs/lab/cierre/INICIO_RAPIDO_CODEX.md`.
 - **Fase:** DESARROLLO AUTÓNOMO según el encargo de 2026-12-04 (prioridades 0–10,
   `docs/continuidad/provisionales/PLAN_MAESTRO.md`). Encargo «Completar funciones pendientes» (2026-12-04) **implementado en
   la nube** (T28–T37): buscador de recursos, anatomías de ave/serpentiforme/otro, Remotion junto a FFmpeg, desinstalación
@@ -27,7 +39,12 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Ramas auxiliares:** `wip/genjutsu-anatomia` (integrada, `a8baa26`); `wip/agentes-en-curso` (instantáneas de agentes
   en curso; todo su contenido revisado ya está en la rama de trabajo: obsoleta, no se borra sin autorización).
 - **Guardado:** regla R9 (commit y push tras cada bloque; sin force push; respaldos solo a petición o si falla el push).
-- **Pruebas (2026-12-04, tras T50):** `test/lab` 1393/1396 (3 omitidas: buscador en vivo), `npm test` 409/409 (incluye
+- **Pruebas (2026-12-04, tras T63, batería final):**
+  - `test/lab/*.test.ts`: 1623/1627 (4 omitidas: 3 del buscador en vivo, 1 de `pwsh`).
+  - `test/lab/pc/*.test.ts`: 8 correctas, 36 omitidas por falta de motores reales (se ejecutan en el PC).
+  - `npm test`: 409/409, más `tsc`.
+  - `npm run build`: 0.
+- **Pruebas anteriores (2026-12-04, tras T50):** `test/lab` 1393/1396 (3 omitidas: buscador en vivo), `npm test` 409/409 (incluye
   `tsc --noEmit`), `npm run build` correcto. Tras T37: 402/402 y 1251/1251; antes 1062/1062 (T27) y 1007/1007 tres veces seguidas (T19); navegador real (Chromium) también para el editor de nodos.
 - **Hecho hoy (fichas en `docs/lab/RELEVO_NUBE.md`):** T0 recuperación · T1 reglas/validación · T2 GENJUTSU anatomías ·
   T3 auditoría de seguridad · T4 Motion flujos · T5 guía Codex · T6 edición inteligente · T7 árbitro + OOM · T8 biblioteca
@@ -44,6 +61,9 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 ## 2. Siguiente paso
 
+000. **En el PC (Codex): `docs/lab/cierre/INICIO_RAPIDO_CODEX.md` → `scripts\auditoria\Auditar-Nexusjutsu.ps1 -Fases 1,2,3,4`,
+   después el resto de fases.** Codex solo ejecuta y corrige incompatibilidades de Windows. Validaciones concretas:
+   `GUIA_DEFINITIVA_CODEX.md` §8. No aplicar NO_UTIL ni consolidar sin confirmación del usuario.
 00. **«Asistente inteligente, optimización global y revisión visual» (2026-12-04): COMPLETADO en la nube** (T45–T50).
    Lo que debe validar Codex: pasos 26–35 de `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`. Brechas reales:
    `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` (GENJUTSU no llega de extremo a extremo; la etapa 10 no tiene motor en la app).
@@ -62,6 +82,17 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 ## 3. Bloqueos y riesgos
 
+- **Riesgos del cierre (T51–T63):**
+  - Pendiente de confirmar en el PC:
+    - `SaveVideo` con `format.codec` frente a `codec` (la plantilla nueva y la antigua difieren);
+    - nombres de codificadores y VAE por arquitectura;
+    - umbrales de evaluación de secuencia (estimados);
+    - SAM 2 con puntos reales;
+    - LatentSync, RIFE y SeedVR2.
+  - En FAT/exFAT, mover sin enlaces es un riesgo aceptado.
+  - La cámara no se estima en GENJUTSU.
+  - Pendiente de Windows: la sintaxis del .ps1.
+  - La etapa «bloqueados por falta de modelo» de abajo es anterior: las 16 etapas ya tienen manejador.
 - Sin GPU, Windows, modelos, ComfyUI, LightX2V, Ollama, Tailscale ni discos `D:` en la nube: todo lo que depende de
   ellos está «verificado mediante simulación» o «implementado sin validación real» (nombres de nodos RIFE/FILM/SeedVR2,
   flags de arranque de ComfyUI, firmas de familias de modelos, `qwen3.5:9b`, `keep_alive: 0`).
@@ -249,3 +280,13 @@ Hacer en la nube todo el desarrollo posible; Codex solo ejecuta, mide, compara y
 - **Sin verificar:** Windows, GPU, modelos ni sensores reales; nada de eso se declara verificado.
 - **Ramas:** ninguna borrada. Sin ZIP.
 - **Siguiente:** guía Codex, pasos 26–35.
+
+### 2026-12-04 · «Cierre definitivo del desarrollo, secuencia cinematográfica y preparación de auditoría local» (T51–T63) · session_01FUpGGhSkAnKqtjV7rikVBa
+- Bloques: T51 imagen por arquitectura · T52 montaje · T53 auditoría de modelos · T54 Secuencia cinematográfica ·
+  T55 asistente conectado · T56 GENJUTSU 16 etapas · T57 ejecutor único · T58 puntos GENJUTSU y «Animar escena» · T59 nodos de
+  secuencia · T60 revisión independiente y correcciones · T61 documentación · T62 auditoría de interfaz · T63 demo.
+- Batería final: `test/lab` 1623/1627 (4 omitidas) · `test/lab/pc` 8 + 36 omitidas · `npm test` 409/409 · build 0.
+- Ningún modelo borrado ni movido. Ninguna rama borrada. Sin ZIP, PR ni fusión en `main`.
+- Incidencia de documentación: en T60 se añadió el comando de prueba a la línea «Pruebas» de la ficha T52 de `RELEVO_NUBE.md`
+  (añadido; no se quitó nada).
+- Siguiente: Codex en el PC con `docs/lab/cierre/INICIO_RAPIDO_CODEX.md`.
