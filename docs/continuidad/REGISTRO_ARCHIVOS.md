@@ -285,6 +285,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
+| `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
 | `docs/lab/cierre/INVENTARIO_INTEGRACION.md` | Inventario mecánico de integración laboratorio ↔ programa original |
 | `docs/lab/cierre/PRUEBAS_LOCALES_PC.md` | Pruebas locales del PC (punto 4) |
