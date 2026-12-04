@@ -44,6 +44,8 @@ test("editor de nodos en Chromium: crear, mover, conectar arrastrando, error de 
     const { token } = await s.sesiones.entrar("ana", "contrasena-larga-1");
     const contexto = await nav.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
     await contexto.addCookies([{ name: "nx_sesion", value: token, url: base }]);
+    // Esta prueba comprueba el guardado MANUAL paso a paso: se apaga el autoguardado (que tiene su propia prueba: editor-nodos-gestos).
+    await contexto.addInitScript(() => localStorage.setItem("nx-nodos-autoguardado", "0"));
     const page = await contexto.newPage();
     const errores: string[] = [];
     page.on("pageerror", (e: Error) => errores.push(`pageerror: ${e.message}`));
@@ -178,6 +180,7 @@ test("editor de nodos en Chromium: crear, mover, conectar arrastrando, error de 
     await pm.waitForSelector('#nd-editor[data-listo="1"]');
     assert.equal(await pm.locator(".nd-nodo").count(), 4);
     assert.ok(await pm.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1), "sin desbordamiento horizontal a 390 px");
+    await pm.tap("#nd-paleta-abrir");   // en el teléfono la paleta es una hoja inferior
     await pm.tap('.nd-chip[data-tipo="estilo"]');
     await pm.waitForFunction(() => document.querySelectorAll(".nd-nodo").length === 5);
     await movil.close();

@@ -5,6 +5,7 @@
 // (necesita GPU/modelo y no hay motor) queda BLOQUEADA con su motivo y, por defecto, la canalización se detiene ahí: las demás
 // quedan «pendiente» (nunca se simulan). Cancelación: la señal se pasa al manejador; la etapa interrumpida queda sin artefactos
 // en el manifiesto y se repite al reanudar. Un error de un manejador NO se propaga: queda como etapa «fallida».
+// `ctx.conservar` anota archivos parciales de una etapa (p. ej. fragmentos ya generados) en el manifiesto aunque falle: la reanudación del manejador los verifica por sha256.
 // Escribe además `estado-etapas.json` (estado legible por etapa) tras cada cambio.
 // Al integrarse: ejecutores/genjutsu-etapas.ts (`ejecutarEtapasGenjutsu`) y recursos/recuperacion.ts (`registrarPuntoProgreso`, vía
 // lib/lab/app/servicios.ts). Reanudación: nucleo/trabajos.ts (`prepararCarpetaTrabajo`) conserva la carpeta si tiene un manifiesto
@@ -45,6 +46,12 @@ export type ContextoEtapa = {
   /** Ruta absoluta de un archivo de una etapa de la que depende. */
   rutaDe(stageId: string, nombre: string): Promise<string>;
   progreso(texto: string): void;
+  /**
+   * Recuperación a mitad de etapa: anota en el manifiesto (con sha256, atómico) los archivos de ESTA etapa ya hechos (p. ej. los
+   * fragmentos terminados). Si la etapa falla, se bloquea o se cancela, quedan anotados (la carpeta del trabajo los conserva al
+   * reanudar) y el manejador puede reutilizarlos tras comprobar su sha256. Cada llamada sustituye la lista anterior.
+   */
+  conservar(nombres: string[]): Promise<void>;
 };
 export type Manejador = (ctx: ContextoEtapa) => Promise<ResultadoManejador>;
 
@@ -97,6 +104,7 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
     const d = decisiones.get(inf.stageId)!;
     if (d.action === "repeat" && manifest.entries[inf.stageId]) inf.invalidacion = { motivo: d.reason, ...(d.origin ? { origen: d.origin } : {}) };
   }
+  const cacheHash = new Map<string, { bytes: number; mtimeMs: number; sha256: string }>();
   const informe = (id: string) => informes.find((i) => i.stageId === id)!;
   const publicar = async () => {
     o.alCambiar?.(informes);
@@ -141,6 +149,7 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
       stageId: etapa.stageId, index, ownerId: o.ownerId, jobId: o.jobId, schemaVersion: MANIFEST_SCHEMA_VERSION, engineVersion: o.engineVersion ?? "sin-definir",
       paramsHash: hashParams(etapa.params), dependencies: etapa.dependsOn.map((d) => ({ stageId: d, key: claves.get(d) as string })), attempts: intento, createdAt: entradaPrevia?.createdAt ?? ahora(),
     };
+    let parciales: ManifestFile[] = [];
     inf.estado = "en-curso"; inf.motivo = decision.action === "reuse" ? undefined : decision.reason; inf.intentos = intento; inf.archivos = [];
     await guardar({ ...base, files: [], status: "running", updatedAt: ahora() });
     await publicar();
@@ -151,6 +160,23 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
         archivosDe: (id) => (manifest.entries[id]?.files ?? []),
         rutaDe: (id, nombre) => resolveInsideReal(o.dir, filePathFor(id, nombre)),
         progreso: () => undefined,
+        conservar: async (nombres) => {
+          const lista: ManifestFile[] = [];
+          for (const nombre of nombres) {
+            const rel = filePathFor(etapa.stageId, assertFileName(nombre));
+            const st = await stat(await resolveInsideReal(o.dir, rel)).catch(() => null);
+            if (!st) continue;
+            // Un archivo ya anotado con el mismo tamaño y fecha no se vuelve a leer (evita O(n²) con muchos fragmentos grandes).
+            const c = cacheHash.get(rel);
+            if (c && c.bytes === st.size && c.mtimeMs === st.mtimeMs) { lista.push({ path: rel, sha256: c.sha256, bytes: st.size }); continue; }
+            const sha = await hashFile(o.dir, rel);
+            if (!sha) continue;
+            cacheHash.set(rel, { bytes: st.size, mtimeMs: st.mtimeMs, sha256: sha });
+            lista.push({ path: rel, sha256: sha, bytes: st.size });
+          }
+          parciales = lista;
+          await guardar({ ...base, files: parciales, status: "running", updatedAt: ahora() });
+        },
       };
       const r = await manejador(ctx);
       if (senal.aborted) throw new Error("cancelada");
@@ -173,15 +199,15 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e);
       if (senal.aborted) {
-        await guardar({ ...base, files: [], status: "failed", error: "cancelada", updatedAt: ahora() });
+        await guardar({ ...base, files: parciales, status: "failed", error: "cancelada", updatedAt: ahora() });
         inf.estado = "cancelada"; inf.motivo = "Cancelada por el usuario; se repetirá al reanudar.";
         parar(etapa.stageId, "cancelada", inf.motivo);
       } else if (esBloqueada(e)) {
-        await guardar({ ...base, files: [], status: "failed", error: `bloqueada: ${mensaje}`.slice(0, 500), updatedAt: ahora() });
+        await guardar({ ...base, files: parciales, status: "failed", error: `bloqueada: ${mensaje}`.slice(0, 500), updatedAt: ahora() });
         inf.estado = "bloqueada"; inf.motivo = mensaje;
         parar(etapa.stageId, "bloqueada", mensaje);
       } else {
-        await guardar({ ...base, files: [], status: "failed", error: mensaje.slice(0, 500), updatedAt: ahora() });
+        await guardar({ ...base, files: parciales, status: "failed", error: mensaje.slice(0, 500), updatedAt: ahora() });
         inf.estado = "fallida"; inf.motivo = mensaje;
         parar(etapa.stageId, "fallida", mensaje);
       }
