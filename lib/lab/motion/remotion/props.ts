@@ -7,21 +7,24 @@
 import { obtenerPaleta } from "../herramientas/paletas.ts";
 import { dividirFrase, PRESETS_CREATIVA, type EntradaCreativa } from "../herramientas/creativa.ts";
 import { formatearPrecio, PLANTILLAS_PUBLICIDAD, type EntradaPublicidad } from "../herramientas/publicidad.ts";
+import { validarHistoriaDoodle, type HistoriaDoodle } from "../herramientas/doodle-dibujo.ts";
 import type { ProyectoCapas } from "../herramientas/capas.ts";
 import { duracionProyecto } from "../herramientas/capas.ts";
 
-export type Composicion = "TituloTipografico" | "TarjetaPublicitaria";
-export const COMPOSICIONES: Composicion[] = ["TituloTipografico", "TarjetaPublicitaria"];
+export type Composicion = "TituloTipografico" | "TarjetaPublicitaria" | "HistoriaDoodle";
+export const COMPOSICIONES: Composicion[] = ["TituloTipografico", "TarjetaPublicitaria", "HistoriaDoodle"];
 
 export interface PropsBase { ancho: number; alto: number; fps: number; duracionSec: number; fondoDesde: string; fondoHasta: string; colorTexto: string; colorAcento: string }
 export interface PropsTitulo extends PropsBase { palabras: string[]; bpm: number; palabrasPorPulso: number }
 export interface PropsTarjeta extends PropsBase { marca: string; producto: string; eslogan: string; oferta: string; precio: string; precioAnterior: string; cta: string }
-export type PropsDe<C extends Composicion> = C extends "TituloTipografico" ? PropsTitulo : PropsTarjeta;
+export interface PropsDoodle extends PropsBase { historia: HistoriaDoodle }
+export type PropsDe<C extends Composicion> = C extends "TituloTipografico" ? PropsTitulo : C extends "HistoriaDoodle" ? PropsDoodle : PropsTarjeta;
 
 const BASE = ["ancho", "alto", "fps", "duracionSec", "fondoDesde", "fondoHasta", "colorTexto", "colorAcento"];
 export const CLAVES: Record<Composicion, string[]> = {
   TituloTipografico: [...BASE, "palabras", "bpm", "palabrasPorPulso"],
   TarjetaPublicitaria: [...BASE, "marca", "producto", "eslogan", "oferta", "precio", "precioAnterior", "cta"],
+  HistoriaDoodle: [...BASE, "historia"],
 };
 
 export const LIMITES_REMOTION = { lado: [64, 4096] as const, fps: [1, 60] as const, duracionSec: [0.5, 300] as const, palabras: 64, textoCorto: 200, bpm: [30, 240] as const, ppp: [1, 8] as const };
@@ -30,7 +33,7 @@ const COLOR = /^#[0-9a-fA-F]{6}$/;
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f]/;
 
 /** Valida las props de una composición. Devuelve los problemas (vacío = válidas) y las props normalizadas. */
-export function validarProps(composicion: string, crudo: unknown): { problemas: string[]; props?: PropsTitulo | PropsTarjeta } {
+export function validarProps(composicion: string, crudo: unknown): { problemas: string[]; props?: PropsTitulo | PropsTarjeta | PropsDoodle } {
   const p: string[] = [];
   if (!(COMPOSICIONES as string[]).includes(composicion)) return { problemas: [`La composición «${composicion}» no existe.`] };
   const c = composicion as Composicion;
@@ -52,7 +55,9 @@ export function validarProps(composicion: string, crudo: unknown): { problemas: 
     if (v.length > LIMITES_REMOTION.textoCorto) p.push(`«${k}» supera ${LIMITES_REMOTION.textoCorto} caracteres.`);
     if (obligatorio && !v.trim()) p.push(`«${k}» no puede estar vacío.`);
   };
-  if (c === "TituloTipografico") {
+  if (c === "HistoriaDoodle") {
+    p.push(...validarHistoriaDoodle(o.historia));
+  } else if (c === "TituloTipografico") {
     const w = o.palabras;
     if (!Array.isArray(w) || w.length < 1 || w.length > LIMITES_REMOTION.palabras) p.push(`«palabras» debe tener entre 1 y ${LIMITES_REMOTION.palabras} elementos.`);
     else w.forEach((x, i) => { if (typeof x !== "string" || !x.trim() || x.length > 60 || CONTROL.test(x)) p.push(`La palabra ${i + 1} no es válida (texto de 1 a 60 caracteres).`); });
@@ -61,7 +66,7 @@ export function validarProps(composicion: string, crudo: unknown): { problemas: 
     texto("marca", true); texto("producto", true); texto("cta", true);
     for (const k of ["eslogan", "oferta", "precio", "precioAnterior"]) texto(k, false);
   }
-  return p.length ? { problemas: p } : { problemas: [], props: o as unknown as PropsTitulo | PropsTarjeta };
+  return p.length ? { problemas: p } : { problemas: [], props: o as unknown as PropsTitulo | PropsTarjeta | PropsDoodle };
 }
 
 function comunes(proyecto: ProyectoCapas, paleta: ReturnType<typeof obtenerPaleta>): PropsBase {
@@ -88,3 +93,9 @@ export function propsTarjetaDesdePublicidad(e: EntradaPublicidad, proyecto: Proy
   };
 }
 
+
+/** Props de «HistoriaDoodle» (Historias animadas, estilo Doodle 2D): la historia compilada + formato, fps y duración del plan. */
+export function propsDoodle(historia: HistoriaDoodle, ancho: number, alto: number, fps: number, duracionSec: number): PropsDoodle {
+  const pal = obtenerPaleta("cuento");
+  return { ancho, alto, fps, duracionSec: Math.round(duracionSec * 1000) / 1000, fondoDesde: pal.fondoDesde, fondoHasta: pal.fondoHasta, colorTexto: pal.texto, colorAcento: pal.acento, historia };
+}

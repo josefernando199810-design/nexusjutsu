@@ -29,6 +29,8 @@ export type OpcionesOllama = {
   baseUrl?: string; modelo?: string | null; fetch?: FetchOllama; tiempoMaxMs?: number;
   /** `keep_alive` de las peticiones de chat (por defecto «5m»; 0 descarga al terminar). */
   keepAlive?: string | number; maxCaracteres?: number;
+  /** Capas en GPU para las peticiones de chat: 0 = solo CPU (modelo ligero mientras una generación usa la GPU). Sin definir = lo decide Ollama. */
+  numGpu?: number;
 };
 export type OpcionesGenerar = { signal?: AbortSignal; temperatura?: number; maxTokens?: number };
 
@@ -74,7 +76,7 @@ export function crearClienteOllama(opciones: OpcionesOllama = {}) {
   async function* generar(mensajes: ChatMessage[], op: OpcionesGenerar = {}): AsyncGenerator<string> {
     const cuerpo = { model: modelo, stream: true, think: false, keep_alive: keepAlive,
       messages: mensajes.map((m) => ({ role: m.role, content: m.content })),
-      options: { ...(op.temperatura !== undefined ? { temperature: op.temperatura } : {}), ...(op.maxTokens ? { num_predict: op.maxTokens } : {}) } };
+      options: { ...(op.temperatura !== undefined ? { temperature: op.temperatura } : {}), ...(op.maxTokens ? { num_predict: op.maxTokens } : {}), ...(opciones.numGpu !== undefined ? { num_gpu: opciones.numGpu } : {}) } };
     const { r, fin, traducir } = await pedir("/api/chat", { method: "POST", body: cuerpo }, op.signal);
     try {
       if (!r.ok) {

@@ -29,7 +29,7 @@ export type PlanLimpieza = {
 };
 export type DepsLimpieza = {
   config: ConfigLimpieza; raices: RaizLimpieza[];
-  /** Rutas absolutas de `.part` que NO son huérfanos: descargas vivas, pausadas o reanudables. */
+  /** Rutas absolutas de `.part` que NO son huérfanos: descargas vivas, pausadas o reanudables. Con «*» se protegen TODOS los `.part` (no se pudo saber cuáles son). */
   partesProtegidas: () => Promise<string[]> | string[];
   trabajos: () => Promise<TrabajoDescartable[]> | TrabajoDescartable[];
   ahora?: () => number; plataforma?: NodeJS.Platform;
@@ -65,15 +65,15 @@ async function listar(dir: string): Promise<Visita[]> {
 async function medirArbol(ruta: string, tope = { n: 0 }): Promise<{ bytes: number; nuevoMs: number } | null> {
   const st = await lstat(ruta).catch(() => null);
   if (!st) return null;
-  let bytes = st.isSymbolicLink() ? 0 : st.size, nuevo = st.mtimeMs;
-  if (st.isDirectory() && !st.isSymbolicLink()) {
-    for (const h of await listar(ruta).catch(() => [] as Visita[])) {
-      if (++tope.n > MAX_ENTRADAS) break;
-      const m = await medirArbol(h.ruta, tope);
-      if (m) { bytes += m.bytes; nuevo = Math.max(nuevo, m.nuevoMs); }
-    }
+  if (!st.isDirectory() || st.isSymbolicLink()) return { bytes: st.isSymbolicLink() ? 0 : st.size, nuevoMs: st.mtimeMs };
+  // En una carpeta cuenta la fecha de lo que contiene (la de la carpeta cambia al crear o borrar entradas); vacía, la suya.
+  let bytes = 0, nuevo = -Infinity;
+  for (const h of await listar(ruta).catch(() => [] as Visita[])) {
+    if (++tope.n > MAX_ENTRADAS) break;
+    const m = await medirArbol(h.ruta, tope);
+    if (m) { bytes += m.bytes; nuevo = Math.max(nuevo, m.nuevoMs); }
   }
-  return { bytes, nuevoMs: nuevo };
+  return { bytes, nuevoMs: nuevo === -Infinity ? st.mtimeMs : nuevo };
 }
 
 async function archivosPorExtension(raizReal: string, inicio: string, exts: RegExp, maxProf: number, avisos: string[], etiqueta: string): Promise<{ ruta: string; nombre: string }[]> {
@@ -95,11 +95,15 @@ async function archivosPorExtension(raizReal: string, inicio: string, exts: RegE
 
 export async function planificarLimpieza(d: DepsLimpieza): Promise<PlanLimpieza> {
   const ahora = (d.ahora ?? Date.now)(), plat = d.plataforma ?? process.platform;
-  const horas = Math.min(MAX_HORAS, Math.max(MIN_HORAS, Math.floor(d.config.antiguedadMinHoras || CONFIG_LIMPIEZA_POR_DEFECTO.antiguedadMinHoras)));
+  const pedidas = Number(d.config.antiguedadMinHoras);
+  const horas = Number.isFinite(pedidas) ? Math.min(MAX_HORAS, Math.max(MIN_HORAS, Math.floor(pedidas))) : CONFIG_LIMPIEZA_POR_DEFECTO.antiguedadMinHoras;
   const corte = ahora - horas * 3_600_000;
-  const protegidas = new Set((await d.partesProtegidas()).map((p) => clave(p, plat)));
+  const listaProtegidas = await d.partesProtegidas();
+  const todasProtegidas = listaProtegidas.includes("*");
+  const protegidas = new Set(listaProtegidas.filter((p) => p !== "*").map((p) => clave(p, plat)));
+  const avisosIniciales = todasProtegidas ? ["No se pudo leer el registro de descargas: por seguridad no se toca ningún .part."] : [];
   const trabajos = await d.trabajos();
-  const candidatos: Candidato[] = [], omitidas: PlanLimpieza["omitidas"] = [], avisos: string[] = [];
+  const candidatos: Candidato[] = [], omitidas: PlanLimpieza["omitidas"] = [], avisos: string[] = [...avisosIniciales];
   const vistos = new Set<string>();
 
   const anadir = async (raiz: RaizLimpieza, raizReal: string, ruta: string, tipo: TipoCandidato, motivo: string) => {
@@ -141,7 +145,7 @@ export async function planificarLimpieza(d: DepsLimpieza): Promise<PlanLimpieza>
     } else {
       for (const f of await archivosPorExtension(real, real, /\.(part|tmp)$/i, MAX_PROFUNDIDAD, avisos, raiz.etiqueta)) {
         if (/\.part$/i.test(f.nombre)) {
-          if (protegidas.has(clave(f.ruta, plat))) continue; // descarga viva o reanudable
+          if (todasProtegidas || protegidas.has(clave(f.ruta, plat))) continue; // descarga viva o reanudable
           await anadir(raiz, real, f.ruta, "parcial-huerfano", "Descarga parcial (.part) sin descarga que la reanude");
         } else await anadir(raiz, real, f.ruta, "temporal", "Archivo temporal (.tmp)");
       }

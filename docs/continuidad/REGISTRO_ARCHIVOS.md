@@ -339,6 +339,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/pruebas/FASE_7.md` | Documento: Informe de pruebas — Fase 7: Creación de prompts (asistente local) |
 | `docs/lab/pruebas/FASE_8.md` | Documento: Informe de pruebas — Fase 8: Interfaz definitiva |
 | `docs/lab/pruebas/FASE_9.md` | Documento: Informe de pruebas — Fase 9: Crear y editar imágenes |
+| `docs/lab/recursos/CONTRATO_GESTOR.md` | Contrato del gestor de recursos de motores |
 | `docs/lab/REGLAS_LAB.md` | Documento: Reglas del laboratorio en la nube (rama local `lab/nube-fases-5-17`) |
 | `docs/lab/RELEVO_NUBE.md` | Documento: RELEVO DE LA NUBE — fases 5 a 17 (modo aislado) |
 | `docs/LIMITACIONES.md` | Documento: Limitaciones y pendientes |
@@ -444,6 +445,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/estatico/nodos.js` | Nexusjutsu · laboratorio — editor visual de nodos (lienzo) de «Automatización» de Motion Graphics. |
 | `lib/lab/app/estatico/prompts.css` | Creación de prompts: conversación, adjuntos y borradores. Sin desbordamiento horizontal. |
 | `lib/lab/app/estatico/prompts.js` | Creación de prompts: envío por SSE (fetch con streaming) con pintado en vivo y cancelación. Sin JS, el formulario hace POST normal. |
+| `lib/lab/app/estatico/recursos.css` | Panel de recursos: sin desbordamiento horizontal en PC ni en teléfono (390 px). |
+| `lib/lab/app/estatico/recursos.js` | Panel de recursos: refresca el bloque «#rec-vivo» cada pocos segundos. Sin JavaScript la página ya muestra el estado. |
 | `lib/lab/app/estatico/video.css` | «Crear video» y «Editar video»: lienzo del editor de regiones, listas y trabajos. Sin desbordamiento horizontal. |
 | `lib/lab/app/estatico/video.js` | Nexusjutsu · laboratorio — «Crear video» y «Editar video»: subida de referencias/vídeos y editor de regiones con lienzo. Sin JavaScript en línea (CSP script-src 'self'). Depende de window.Nx (cliente.js). |
 | `lib/lab/app/estatico/workflows.css` | Biblioteca de workflows |
@@ -461,6 +464,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/paginas/acceso.ts` | Pantallas de acceso: primer arranque (crear administración), entrar y salir. |
 | `lib/lab/app/paginas/asistente-api.ts` | API JSON del asistente ampliado (contrato: docs/lab/asistente/CONTRATO_CHAT.md), compartida por el chat completo y el flotante: |
 | `lib/lab/app/paginas/asistente-comun.ts` | Piezas compartidas del asistente ampliado (chat completo /creacion-prompts y chat flotante): servicio de adjuntos con análisis local |
+| `lib/lab/app/paginas/asistente-memoria.ts` | Pantalla «Memoria del asistente» (/creacion-prompts/memoria): consultar, buscar, añadir, editar, confirmar, desactivar y eliminar los |
 | `lib/lab/app/paginas/biblioteca.ts` | Aplicación de laboratorio — «Mis generaciones», «Mis personajes», «Mis proyectos» y colecciones (bibliotecas personales y compartidas). Qué hace: usa c.s.compartir (lib/lab/compartir/biblioteca.ts) para listar, buscar, v |
 | `lib/lab/app/paginas/buscador.ts` | Pantalla en construcción (2026-12-04): la desarrolla un agente en este bloque. Dueño único de este archivo. |
 | `lib/lab/app/paginas/carpetas-vigiladas.ts` | Pantalla en construcción (2026-12-04): la desarrolla un agente en este bloque. Dueño único de este archivo. |
@@ -473,6 +477,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/paginas/motion-automatizacion.ts` | Aplicación de laboratorio — Motion Graphics · «Automatización» (Prioridad 9): modo sencillo + guardar/duplicar flujos. |
 | `lib/lab/app/paginas/motion.ts` | Aplicación de laboratorio — Motion Graphics: índice y las tres herramientas (Historias, Publicidad, Animación creativa). Cada herramienta tiene formulario completo, «Vista previa del plan» (POST, sin ffmpeg: escenas, dur |
 | `lib/lab/app/paginas/prompts.ts` | Pantalla «Creación de prompts» (/creacion-prompts): asistente conversacional LOCAL real conectado al laboratorio. Qué hace: lista/crea/renombra/borra conversaciones del usuario, muestra mensajes (generando/completo/incom |
+| `lib/lab/app/paginas/recursos-panel.ts` | Aplicación de laboratorio — panel de recursos (partes de /recursos y /configuracion que usa paginas/sistema.ts). |
 | `lib/lab/app/paginas/sistema.ts` | Aplicación de laboratorio — pantallas de sistema: Configuración, Usuarios y Recursos de procesamiento. Configuración: ajustes del motor (solo administración; invitados en lectura), «Comprobar ahora» y cambio de la propia |
 | `lib/lab/app/paginas/subidas.ts` | API de archivos subidos: POST /api/subidas (cuerpo binario; cabecera x-nombre) y GET /subidas/:id (descarga propia). Lo usan todas las pantallas que reciben imágenes, vídeos, audio o referencias (cliente.js: subirArchivo |
 | `lib/lab/app/paginas/video.ts` | Pantallas «Crear video» (/crear-video) y «Editar video» (/editar-video). Crear: prompt, estilo, calidad, duración, escenas y referencias → «Ver plan» (fragmentos, continuidad, memoria, selección de modelo) → «Generar» en |
@@ -484,14 +489,24 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/asistente/analisis/documentos.ts` | Análisis local de documentos: PDF (pdftotext), Word .docx y Excel .xlsx (ZIP leído EN MEMORIA con zlib y límites). .doc/.xls antiguos |
 | `lib/lab/asistente/analisis/herramientas.ts` | Detección REAL de herramientas locales del análisis de adjuntos (ffmpeg, ffprobe, pdftotext, transcriptor) y ejecución segura. |
 | `lib/lab/asistente/analisis/index.ts` | Analizador local de adjuntos del asistente: despacha por tipo a un procesador (imagen/vídeo/audio → medios.ts; pdf/word/excel → |
+| `lib/lab/asistente/analisis/leer.ts` | Lectura ACOTADA de archivos para el análisis de adjuntos: nunca se carga un archivo entero si solo hace falta el principio. |
 | `lib/lab/asistente/analisis/medios.ts` | Análisis local de imagen, vídeo y audio. Datos técnicos SIEMPRE reales (cabeceras propias / ffprobe); el contenido semántico solo |
 | `lib/lab/asistente/analisis/texto.ts` | Análisis local de texto, código, JSON, workflows de ComfyUI y ZIP (listado EN MEMORIA). Texto con límite de lectura. Workflows: |
 | `lib/lab/asistente/analisis/tipos.ts` | Tipos comunes del análisis local de adjuntos del asistente. |
 | `lib/lab/asistente/analisis/vision.ts` | Visión local con Ollama para el análisis de imágenes y fotogramas (solo 127.0.0.1; nada sale del equipo). |
 | `lib/lab/asistente/analisis/zip.ts` | Lector de ZIP EN MEMORIA para los adjuntos del asistente (nunca escribe ni extrae nada a disco). |
+| `lib/lab/asistente/conocimiento/embeddings.ts` | Embeddings LOCALES vía Ollama (/api/embed) para la búsqueda semántica del asistente. |
+| `lib/lab/asistente/conocimiento/fragmentar.ts` | Fragmentado de documentos Markdown para la biblioteca de conocimiento del asistente. |
+| `lib/lab/asistente/conocimiento/indice.ts` | Biblioteca de conocimiento de Nexusjutsu para el asistente (RAG local, solo lectura, global: no contiene datos de usuarios). |
+| `lib/lab/asistente/conocimiento/texto.ts` | Texto en español para la búsqueda léxica del asistente: normalización, tokenizado, raíces ligeras y BM25 (sin dependencias). |
+| `lib/lab/asistente/experiencias/experiencias.ts` | Experiencias del asistente: lo que REALMENTE pasó en los trabajos terminados de cada usuario (medido, no inferido). |
 | `lib/lab/asistente/formatos.ts` | Formatos de adjuntos del asistente (chat completo y flotante): detección por FIRMA (bytes mágicos), coherencia con la extensión |
 | `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
+| `lib/lab/asistente/memoria/memoria.ts` | Memoria persistente del asistente, POR USUARIO (recuerdos que mejoran las respuestas SIN reentrenar ni tocar pesos). |
 | `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
+| `lib/lab/asistente/recomendar.ts` | Recomendación de modelos y LoRA para una tarea, con datos REALES (solo lectura): catálogo/recursos instalados, compatibilidad de |
+| `lib/lab/asistente/recursos-gpu.ts` | ¿Hay una generación pesada usando (o a punto de usar) la GPU? Consulta tolerante al árbitro de recursos del proceso. |
+| `lib/lab/asistente/skills.ts` | «Skills» del asistente: plantillas de instrucciones por tarea que el modelo pide con la herramienta `consultarSkill`. |
 | `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
 | `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
 | `lib/lab/automatizacion/permisos.ts` | Carpetas vigiladas — qué carpetas puede vigilar cada usuario. |
@@ -579,6 +594,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/largos/calidades.ts` | Fase 12: escalera de calidades, FPS y trabajo de ampliación posterior. Qué hace: define 360p..2160p (ancho par conservando aspecto), opciones de FPS (original/30/60, marcando como interpolación lo que no existe en el ori |
 | `lib/lab/largos/escenas.ts` | Fase 12: detección de cortes de escena y planificación adaptativa de vídeos largos. Qué hace: (1) detecta cortes de escena con ffmpeg real (filtro select='gt(scene,U)' + showinfo) y parsea los tiempos; (2) planLongVideo |
 | `lib/lab/largos/reanudar.ts` | Fase 12: estado persistible de un vídeo largo, reanudación, reintento selectivo, pausa y cancelación. Qué hace: guarda fragmentos con estado/hash; tras un reinicio, los "en_curso" vuelven a pendiente, los completados cuy |
+| `lib/lab/mantenimiento/limpieza.ts` | Limpieza de temporales, cachés y residuos (panel /recursos y /configuracion). |
 | `lib/lab/modelos/cabeceras.ts` | Adaptador de lectura de CABECERA de archivos de modelo: detecta el formato por FIRMA (no por extensión) y delega la lectura de safetensors y GGUF en el importador existente (../importador/safetensors.ts y gguf.ts), que y |
 | `lib/lab/modelos/carpetas-conocidas.ts` | Carpetas típicas donde el usuario guarda modelos en Windows, como PLANTILLAS configurables, y mapeo de subcarpetas de ComfyUI/Forge-Neo a tipo esperado (solo una PISTA: la cabecera del archivo manda, ver clasificar.ts). |
 | `lib/lab/modelos/clasificar.ts` | Clasificación de modelos por NOMBRES/FORMAS de tensores y METADATOS de la cabecera (nunca por nombre de archivo). Cada conclusión lleva confianza ("alta"/"media"/"baja") y la evidencia que la justifica; sin evidencia suf |
@@ -610,6 +626,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motion/flujos/tipos.ts` | Flujos de nodos de Motion Graphics — catálogo de tipos de nodo, puertos tipados y parámetros con validación. |
 | `lib/lab/motion/herramientas/capas.ts` | Fase 13 (herramientas): modelo de "capas" y renderizador ffmpeg propio para las tres herramientas de motion graphics (Historias, Publicidad, Animación creativa), como capa SOBRE el motor de ../render.ts. Qué hace: una es |
 | `lib/lab/motion/herramientas/creativa.ts` | Fase 13 (herramientas): «Animación creativa» (capacidad `animacion-creativa`). Qué hace: contrato de entrada validado (palabras o frase, paleta, estilo, BPM opcional), presets (pulso, neón-loop, minimal) y constructor qu |
+| `lib/lab/motion/herramientas/doodle-dibujo.ts` | «Doodle 2D» (dentro de Historias animadas): dibujo vectorial puro. SIN importaciones: lo usan tanto Node (render con |
+| `lib/lab/motion/herramientas/doodle.ts` | «Doodle 2D» (estilo dentro de Historias animadas): entrada, plantillas, guion de texto, compilación y render con ffmpeg. |
 | `lib/lab/motion/herramientas/historias.ts` | Fase 13 (herramientas): «Historias animadas» (capacidad `historias-animadas`). Qué hace: contrato de entrada validado (personajes, narrador, escenas con líneas de diálogo), plantillas (cuento, noche, aventura) y construc |
 | `lib/lab/motion/herramientas/index.ts` | Fase 13 (herramientas): punto de entrada de las tres herramientas de motion graphics y registro por capacidad del menú (lib/lab/interfaz/menu.ts): historias-animadas, publicidad-animada, animacion-creativa. Integración: |
 | `lib/lab/motion/herramientas/paletas.ts` | Fase 13 (herramientas): paletas de color compartidas por Historias animadas, Publicidad animada y Animación creativa, con utilidades de contraste (WCAG) para elegir un color de texto legible. Integración: módulo puro; la |
@@ -632,6 +650,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motores/declaracion.ts` | Declaración de motores de "Nexus AI Engine" (multimotor). Qué hace: define el tipo DeclaracionMotor (qué sabe hacer un motor, con qué pesos, qué necesita y cuánta validación real tiene) y validarDeclaracion(). ComfyUI y |
 | `lib/lab/motores/historial.ts` | Historial de resultados por motor + modelo + operación. Qué hace: registro puro e inmutable (éxitos, fallos, OOM, duración, picos de VRAM/RAM medidos) con serialización JSON segura. Alimenta al selector (estabilidad y re |
 | `lib/lab/motores/lightx2v-cliente.ts` | Cliente HTTP mínimo para el servidor local de LightX2V. Qué hace: comprobar disponibilidad, enviar tarea, consultar estado, cancelar y listar resultados, con `fetch` inyectado, tiempo máximo y SOLO hosts loopback (127.0. |
+| `lib/lab/motores/registro-gestor.ts` | Registro de los motores de la canalización en el gestor de recursos (Fase 5, recursos). |
 | `lib/lab/motores/selector.ts` | Selector de motor (función pura y determinista). Qué hace: dada una tarea, los motores declarados y el contexto medido (VRAM/RAM libres, SO, GPU, disponibilidad real), filtra por operación, modelo, LoRA, formato, recurso |
 | `lib/lab/progreso/eta.ts` | Progreso real (Fase 5.7): estimador de ETA por etapa y fragmento basado en mediciones. Qué hace: registra muestras (pasos completados / tiempo activo), mantiene un historial de duraciones por (herramienta, modelo, resolu |
 | `lib/lab/prompts/adaptador.ts` | Adaptador de modelo de lenguaje LOCAL para "Creación de prompts" (Fase 7). Qué hace: habla con servidores locales con API compatible OpenAI (llama.cpp server, Ollama /v1, LM Studio): streaming SSE, cancelación con AbortS |
@@ -646,12 +665,17 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/recursos/admision.ts` | Control de admisión de trabajos (Fase 5, recursos). Qué hace: admitir(trabajo, estado, reservas) decide "admitir" / "esperar" / "rechazar" con motivo y remedio en español. Reglas: nunca saturar RAM y VRAM a la vez; nunca |
 | `lib/lab/recursos/arbitro.ts` | Árbitro compartido entre motores (Fase 5, recursos). Qué hace: cola común para ComfyUI, LightX2V, ffmpeg… mediante concesiones (leases) de clase "pesado" o "ligero". Máximo 1 pesado a la vez y un tope de ligeros. Orden: |
 | `lib/lab/recursos/hardware.ts` | Detección de hardware inyectable (Fase 5, recursos). Qué hace: parsers PUROS de la salida de nvidia-smi (GPU y procesos externos en la GPU), lectura de CPU/RAM desde un objeto compatible con node:os, espacio libre en dis |
+| `lib/lab/recursos/historial-rendimiento.ts` | Historial de rendimiento ACOTADO (panel /recursos). |
+| `lib/lab/recursos/inactividad.ts` | Configuración del gestor de motores: inactividad (global y por motor), máximo de pesados y márgenes (Fase 5, recursos). |
 | `lib/lab/recursos/monitor.ts` | Monitor de recursos (Fase 5, recursos). Qué hace: muestreo periódico con reloj y lector INYECTADOS, ventana deslizante de muestras y detección de tendencias: VRAM subiendo hacia el límite, RAM casi llena, temperatura sos |
+| `lib/lab/recursos/motores.ts` | Gestor de recursos de motores (Fase 5, recursos) — AMPLÍA el árbitro existente (arbitro.ts); no es otro sistema. |
 | `lib/lab/recursos/oom.ts` | Clasificación de fallos de memoria y plan de reintentos (Fase 5.5). Qué hace: reconoce OOM de CUDA/PyTorch/ComfyUI frente a otros errores y decide el siguiente reintento: máx. 2, cada uno con una estrategia más conservad |
 | `lib/lab/recursos/perfiles.ts` | Perfiles de memoria y estrategia (Fase 5.3). Qué hace: dada una instantánea medida y la estimación de memoria de una etapa, elige una estrategia de memoria. NUNCA cambia resolución, duración, pasos ni modelo: solo palanc |
 | `lib/lab/recursos/recuperacion.ts` | Recuperación tras fallo de memoria (Fase 5, recursos). Qué hace: tras un OOM combina classifyFailure/planRetry (oom.ts) con el árbitro: guarda el punto de progreso (callback inyectado, para reanudar sin repetir lo hecho) |
 | `lib/lab/recursos/reservas.ts` | Reservas configurables de recursos (Fase 5, recursos). Qué hace: define cuánta RAM se deja a Windows, cuánta VRAM al escritorio, cuánto disco temporal debe quedar libre y a qué temperatura de GPU se ESPERA (nunca se camb |
+| `lib/lab/recursos/sensores.ts` | Supervisión de sensores y recursos (panel /recursos). |
 | `lib/lab/recursos/snapshot.ts` | Instantánea de memoria del equipo (Fase 5.1). Qué hace: separa SIN mezclar RAM del sistema y VRAM de la GPU (sufijos RamMB / VramMB), redondea la RAM utilizable que informa el SO a la clase instalada (31,1 GB -> 32), int |
+| `lib/lab/recursos/vigilancia.ts` | Vigilancia periódica del gestor de motores (Fase 5, recursos). |
 | `lib/lab/seleccion/planificador.ts` | Selección automática conjunta de modelo base, LoRA y workflow para una tarea (prioridad 2, fases 5/6). Qué hace: una función PURA y determinista que, con la biblioteca de recursos, los workflows con su historial y la mem |
 | `lib/lab/video/ffmpeg.ts` | Constructores de argumentos de ffmpeg/ffprobe (siempre arrays, nunca cadenas de shell) y verificación de uniones. Ejecutor inyectable. Integración: reutilizar el ejecutor/binarios que ya resuelva Nexusjutsu (ruta de ffmp |
 | `lib/lab/video/fragmentos.ts` | Fragmentación de vídeo (Fase 5.6, base de la fase 12). Qué hace: planifica segmentos de vídeo con solapamiento para modelos que exigen nº de fotogramas 4k+1 (Wan: 81, 49...), define la referencia de continuidad de cada s |
@@ -759,6 +783,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `remotion/package.json` | Datos/configuración JSON |
 | `remotion/README.md` | Remotion en Nexusjutsu (proyecto aislado) |
 | `remotion/src/Fondo.tsx` | Fondo animado común de las composiciones de Remotion |
+| `remotion/src/HistoriaDoodle.tsx` | «Doodle 2D»: dibuja con Remotion exactamente el mismo SVG que usa el render con ffmpeg (un solo dibujo, dos motores). |
 | `remotion/src/index.ts` | Punto de entrada de Remotion: registra la raíz de composiciones |
 | `remotion/src/Raiz.tsx` | Dimensiones, fps y duración salen de las props (calculateMetadata): el adaptador las fija según el formato pedido. |
 | `remotion/src/TarjetaPublicitaria.tsx` | Tarjeta publicitaria por capas: marca, producto, oferta, precio (con el anterior tachado) y llamada a la acción. |
@@ -889,10 +914,13 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/genjutsu-personajes.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/personajes.ts (sin vídeo ni modelos). |
 | `test/lab/genjutsu-plan-largo.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/plan-largo.ts: aritmética de planificación y estado; no se genera vídeo. |
 | `test/lab/genjutsu-seguimiento.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/seguimiento.ts: detecciones sintéticas (no hay detector ni SAM 2 aquí). |
+| `test/lab/gestor-recursos-app.test.ts` | [SIMULADO + servidor REAL en 127.0.0.1] Gestor de recursos integrado en los servicios y la cola de la aplicación de laboratorio. |
+| `test/lab/gestor-recursos.test.ts` | [SIMULADO] Gestor de recursos de motores (lib/lab/recursos/motores.ts): motores falsos que registran cargas, liberaciones y |
 | `test/lab/importador.test.ts` | Pruebas del importador (Fase 6.1-6.3). Archivos SINTÉTICOS en directorios temporales: las cabeceras imitan claves representativas, no son modelos reales (resultados simulados). |
 | `test/lab/integracion-funciones.test.ts` | Integración de funciones conectadas en servicios.ts: buscador de recursos → gestor de descargas, menú (Buscar recursos / Carpetas |
 | `test/lab/interfaz-menu.test.ts` | Archivo de ts |
 | `test/lab/largos.test.ts` | Fase 12. Pruebas puras/simuladas de planificación, calidades y reanudación + una prueba REAL con ffmpeg en CPU (12 s sintéticos). Los 5 minutos NO están verificados. |
+| `test/lab/limpieza.test.ts` | Pruebas de mantenimiento/limpieza.ts sobre un ÁRBOL REAL en disco con todo lo protegido: solo cae lo permitido, nada fuera de las |
 | `test/lab/modelos-ayuda.ts` | Ayudas SINTÉTICAS para las pruebas de lib/lab/modelos: crean archivos pequeños (o dispersos) en un directorio temporal. |
 | `test/lab/modelos-cabeceras.test.ts` | Pruebas SINTÉTICAS de cabeceras.ts (archivos pequeños generados en un directorio temporal). |
 | `test/lab/modelos-clasificar.test.ts` | Pruebas de clasificar.ts con cabeceras SINTÉTICAS (formas/nombres inventados según las firmas heurísticas documentadas). No prueban nada sobre archivos reales: las firmas deben verificarse con modelos del PC del usuario. |
@@ -900,6 +928,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/modelos-hash.test.ts` | Pruebas de hash.ts con archivos sintéticos pequeños. |
 | `test/lab/modelos-inventario.test.ts` | Pruebas de inventario.ts y carpetas-conocidas.ts con árboles SINTÉTICOS en un directorio temporal. |
 | `test/lab/modelos-multicarpeta.test.ts` | Pruebas de la biblioteca universal de modelos (varias carpetas, clases, firmas, workflows, escaneo con límites) con |
+| `test/lab/motion-doodle.test.ts` | «Doodle 2D» de Historias animadas. REAL: ffmpeg/librsvg, Remotion (si está instalado) y servidor HTTP con cola real. Puro: SVG, validación, guion. |
 | `test/lab/motion-flujo-edicion.test.ts` | Edición de parámetros de nodo en Automatización (T14). PURO (lib/lab/motion/flujos/edicion.ts) + servidor HTTP REAL del laboratorio |
 | `test/lab/motion-flujo-ejecutor.test.ts` | Ejecutor «motion-flujo». PURO (traducción) + REAL (servidor HTTP en 127.0.0.1:0, cola persistente en disco, ffmpeg/ffprobe reales, sin GPU). |
 | `test/lab/motion-flujos-pantalla.test.ts` | Pantalla «Automatización» de Motion Graphics. REAL: servidor HTTP en 127.0.0.1:0 y almacén JSON en disco temporal. Sin ffmpeg (no se renderiza). |
@@ -917,6 +946,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/multidisco-app.test.ts` | Pruebas de la aplicación con varios discos (pantalla «Modelos y LoRA» → Ubicaciones, escaneo, desconexión, cola y ComfyUI). |
 | `test/lab/multidisco-e2e.test.ts` | Prueba EXTREMO A EXTREMO del almacenamiento multidisco, por HTTP contra la aplicación real (crearServicios + crearAplicacion) y con |
 | `test/lab/multidisco.test.ts` | Pruebas del almacenamiento MULTIDISCO (lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base}.ts). |
+| `test/lab/panel-recursos.test.ts` | Panel /recursos y sección de recursos de /configuracion por HTTP REAL (servicios reales sobre carpeta temporal, servidor en |
+| `test/lab/perfiles-hardware.test.ts` | Pruebas del perfil del hardware real (perfiles.ts: perfilHardware / resolverConPerfilHardware / proyeccionAmpliacion) con |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
 | `test/lab/prompts-asistente.test.ts` | Pruebas del turno completo del asistente de prompts. SIMULADAS: el "modelo" es un guion o un servidor HTTP local de prueba que habla el protocolo SSE de OpenAI (node:http en 127.0.0.1). No hay ningún modelo de lenguaje r |
@@ -947,6 +978,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/seleccion-perfil-automatico.test.ts` | Pruebas SIMULADAS: el perfil «automático» no baja la precisión sin decisión explícita del usuario. |
 | `test/lab/seleccion-planificador.test.ts` | Pruebas SIMULADAS (biblioteca y memoria inventadas, sin GPU ni modelos) del planificador conjunto modelo/LoRA/workflow. |
 | `test/lab/seleccion-sin-degradar.test.ts` | Pruebas SIMULADAS (motores, biblioteca y memoria sintéticos, sin GPU): la selección automática no degrada en silencio. |
+| `test/lab/sensores.test.ts` | Pruebas de recursos/sensores.ts: salidas de nvidia-smi SIMULADAS, sin nvidia-smi (todo null, nunca inventado), sensores de CPU |
 | `test/lab/sistema-asistente.test.ts` | Configuración → «Servidor del asistente» (solo administración): selector Ollama / OpenAI compatible / personalizado que fija `llmUrl` |
 | `test/lab/trabajos-detener-escrituras.test.ts` | detener() vacía las escrituras de progreso en vuelo: ninguna aterriza en disco después de parar la cola. |
 | `test/lab/transversal-autorizacion.test.ts` | Pruebas TRANSVERSALES de autorización (prioridad 11): cada operación con un actor ajeno responde como "no encontrado" (igual que si no existiera) y el almacén queda IDÉNTICO después (sin efectos secundarios). También pue |

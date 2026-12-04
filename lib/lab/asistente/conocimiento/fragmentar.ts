@@ -51,7 +51,7 @@ export function fragmentarMarkdown(texto: string, fuente: string): Fragmento[] {
   secciones.push(actual);
   const salida: Fragmento[] = [];
   const vistos = new Map<string, number>();
-  let arrastre: { titulo: string; texto: string } | null = null;
+  let arrastre = null as { titulo: string; texto: string } | null;
   const emitir = (titulo: string, cuerpo: string) => {
     for (const parte of trocear(cuerpo)) {
       if (!parte.trim()) continue;
@@ -64,8 +64,8 @@ export function fragmentarMarkdown(texto: string, fuente: string): Fragmento[] {
   for (const s of secciones) {
     const cuerpo = s.cuerpo.join("\n").trim();
     if (!cuerpo) continue;
-    const unido = arrastre ? `${arrastre.texto}\n\n${cuerpo}` : cuerpo;
-    const titulo = arrastre ? arrastre.titulo : s.titulo;
+    const unido: string = arrastre ? `${arrastre.texto}\n\n${cuerpo}` : cuerpo;
+    const titulo: string = arrastre ? arrastre.titulo : s.titulo;
     // secciones casi vacías (solo un encabezado) se pegan a la siguiente para no crear fragmentos inútiles
     if (cuerpo.length < MIN_SECCION && s !== secciones[secciones.length - 1]) { arrastre = { titulo, texto: unido }; continue; }
     arrastre = null;

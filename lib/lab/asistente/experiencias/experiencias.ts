@@ -6,19 +6,21 @@
 // queda en null: nunca se inventa. Idempotente por `trabajoId` (reintento: la misma experiencia pasa de «fallido» a «completado»).
 // Aislamiento: por `ownerId`; lo ajeno responde 404. Puro salvo el almacén y la memoria inyectados; el cableado a la cola está en
 // app/paginas/asistente-comun.ts (suscripción a trabajos + reconciliación al consultar).
+import { randomUUID } from "node:crypto";
 import type { Almacen, Fila } from "../../app/nucleo/almacen.ts";
 import { crearBM25, tokenizar } from "../conocimiento/texto.ts";
 import type { ActorMemoria, Memoria, TipoRecuerdo } from "../memoria/memoria.ts";
 import { ErrorMemoria } from "../memoria/memoria.ts";
 
 export type CalidadExperiencia = { accion: string; motivo: string; medidos: { etiqueta: string; puntuacion: number }[]; intentos: number };
-export type Experiencia = Fila & {
+export type DatosExperiencia = {
   ownerId: string; trabajoId: string; tipoTrabajo: string; titulo: string; resultado: "completado" | "fallido"; motor: string;
   modelo: string | null; loras: string[]; parametros: Record<string, string | number | boolean | (string | number | boolean)[]>;
   duracionMs: number | null; consumo: null; calidad: CalidadExperiencia | null;
   error: string | null; errorPrevio: string | null; solucion: string | null; intentos: number;
   terminadoEn: string | null; registradoEn: string; memoriaId: string | null;
 };
+export type Experiencia = Fila & DatosExperiencia;
 /** Lo mínimo que se necesita de un trabajo de la cola (forma de TrabajoFila). */
 export type TrabajoTerminado = { id: string; ownerId: string; tipo: string; titulo: string; parametros: unknown; estado: string; mensaje: string | null; intentos: number; iniciadoEn: string | null; terminadoEn: string | null };
 
@@ -53,7 +55,7 @@ const duracion = (t: TrabajoTerminado): number | null => {
   return Number.isFinite(d) && d >= 0 ? d : null;
 };
 
-function textoRecuerdo(e: Omit<Experiencia, "id" | "memoriaId">): { tipo: TipoRecuerdo; texto: string } {
+function textoRecuerdo(e: Omit<DatosExperiencia, "memoriaId">): { tipo: TipoRecuerdo; texto: string } {
   const modelo = e.modelo ? ` con ${e.modelo}${e.loras.length ? ` + LoRA ${e.loras.join(", ")}` : ""}` : "";
   const p = e.parametros;
   const ajustes = ["estilo", "calidad", "aspecto", "pasos", "cfg", "duracion", "fps"].filter((k) => p[k] !== undefined).map((k) => `${k} ${p[k]}`).join(", ");
@@ -69,6 +71,11 @@ export function crearExperiencias(deps: { almacen: Almacen<Experiencia>; memoria
   let cola: Promise<unknown> = Promise.resolve();
   const serie = <T>(f: () => Promise<T>): Promise<T> => { const r = cola.then(f, f); cola = r.catch(() => undefined); return r; };
   const suyas = async (a: ActorMemoria) => (await almacen.list()).filter((e) => e.ownerId === a.id);
+  async function propia(a: ActorMemoria, id: string): Promise<Experiencia> {
+    const e = typeof id === "string" && /^[\w-]{1,80}$/.test(id) ? await almacen.get(id) : null;
+    if (!e || e.ownerId !== a.id) throw new ErrorMemoria(404, "Experiencia no encontrada.");
+    return e;
+  }
 
   return {
     /** Registra (o actualiza) la experiencia de un trabajo TERMINADO. Devuelve null si el trabajo no está en estado completado/fallido. */
@@ -81,7 +88,7 @@ export function crearExperiencias(deps: { almacen: Almacen<Experiencia>; memoria
         const error = resultado === "fallido" ? (t.mensaje ?? "").slice(0, 400) || null : null;
         const errorPrevio = previa?.resultado === "fallido" ? previa.error : previa?.errorPrevio ?? null;
         const solucion = resultado === "completado" && (errorPrevio || t.intentos > 1) ? `Se resolvió reintentando: completó en el intento ${Math.max(t.intentos, 1)}${errorPrevio ? ` tras el error «${errorPrevio.slice(0, 120)}»` : ""}` : null;
-        const base: Omit<Experiencia, "id" | "memoriaId"> = {
+        const base: Omit<DatosExperiencia, "memoriaId"> = {
           ownerId: t.ownerId, trabajoId: t.id, tipoTrabajo: t.tipo, titulo: t.titulo.slice(0, 80), resultado, motor: extra.motor, modelo, loras, parametros,
           duracionMs: duracion(t), consumo: null, calidad: extra.calidad ?? null, error, errorPrevio, solucion, intentos: t.intentos, terminadoEn: t.terminadoEn, registradoEn: previa?.registradoEn ?? ahora(),
         };
@@ -92,25 +99,21 @@ export function crearExperiencias(deps: { almacen: Almacen<Experiencia>; memoria
           const e = (await almacen.update(previa.id, base))!;
           if (e.memoriaId) {
             const mem = await memoria.obtener(a, e.memoriaId).catch(() => null);
-            if (mem) await memoria.editarMedido(a, e.memoriaId, { tipo, texto });
+            if (mem) await memoria.actualizarMedido(a, e.memoriaId, { tipo, texto });
           }
           return e;
         }
-        const e = await almacen.insert({ ...base, memoriaId: null });
-        try {
-          const m = await memoria.crearDeExperiencia(a, { tipo, texto, referencias: refs, experienciaId: e.id });
-          return (await almacen.update(e.id, { memoriaId: m.id }))!;
-        } catch (x) { if (x instanceof ErrorMemoria) return e; throw x; } // memoria llena: la experiencia estructurada se conserva igual
+        const id = randomUUID();
+        let memoriaId: string | null = null;
+        try { memoriaId = (await memoria.crearDeExperiencia(a, { tipo, texto, referencias: refs, experienciaId: id })).id; }
+        catch (x) { if (!(x instanceof ErrorMemoria)) throw x; } // memoria llena: la experiencia estructurada se conserva igual
+        return almacen.insert({ ...base, id, memoriaId });
       });
     },
     existePara: async (ownerId: string, trabajoId: string) => (await almacen.list()).some((e) => e.ownerId === ownerId && e.trabajoId === trabajoId),
     async listar(a: ActorMemoria, limite = 100): Promise<Experiencia[]> { return (await suyas(a)).sort((x, y) => y.registradoEn.localeCompare(x.registradoEn)).slice(0, limite); },
-    async obtener(a: ActorMemoria, id: string): Promise<Experiencia> {
-      const e = typeof id === "string" && /^[\w-]{1,80}$/.test(id) ? await almacen.get(id) : null;
-      if (!e || e.ownerId !== a.id) throw new ErrorMemoria(404, "Experiencia no encontrada.");
-      return e;
-    },
-    eliminar: (a: ActorMemoria, id: string) => serie(async () => { const e = await (async () => { const x = typeof id === "string" && /^[\w-]{1,80}$/.test(id) ? await almacen.get(id) : null; if (!x || x.ownerId !== a.id) throw new ErrorMemoria(404, "Experiencia no encontrada."); return x; })(); await almacen.remove(e.id); return e; }),
+    obtener: propia,
+    eliminar: (a: ActorMemoria, id: string) => serie(async () => { const e = await propia(a, id); await almacen.remove(e.id); return e; }),
     eliminarDeUsuario: (ownerId: string) => serie(async () => { let n = 0; for (const e of await almacen.list()) if (e.ownerId === ownerId) { await almacen.remove(e.id); n++; } return n; }),
     /** Experiencias parecidas a una consulta (solo las del usuario y cuyo recuerdo asociado siga ACTIVO), con estadísticas medidas. */
     async similares(a: ActorMemoria, consulta: string, opc: { tipo?: string; limite?: number } = {}) {

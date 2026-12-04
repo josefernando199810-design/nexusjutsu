@@ -15,7 +15,7 @@ import { fragmentarMarkdown, type Fragmento } from "./fragmentar.ts";
 import { crearBM25, tokenizar } from "./texto.ts";
 
 /** Documentos fijos y carpetas recorridas (relativos a la raíz del repositorio). Solo .md; nada fuera de estas rutas. */
-export const FUENTES_FIJAS = ["MAPA_PROYECTO.md", "docs/continuidad/MAPA_DEL_PROYECTO.md", "docs/lab/arquitectura/CONEXIONES.md", "docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md"] as const;
+export const FUENTES_FIJAS = ["MAPA_PROYECTO.md", "docs/continuidad/MAPA_DEL_PROYECTO.md", "docs/lab/arquitectura/CONEXIONES.md", "docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md", "docs/continuidad/REGLAS_DE_DOCUMENTACION.md"] as const;
 export const CARPETAS_FUENTE = ["docs/lab"] as const;
 const MAX_ARCHIVO = 600_000;
 const MAX_ARCHIVOS = 400;
@@ -47,7 +47,7 @@ export function crearConocimiento(op: {
   dir: string;
   embeddings?: ProveedorEmbeddings | null;
   /** Motivo por el que NO se debe usar la GPU ahora (generación pesada activa) o null. Con motivo: ni se calculan ni se usan embeddings. */
-  gpuOcupada?: () => string | null;
+  gpuOcupada?: () => string | null | Promise<string | null>;
   /** Espera mínima entre comprobaciones de cambios en disco (ms); 0 = comprobar siempre. */
   revisarCadaMs?: number;
 }) {
@@ -157,7 +157,7 @@ export function crearConocimiento(op: {
       if (!op.embeddings) return { nuevos: 0, pendientes: falta().length, motivo: "Sin proveedor de embeddings." };
       const det = await op.embeddings.detectar(signal);
       if (!det.disponible) return { nuevos: 0, pendientes: falta().length, motivo: det.motivo };
-      const ocupada = op.gpuOcupada?.() ?? null;
+      const ocupada = (await op.gpuOcupada?.()) ?? null;
       if (ocupada) return { nuevos: 0, pendientes: falta().length, motivo: `Embeddings en espera: ${ocupada}. No se interrumpe ninguna generación.` };
       if (emb.modelo !== det.modelo) { emb = { version: 1, modelo: det.modelo, dim: 0, vectores: {} }; vectores = new Map(); } // otro modelo → otros vectores
       let nuevos = 0;
@@ -165,7 +165,7 @@ export function crearConocimiento(op: {
         const ids = falta().slice(0, max);
         for (let i = 0; i < ids.length; i += LOTE_EMBEDDINGS) {
           if (signal?.aborted) break;
-          if (op.gpuOcupada?.()) return { nuevos, pendientes: falta().length, motivo: "Embeddings pausados: empezó una generación." };
+          if (await op.gpuOcupada?.()) return { nuevos, pendientes: falta().length, motivo: "Embeddings pausados: empezó una generación." };
           const lote = ids.slice(i, i + LOTE_EMBEDDINGS);
           const vs = await op.embeddings.embeber(det.modelo, lote.map((id) => `${idx.fragmentos[id].titulo}\n${idx.fragmentos[id].texto}`), signal);
           lote.forEach((id, k) => { emb.vectores[id] = aBase64(vs[k]); vectores.set(id, Float32Array.from(vs[k])); emb.dim = vs[k].length; nuevos++; });
@@ -189,7 +189,7 @@ export function crearConocimiento(op: {
     if (op.embeddings) {
       const det = await op.embeddings.detectar(opciones.signal);
       const total = Object.keys(idx.fragmentos).length;
-      const ocupada = op.gpuOcupada?.() ?? null;
+      const ocupada = (await op.gpuOcupada?.()) ?? null;
       if (!det.disponible) aviso = `Sin embeddings, búsqueda por palabras. ${det.motivo}`;
       else if (ocupada) aviso = `Búsqueda por palabras (hay una generación en curso y no se usa la GPU para embeddings: ${ocupada}).`;
       else if (emb.modelo !== det.modelo || vectores.size < total * 0.95) aviso = `Búsqueda por palabras: los embeddings (${det.modelo}) aún se están preparando (${vectores.size}/${total} fragmentos).`;

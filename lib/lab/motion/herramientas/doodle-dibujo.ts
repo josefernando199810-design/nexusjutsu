@@ -303,7 +303,7 @@ function fondoSvg(f: Fondo, W: number, H: number): string {
   switch (f) {
     case "interior": s += `<rect x="${num(W * 0.62)}" y="${num(H * 0.14)}" width="${num(k * 0.3)}" height="${num(k * 0.3)}" fill="#BFE3F7" ${trazo("", 6)}/><path d="M${num(W * 0.62 + k * 0.15)},${num(H * 0.14)} v${num(k * 0.3)} M${num(W * 0.62)},${num(H * 0.14 + k * 0.15)} h${num(k * 0.3)}" fill="none" ${trazo("", 5)}/>`; break;
     case "calle": s += [0.08, 0.38, 0.68].map((x, i) => `<rect x="${num(W * x)}" y="${num(suelo - k * (0.35 + i * 0.08))}" width="${num(W * 0.24)}" height="${num(k * (0.35 + i * 0.08))}" fill="${["#FFB4A2", "#E5989B", "#B5838D"][i]}" ${trazo("", 5)}/>`).join("") + `<path d="M0,${num(H * 0.9)} L${W},${num(H * 0.9)}" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-dasharray="40 30"/>`; break;
-    case "parque": s += `<circle cx="${num(W * 0.2)}" cy="${num(H * 0.16)}" r="${num(k * 0.07)}" fill="#FFD23F" ${trazo("", 5)}/><rect x="${num(W * 0.76)}" y="${num(suelo - k * 0.3)}" width="${num(k * 0.05)}" height="${num(k * 0.3)}" fill="#8D5524" ${trazo("", 5)}/><circle cx="${num(W * 0.76 + k * 0.025)}" cy="${num(suelo - k * 0.36)}" r="${num(k * 0.16)}" fill="#3BB273" ${trazo("", 6)}/>`; break;
+    case "parque": s += `<circle cx="${num(W * 0.2)}" cy="${num(H * 0.16)}" r="${num(k * 0.07)}" fill="#FFD23F" ${trazo("", 5)}/><rect x="${num(W * 0.93)}" y="${num(suelo - k * 0.3)}" width="${num(k * 0.05)}" height="${num(k * 0.3)}" fill="#8D5524" ${trazo("", 5)}/><circle cx="${num(W * 0.93 + k * 0.025)}" cy="${num(suelo - k * 0.36)}" r="${num(k * 0.16)}" fill="#3BB273" ${trazo("", 6)}/>`; break;
     case "cafe": s += `<rect x="${num(W * 0.05)}" y="${num(H * 0.1)}" width="${num(W * 0.9)}" height="${num(k * 0.06)}" fill="#8D5524" ${trazo("", 5)}/><circle cx="${num(W * 0.8)}" cy="${num(H * 0.26)}" r="${num(k * 0.06)}" fill="#FFFFFF" ${trazo("", 5)}/><path d="M${num(W * 0.8 + k * 0.06)},${num(H * 0.25)} q${num(k * 0.04)},0 0,${num(k * 0.04)}" fill="none" ${trazo("", 5)}/>`; break;
     case "noche": s += `<circle cx="${num(W * 0.78)}" cy="${num(H * 0.16)}" r="${num(k * 0.08)}" fill="#FFF3B0" ${trazo("", 5)}/>` + [[0.1, 0.1], [0.3, 0.2], [0.5, 0.08], [0.2, 0.34], [0.62, 0.3], [0.9, 0.36]].map(([x, y]) => `<path transform="translate(${num(W * x)},${num(H * y)})" d="M0,-12 L3,-3 L12,0 L3,3 L0,12 L-3,3 L-12,0 L-3,-3 Z" fill="#FFF3B0"/>`).join(""); break;
     default: break;
@@ -312,7 +312,7 @@ function fondoSvg(f: Fondo, W: number, H: number): string {
 }
 
 /* ---- globos ---- */
-function globoSvg(texto: string, tipo: TipoGlobo, cx: number, topCabeza: number, W: number, H: number, tLocal: number, anclaX: number): string {
+function globoSvg(texto: string, tipo: TipoGlobo, cx: number, topCabeza: number, W: number, H: number, tLocal: number, anclaX: number, yMin: number): string {
   const fs = Math.min(W, H) * 0.044;
   const anchoMax = Math.min(W * 0.86, Math.max(W, H) * 0.5);
   const porLinea = Math.max(10, Math.floor((anchoMax - fs * 1.6) / (fs * 0.64)));
@@ -323,8 +323,8 @@ function globoSvg(texto: string, tipo: TipoGlobo, cx: number, topCabeza: number,
   const bh = lineas.length * lh + fs * 1.1 + (tipo === "grita" ? fs * 0.9 : 0);
   const pop = salida(clamp(tLocal / 0.25, 0, 1));
   const x = clamp(cx - bw / 2, W * 0.03, W - W * 0.03 - bw);
-  const yb = Math.max(H * 0.14, topCabeza - fs * 2.4 - bh);
-  const y = clamp(yb, H * 0.14, H * 0.8 - bh - 10);
+  const yb = Math.max(yMin, topCabeza - fs * 3.6 - bh);
+  const y = clamp(yb, yMin, Math.max(yMin, H * 0.8 - bh - 10));
   const mx = x + bw / 2, my = y + bh / 2;
   const colas = tipo === "piensa" ? [[0.4, 0.26], [0.65, 0.17]].map(([f, r], i) => { const px = mx + (anclaX - mx) * (1 - f * 0.1) * (0.55 + i * 0.25), py = y + bh + (topCabeza - fs - (y + bh)) * (0.3 + i * 0.4); return `<circle cx="${num(px)}" cy="${num(py)}" r="${num(fs * r * (3 - i))}" fill="#FFFFFF" ${trazo("", 4)}/>`; }).join("") : "";
   let caja: string;
@@ -378,7 +378,7 @@ export function svgFotograma(h: HistoriaDoodle, t: number, ancho: number, alto: 
   const { w: W, h: H } = LIENZO[h.formato];
   const { escena, local } = escenaEn(h, t);
   const porId = new Map(h.personajes.map((p) => [p.id, p]));
-  const escalaPers = Math.min(H * 0.4, W * 0.34) / 300;
+  const escalaPers = Math.min(H * 0.46, W * 0.4) / 300;
   const suelo = H * 0.86;
   const nombreFs = Math.min(W, H) * 0.03 / escalaPers;
   const hablando = escena.lineas.find((l) => local >= l.inicioSec && local < l.inicioSec + l.duracionSec);
@@ -395,7 +395,7 @@ export function svgFotograma(h: HistoriaDoodle, t: number, ancho: number, alto: 
   let globo = "";
   if (hablando) {
     const c = cabezas.get(hablando.personaje);
-    if (c) globo = globoSvg(hablando.texto, hablando.tipo, c.x, suelo - 305 * escalaPers, W, H, local - hablando.inicioSec, c.x);
+    if (c) globo = globoSvg(hablando.texto, hablando.tipo, c.x, suelo - 330 * escalaPers, W, H, local - hablando.inicioSec, c.x, escena.rotulo.trim() ? H * 0.2 : H * 0.05);
   }
   const fade = local < 0.25 ? `<rect width="${W}" height="${H}" fill="#FFFFFF" opacity="${num(1 - local / 0.25)}"/>` : "";
   const ancho2 = Math.max(2, Math.round(ancho)), alto2 = Math.max(2, Math.round(alto));

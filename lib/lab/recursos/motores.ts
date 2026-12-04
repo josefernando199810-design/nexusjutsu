@@ -134,7 +134,7 @@ export class GestorRecursos extends Arbitro {
   private get(id: string): Rec { const r = this.recs.get(id); if (!r) throw new Error(`Motor no registrado: «${id}».`); return r; }
 
   /** Concesión para un motor registrado; la carga ocurre al conceder. */
-  usar(motorId: string, t: { trabajoId?: string; tipo?: string; prioridad?: number; caducidadMs?: number; signal?: AbortSignal } = {}): Promise<ConcesionMotor> {
+  async usar(motorId: string, t: { trabajoId?: string; tipo?: string; prioridad?: number; caducidadMs?: number; signal?: AbortSignal } = {}): Promise<ConcesionMotor> {
     const def = this.get(motorId).def;
     const { signal, ...resto } = t;
     return this.adquirir({ ...resto, clase: def.clase === "pesado-gpu" ? "pesado" : "ligero", motor: motorId }, signal) as Promise<ConcesionMotor>;
@@ -212,7 +212,7 @@ export class GestorRecursos extends Arbitro {
     try { return rec.def.ocupado ? Boolean(await rec.def.ocupado()) : false; } catch { return true; } // ante la duda, no se libera
   }
 
-  private async liberarRec(rec: Rec, razon: string, o: { preventivo?: boolean } = {}): Promise<{ liberado: boolean; motivo: string }> {
+  private async liberarRec(rec: Rec, razon: string, o: { preventivo?: boolean; limpiarBloqueo?: boolean } = {}): Promise<{ liberado: boolean; motivo: string }> {
     const def = rec.def;
     if (rec.ops.size > 0) return { liberado: false, motivo: "tiene una operación activa; no se libera." };
     return this.serializar(rec, async () => {
@@ -223,7 +223,8 @@ export class GestorRecursos extends Arbitro {
       const t0 = this.reloj(); rec.transicion = "liberando";
       try {
         await def.liberar();
-        rec.cargado = false; rec.fallo = null; rec.mensaje = null;
+        rec.cargado = false;
+        if (rec.fallo !== "bloqueado" || o.limpiarBloqueo) { rec.fallo = null; rec.mensaje = null; } // «bloqueado» sigue visible hasta que alguien lo revise o se vuelva a cargar
         this.anotar({ motor: def.id, tipo: "liberando", motivo: razon, duracionMs: this.reloj() - t0, ok: true });
         return { liberado: true, motivo: razon };
       } catch (e) {
@@ -238,14 +239,14 @@ export class GestorRecursos extends Arbitro {
   async liberar(motorId: string): Promise<{ liberado: boolean; motivo: string }> {
     const rec = this.recs.get(motorId);
     if (!rec) return { liberado: false, motivo: `Motor no registrado: «${motorId}».` };
-    return this.liberarRec(rec, "Liberación manual.");
+    return this.liberarRec(rec, "Liberación manual.", { limpiarBloqueo: true });
   }
   /** Libera todo lo cargado que no se esté usando. */
   async liberarInactivos(): Promise<{ liberados: string[]; omitidos: { id: string; motivo: string }[] }> {
     const liberados: string[] = [], omitidos: { id: string; motivo: string }[] = [];
     for (const rec of this.recs.values()) {
       if (!rec.cargado && !rec.fallo) continue;
-      const r = await this.liberarRec(rec, "Liberación manual de lo inactivo.");
+      const r = await this.liberarRec(rec, "Liberación manual de lo inactivo.", { limpiarBloqueo: true });
       (r.liberado ? liberados : omitidos).push(...(r.liberado ? [rec.def.id] : [{ id: rec.def.id, motivo: r.motivo }]) as never[]);
     }
     return { liberados, omitidos };

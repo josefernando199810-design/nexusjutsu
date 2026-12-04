@@ -38,6 +38,6 @@ export function crearVigilancia(o: { mantenimiento: () => Promise<unknown> | unk
 /** Espera `p` como máximo `ms`; si vence, devuelve `{ vencio: true }` (la promesa original sigue sin ser esperada). */
 export async function conTope<T>(p: Promise<T>, ms: number): Promise<{ vencio: false; valor: T } | { vencio: true }> {
   let t: ReturnType<typeof setTimeout> | undefined;
-  const tope = new Promise<{ vencio: true }>((res) => { t = setTimeout(() => res({ vencio: true }), ms); (t as { unref?: () => void }).unref?.(); });
+  const tope = new Promise<{ vencio: true }>((res) => { t = setTimeout(() => res({ vencio: true }), ms); }); // sin unref: quien lo espera necesita que dispare
   try { return await Promise.race([p.then((valor) => ({ vencio: false as const, valor })), tope]); } finally { clearTimeout(t); }
 }

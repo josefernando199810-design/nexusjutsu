@@ -5,12 +5,18 @@
 //   POST /api/asistente/adjuntos?conversacion=<id>  subida binaria (x-nombre, content-type) → análisis local en segundo plano
 //   GET  /api/asistente/adjuntos/:id                estado, progreso y resumen del análisis
 //   POST /api/asistente/adjuntos/:id/retirar        retira un adjunto aún no enviado
+//   Memoria (solo la PROPIA; lo ajeno 404 también para la administración):
+//   GET|POST /api/asistente/memoria                 lista/busca (?q&tipo&estado&origen&activo) y alta (origen «usuario», confirmado)
+//   GET  /api/asistente/memoria/:id · POST …/editar|confirmar|activar|desactivar|eliminar
+//   GET  /api/asistente/experiencias                trabajos terminados medidos del propio usuario
+//   GET  /api/asistente/conocimiento?q=             búsqueda en la biblioteca de conocimiento (semántica o por palabras) · …/estado
+//   POST /api/asistente/conocimiento/reindexar      solo administración: reindexado incremental por hash de fragmento
 // El turno (POST /api/prompts/:id/turno) vive en paginas/prompts.ts y acepta `adjuntos` y `contexto`. Todo lo ajeno responde 404 (también a la
 // administración); los POST llevan CSRF (lo exige el servidor). Nada se ejecuta: los borradores siguen pidiendo confirmación.
 import { json, ErrorHttp } from "../nucleo/http.ts";
 import { actores, type Rutas } from "../servidor.ts";
 import { ChatError } from "../../prompts/conversaciones.ts";
-import { asistenteDe, capacidadesAsistente } from "./asistente-comun.ts";
+import { asistenteDe, capacidadesAsistente, eliminarRecuerdo, vistaExperiencia, vistaRecuerdo } from "./asistente-comun.ts";
 import { estadoDe } from "./prompts.ts";
 
 const MAX_CHATS = 200;
@@ -83,5 +89,39 @@ export function registrarAsistenteApi(r: Rutas) {
   r.post("/api/asistente/adjuntos/:id/retirar", async (p, c) => {
     await asistenteDe(c.s).adjuntos.retirar(actores(c.v.usuario!).chat, p.params.id);
     return json({ ok: true });
+  });
+
+  // ---- Memoria, experiencias y conocimiento ----
+  const mem = (c: Parameters<Parameters<Rutas["get"]>[1]>[1]) => ({ as: asistenteDe(c.s), a: actores(c.v.usuario!).chat });
+  r.get("/api/asistente/memoria", async (p, c) => {
+    const { as, a } = mem(c);
+    await as.sincronizar(a.id).catch(() => 0);
+    const activo = p.query.get("activo");
+    const lista = await as.memoria.listar(a, { q: p.query.get("q") ?? "", ...(p.query.get("tipo") ? { tipo: p.query.get("tipo")! } : {}), ...(p.query.get("estado") ? { estado: p.query.get("estado")! } : {}), ...(p.query.get("origen") ? { origen: p.query.get("origen")! } : {}), ...(activo === "true" || activo === "false" ? { activo: activo === "true" } : {}) });
+    return json({ recuerdos: lista.map(vistaRecuerdo), ...(await as.memoria.cuenta(a)) });
+  });
+  r.post("/api/asistente/memoria", async (p, c) => {
+    const { as, a } = mem(c);
+    const d = await p.json<{ tipo?: unknown; texto?: unknown; referencias?: unknown }>();
+    return json(vistaRecuerdo(await as.memoria.crearDelUsuario(a, { tipo: d?.tipo, texto: d?.texto, referencias: d?.referencias })), 201);
+  });
+  r.get("/api/asistente/memoria/:id", async (p, c) => { const { as, a } = mem(c); return json(vistaRecuerdo(await as.memoria.obtener(a, p.params.id))); });
+  r.post("/api/asistente/memoria/:id/editar", async (p, c) => { const { as, a } = mem(c); const d = await p.json<{ texto?: unknown; tipo?: unknown; referencias?: unknown }>(); return json(vistaRecuerdo(await as.memoria.editar(a, p.params.id, { texto: d?.texto, tipo: d?.tipo, referencias: d?.referencias }))); });
+  r.post("/api/asistente/memoria/:id/confirmar", async (p, c) => { const { as, a } = mem(c); return json(vistaRecuerdo(await as.memoria.confirmar(a, p.params.id))); });
+  r.post("/api/asistente/memoria/:id/activar", async (p, c) => { const { as, a } = mem(c); return json(vistaRecuerdo(await as.memoria.activar(a, p.params.id))); });
+  r.post("/api/asistente/memoria/:id/desactivar", async (p, c) => { const { as, a } = mem(c); return json(vistaRecuerdo(await as.memoria.desactivar(a, p.params.id))); });
+  r.post("/api/asistente/memoria/:id/eliminar", async (p, c) => { const { a } = mem(c); await eliminarRecuerdo(c.s, a, p.params.id); return json({ ok: true }); });
+  r.get("/api/asistente/experiencias", async (_p, c) => { const { as, a } = mem(c); await as.sincronizar(a.id).catch(() => 0); return json({ experiencias: (await as.experiencias.listar(a, 200)).map(vistaExperiencia) }); });
+  r.get("/api/asistente/conocimiento/estado", async (_p, c) => json(await asistenteDe(c.s).conocimiento.estado()));
+  r.get("/api/asistente/conocimiento", async (p, c) => {
+    const q = (p.query.get("q") ?? "").trim();
+    if (!q || q.length > 300) throw new ErrorHttp(400, "Escribe qué buscar (máximo 300 caracteres).");
+    return json(await asistenteDe(c.s).conocimiento.buscar(q, { limite: 6 }));
+  });
+  r.post("/api/asistente/conocimiento/reindexar", async (_p, c) => {
+    if (c.v.usuario!.rol !== "admin") throw new ErrorHttp(403, "Solo la administración puede reindexar la biblioteca.");
+    const k = asistenteDe(c.s).conocimiento;
+    const informe = await k.reindexar();
+    return json({ informe, embeddings: await k.completarEmbeddings().catch(() => null) });
   });
 }

@@ -86,3 +86,18 @@ export function motorDeHerramienta(herramienta: "historias" | "publicidad" | "cr
   }
   return decidirMotor(op, disp, tabla);
 }
+
+/**
+ * Motor del estilo «Doodle 2D» de Historias animadas. El dibujo es un SVG único: Remotion (Chromium) y ffmpeg (librsvg) lo
+ * rasterizan igual, así que ffmpeg es un equivalente real de la operación «composicion-capas» para este estilo.
+ * - "ffmpeg": ffmpeg (elección explícita).  - "remotion": Remotion o NO disponible con el motivo (nunca se cambia sin permiso).
+ * - "auto": Remotion si está; si no, ffmpeg DECLARÁNDOLO (`usoEquivalente` y `motivo` dicen qué se usa y por qué).
+ */
+export function motorDoodle(pedido: MotorPedido, disp: DisponibilidadMotores): DecisionMotor {
+  const op: Operacion = "composicion-capas";
+  if (pedido === "ffmpeg") return { operacion: op, motor: "ffmpeg", motivo: null, usoEquivalente: false, explicito: true };
+  if (disp.remotion) return { operacion: op, motor: "remotion", motivo: null, usoEquivalente: false, explicito: pedido === "remotion" };
+  const porQue = disp.motivoRemotion || "Remotion no está instalado.";
+  if (pedido === "remotion") return { operacion: op, motor: null, motivo: `Remotion no está disponible: ${porQue} No se sustituye por ffmpeg sin tu permiso: elige el motor ffmpeg o automático.`, usoEquivalente: false, explicito: true };
+  return { operacion: op, motor: "ffmpeg", motivo: `Remotion no está disponible (${porQue}); se usa ffmpeg con librsvg, que dibuja el mismo SVG del estilo Doodle.`, usoEquivalente: true, explicito: false };
+}

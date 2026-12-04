@@ -8,18 +8,19 @@ import { botonAccion, campoCsrf, insignia, pagina, pendiente, tarjeta } from "..
 import type { TrabajoFila } from "../nucleo/trabajos.ts";
 import { actores, volver, type Ctx, type Rutas } from "../servidor.ts";
 import {
-  AVISO_TTS, CAPACIDAD, ETIQUETA, LIMITES, PALETAS, PLANTILLAS_HISTORIA, PLANTILLAS_PUBLICIDAD,
+  AVISO_TTS, CAPACIDAD, PLANTILLAS_DOODLE, construirPlanDoodle, ETIQUETA, LIMITES, PALETAS, PLANTILLAS_HISTORIA, PLANTILLAS_PUBLICIDAD,
   PRESETS_CREATIVA, TIPO_TRABAJO, TRANSICIONES, construirPlan, normalizarParametros, type HerramientaMotion, type ParametrosMotion, type PlanMotion,
 } from "../ejecutores/motion.ts";
 import { contraste } from "../../motion/herramientas/paletas.ts";
 import { servirArchivo } from "../nucleo/archivo.ts";
 import { LICENCIA_REMOTION, detectarRemotion, type EstadoRemotion } from "../../motion/remotion/index.ts";
+import { EXPRESIONES, ACCIONES, EFECTOS, FONDOS, POSICIONES, PELOS, ACCESORIOS, PALETA_DOODLE, PIELES, COLORES_PELO, LIMITES_DOODLE, svgFotograma, leerGuionDoodle, escenaEn, type EntradaDoodle } from "../../motion/herramientas/doodle.ts";
 import { TARJETA_AUTOMATIZACION, registrarAutomatizacion } from "./motion-automatizacion.ts";
 
 type Valores = Record<string, string>;
 const HERRAMIENTAS: HerramientaMotion[] = ["historias", "publicidad", "creativa"];
 const DESCRIPCION: Record<HerramientaMotion, string> = {
-  historias: "Escenas con narración y diálogos de personajes, subtítulos animados, transiciones y una paleta de cuento. Las voces quedan pendientes de TTS.",
+  historias: "Escenas con narración y diálogos de personajes, subtítulos animados, transiciones y una paleta de cuento, o el estilo Doodle 2D con personajes dibujados en vectores (humor, romance y situaciones cotidianas). Las voces quedan pendientes de TTS.",
   publicidad: "Gancho, oferta y tarjeta final con logotipo, precio y llamada a la acción, en 9:16, 1:1 y 16:9 con zonas seguras.",
   creativa: "Tipografía cinética y formas animadas al ritmo (BPM) a partir de palabras o una frase.",
 };
@@ -67,17 +68,45 @@ const botones = (h: HerramientaMotion, ok: string | null) => `<div class="nx-acc
 const GUION_EJEMPLO = "# El bosque dormido\nnarrador: Una noche, el bosque guardaba silencio.\nLuna: ¿Quién anda ahí?\n---\n# La luz\nNico: Es solo una luciérnaga.\nnarrador: Y el bosque volvió a sonreír.";
 const PERSONAJES_EJEMPLO = "Luna #FFC857\nNico";
 
-function formHistorias(c: Ctx, v: Valores) {
+const esDoodle = (v: Valores) => v.estilo === "doodle";
+const ocultoSi = (cond: boolean) => (cond ? " hidden" : "");
+const lista = (l: readonly string[]) => l.join(", ");
+
+/** Sección «Doodle 2D» de Historias animadas: plantillas, personajes, guion con expresiones/acciones, motor y vista previa de un fotograma. */
+function formDoodle(v: Valores, r: EstadoRemotion) {
+  const plantillas = JSON.stringify(Object.values(PLANTILLAS_DOODLE).map((p) => ({ id: p.id, titulo: p.titulo, personajes: p.personajes, guion: p.guion })));
+  const def = PLANTILLAS_DOODLE.humor;
+  return `<div data-estilo="doodle" data-plantillas="${esc(plantillas)}"${ocultoSi(!esDoodle(v))}>
+<fieldset><legend>Doodle 2D</legend>
+<p class="nx-pequeno">Personajes minimalistas con contornos negros y colores planos, dibujados en SVG (sin modelos de vídeo). Se renderiza con Remotion si está disponible o con ffmpeg (librsvg). ${esc(AVISO_TTS)}</p>
+<div class="nx-fila">${selector(v, "dPlantilla", "Plantilla (rellena personajes y guion)", [...Object.values(PLANTILLAS_DOODLE).map((p): [string, string] => [p.id, p.nombre]), ["", "Personalizada"]], "humor")}
+${campo(v, "dFps", "Fotogramas por segundo", { tipo: "number", def: "12", extra: `min="${LIMITES_DOODLE.fps[0]}" max="${LIMITES_DOODLE.fps[1]}"`, ayuda: "12 da el aspecto de dibujo animado a saltos." })}</div>
+${area(v, "dPersonajes", `Personajes (uno por línea, hasta ${LIMITES_DOODLE.personajes})`, 3, { def: def.personajes, max: 1500, ayuda: `Nombre y, entre paréntesis y en cualquier orden, ropa (${Object.keys(PALETA_DOODLE).join(", ")} o #RRGGBB), peinado (${lista(PELOS)}), accesorio (${lista(ACCESORIOS.filter((x) => x !== "ninguno"))}), piel (${Object.keys(PIELES).join(", ")}) y pelo (${Object.keys(COLORES_PELO).join(", ")}).` })}
+${area(v, "dGuion", `Escenas (de 1 a ${LIMITES_DOODLE.escenas}; ${LIMITES_DOODLE.escenasPorDefecto} por defecto)`, 16, { def: def.guion, max: 12000, ayuda: `Separa las escenas con «---». «# Rótulo» pone un cartel arriba; «fondo: ${lista(FONDOS)}»; «duracion: 5». Cada personaje: «Ana (alegre, saltar, izquierda, corazon): ¡Hola!». Expresiones: ${lista(EXPRESIONES)}. Acciones: ${lista(ACCIONES)}. Posición: ${lista(POSICIONES)}. Efectos: ${lista(EFECTOS)}. «Ana piensa: …» y «Ana grita: …» cambian el globo. Máximo ${LIMITES_DOODLE.actoresPorEscena} personajes y ${LIMITES_DOODLE.lineasPorEscena} diálogos por escena; ${LIMITES_DOODLE.texto} caracteres por diálogo.` })}
+</fieldset>
+<fieldset><legend>Motor de render (Doodle)</legend>
+${selector(v, "motorDoodle", "Motor", [["auto", "Automático: Remotion si está disponible; si no, ffmpeg (se avisa)"], ["remotion", "Remotion + ffmpeg (si no está disponible, falla con el motivo)"], ["ffmpeg", "ffmpeg con librsvg"]], "auto")}
+<p class="nx-pequeno" data-remotion="${r.disponible ? "disponible" : "no-disponible"}">${esc(textoRemotion(r))} Nunca se cambia a otro motor en silencio.</p>
+<p class="nx-pequeno">${esc(LICENCIA_REMOTION)}</p></fieldset>
+<fieldset><legend>Vista previa de un fotograma</legend><div class="nx-fila">
+${campo(v, "dEscena", "Escena", { tipo: "number", def: "1", extra: `min="1" max="${LIMITES_DOODLE.escenas}"` })}${campo(v, "dSegundo", "Segundo dentro de la escena", { tipo: "number", def: "1.8", extra: 'min="0" max="12" step="0.1"' })}</div>
+<div class="nx-acciones"><button type="submit" class="nx-boton" formaction="${ruta("historias")}/fotograma">Ver fotograma</button></div></fieldset></div>`;
+}
+
+function formHistorias(c: Ctx, v: Valores, r: EstadoRemotion) {
   return `<fieldset><legend>Historia</legend>
 ${campo(v, "titulo", "Título de la historia", { max: LIMITES.titulo, def: "El bosque dormido", extra: "required" })}
-<div class="nx-fila">${selector(v, "plantilla", "Plantilla", Object.values(PLANTILLAS_HISTORIA).map((p) => [p.id, p.nombre]), "cuento", `data-paleta-de="plantilla"`)}${selector(v, "formato", "Formato", FORMATOS, "9:16")}${selector(v, "calidad", "Calidad", CALIDADES, "borrador")}</div>
+<div class="nx-fila">${selector(v, "estilo", "Estilo", [["", "Cuento (capas y subtítulos)"], ["doodle", "Doodle 2D (personajes dibujados)"]], "")}${selector(v, "formato", "Formato", FORMATOS, "9:16")}${selector(v, "calidad", "Calidad", CALIDADES, "borrador")}</div></fieldset>
+<div data-estilo="clasico"${ocultoSi(esDoodle(v))}><fieldset><legend>Cuento</legend>
+<div class="nx-fila">${selector(v, "plantilla", "Plantilla", Object.values(PLANTILLAS_HISTORIA).map((p) => [p.id, p.nombre]), "cuento", `data-paleta-de="plantilla"`)}</div>
 ${area(v, "personajes", "Personajes (uno por línea: Nombre y, si quieres, un color #RRGGBB)", 3, { def: PERSONAJES_EJEMPLO, max: 2000 })}
 ${area(v, "guion", "Escenas y diálogos", 10, { def: GUION_EJEMPLO, ayuda: `Separa las escenas con una línea «---». Una línea «# Título» da título a la escena. Cada línea es «Personaje: texto»; sin personaje o con «narrador:» habla el narrador. Máximo ${LIMITES.escenas} escenas y ${LIMITES.lineasPorEscena} líneas por escena.` })}</fieldset>
 <fieldset><legend>Ritmo y estilo</legend><div class="nx-fila">
 ${selector(v, "subtitulos", "Subtítulos", [["", "Según la plantilla"], ["ninguna", "Sin animación"], ["fundido", "Fundido"], ["karaoke", "Karaoke"]], "")}
 ${selector(v, "transicion", "Transición entre escenas", [["", "Según la plantilla"], ...TRANSICIONES_OP], "")}
 ${campo(v, "fps", "Fotogramas por segundo", { tipo: "number", def: "24", extra: 'min="1" max="60"' })}
-${campo(v, "pausa", "Pausa final por escena (s)", { tipo: "number", def: "0.5", extra: 'min="0" max="10" step="0.1"' })}</div></fieldset>
+${campo(v, "pausa", "Pausa final por escena (s)", { tipo: "number", def: "0.5", extra: 'min="0" max="10" step="0.1"' })}</div></fieldset></div>
+${formDoodle(v, r)}
 <fieldset><legend>Audio (opcional)</legend><p class="nx-pequeno">${esc(AVISO_TTS)}</p><div class="nx-fila">
 ${subida(v, "musicaId", "Música de fondo", "audio", "WAV, MP3, M4A u OGG. Se repite en bucle.")}${subida(v, "vozId", "Pista de voz propia", "audio", "Una grabación tuya; se mezcla sobre el vídeo.")}</div></fieldset>`;
 }
@@ -134,6 +163,12 @@ function leerHistorias(v: Valores): unknown {
   });
   return { titulo: v.titulo, formato: v.formato, fps: num(v.fps), plantilla: v.plantilla, subtitulos: v.subtitulos || undefined, transicion: v.transicion || undefined, personajes, escenas };
 }
+/** Estilo Doodle: del formulario a la entrada (lanza Error en español si el guion no se entiende). */
+function leerDoodle(v: Valores): EntradaDoodle {
+  const l = leerGuionDoodle(v.dPersonajes, v.dGuion);
+  if (!l.entrada) throw new Error(l.problemas.slice(0, 8).join(" "));
+  return { titulo: v.titulo, formato: v.formato as EntradaDoodle["formato"], fps: num(v.dFps), ...l.entrada };
+}
 function leerPublicidad(v: Valores): unknown {
   const d = [num(v.d1), num(v.d2), num(v.d3)];
   return {
@@ -146,7 +181,7 @@ function leerCreativa(v: Valores): unknown {
   return { frase: v.frase, formato: v.formato, fps: num(v.fps), duracionSec: num(v.duracion), paleta: v.paleta || undefined, estilo: v.estilo || undefined, preset: v.preset || undefined, bpm: num(v.bpm), palabrasPorPulso: num(v.ppp), formasN: num(v.formasN), semilla: num(v.semilla) };
 }
 const CAMPOS: Record<HerramientaMotion, string[]> = {
-  historias: ["titulo", "plantilla", "formato", "calidad", "personajes", "guion", "subtitulos", "transicion", "fps", "pausa", "musicaId", "vozId"],
+  historias: ["titulo", "estilo", "dPlantilla", "dFps", "dPersonajes", "dGuion", "motorDoodle", "dEscena", "dSegundo", "plantilla", "formato", "calidad", "personajes", "guion", "subtitulos", "transicion", "fps", "pausa", "musicaId", "vozId"],
   publicidad: ["marca", "producto", "eslogan", "oferta", "precio", "precioAnterior", "moneda", "cta", "tarjetaTexto", "tarjetaSub", "plantilla", "formato", "calidad", "motor", "variantes", "d1", "d2", "d3", "transicion", "fps", "logotipoId", "musicaId", "vozId"],
   creativa: ["frase", "formato", "calidad", "motor", "duracion", "fps", "preset", "estilo", "paleta", "bpm", "ppp", "formasN", "semilla", "musicaId"],
 };
@@ -156,6 +191,7 @@ function valoresDe(h: HerramientaMotion, f: URLSearchParams): Valores {
   return v;
 }
 function parametrosDe(h: HerramientaMotion, v: Valores): unknown {
+  if (h === "historias" && esDoodle(v)) return { herramienta: h, estilo: "doodle", entrada: leerDoodle(v), calidad: v.calidad, motor: v.motorDoodle || undefined, musicaId: v.musicaId || undefined, vozId: v.vozId || undefined };
   const entrada = h === "historias" ? leerHistorias(v) : h === "publicidad" ? leerPublicidad(v) : leerCreativa(v);
   return { herramienta: h, entrada, calidad: v.calidad, motor: v.motor || undefined, formato: v.formato, variantes: v.variantes === "1", logotipoId: v.logotipoId || undefined, musicaId: v.musicaId || undefined, vozId: v.vozId || undefined };
 }
@@ -193,6 +229,31 @@ function vistaPlan(plan: PlanMotion, h: HerramientaMotion) {
     ? `<h3>Pistas de voz</h3>${pendiente(AVISO_TTS)}<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th scope="col">Personaje</th><th scope="col">Texto</th><th scope="col">Inicio</th><th scope="col">Duración (estimada)</th><th scope="col">Estado</th></tr></thead><tbody>${plan.pistasVoz.slice(0, 80).map((x) => `<tr><td>${esc(x.personaje)}</td><td>${esc(x.texto.slice(0, 120))}</td><td>${seg(x.inicioSec)}</td><td>${seg(x.duracionSec)}</td><td>${insignia(x.estado, x.estado === "lista" ? "ok" : "pendiente")}</td></tr>`).join("")}</tbody></table></div>`
     : "";
   return tarjeta("Vista previa del plan", `<p>El plan es válido. Duración: ${seg(plan.duracionSec)}. Aún no se ha renderizado nada; pulsa «Renderizar» para encolarlo.</p>${bloques}<h3>Avisos</h3>${avisos}${voces}`);
+}
+
+/* ---------- Doodle 2D: plan y fotograma ---------- */
+type PlanDoodle = ReturnType<typeof construirPlanDoodle>;
+
+/** Fotograma real (el mismo SVG que usan ffmpeg y Remotion) como imagen de datos: un SVG en <img> no ejecuta nada. */
+function vistaFotograma(plan: PlanDoodle, escena: number, segundo: number) {
+  const h = plan.historia;
+  const i = Math.min(h.escenas.length, Math.max(1, Math.round(escena) || 1)) - 1;
+  const ini = h.escenas.slice(0, i).reduce((a, e) => a + e.duracionSec, 0);
+  const t = ini + Math.min(h.escenas[i].duracionSec, Math.max(0, Number.isFinite(segundo) ? segundo : 0));
+  const svg = svgFotograma(h, t, plan.ancho, plan.alto);
+  const { escena: e } = escenaEn(h, t);
+  const nombres = e.actores.map((a) => `${h.personajes.find((q) => q.id === a.personaje)?.nombre ?? ""} (${a.expresion})`).join(", ");
+  return tarjeta("Fotograma de muestra", `<figure class="mg-fotograma"><img class="nx-medio" width="${plan.ancho}" height="${plan.alto}" src="data:image/svg+xml;base64,${Buffer.from(svg, "utf8").toString("base64")}" alt="Fotograma de la escena ${i + 1} en el segundo ${(t - ini).toFixed(1)}: ${esc(nombres)}"><figcaption class="nx-pequeno">Escena ${i + 1}, segundo ${(t - ini).toFixed(1)} · ${plan.ancho}×${plan.alto} px · ${esc(nombres)}</figcaption></figure>`);
+}
+
+function vistaPlanDoodle(plan: PlanDoodle) {
+  const h = plan.historia;
+  const nombre = (id: string) => h.personajes.find((q) => q.id === id)?.nombre ?? id;
+  const filas = h.escenas.map((e, i) => `<tr><td>${i + 1}</td><td>${esc(e.fondo)}</td><td>${seg(e.duracionSec)}</td><td>${esc(e.actores.map((a) => `${nombre(a.personaje)}: ${a.expresion}, ${a.accion}`).join(" · "))}</td><td>${esc(e.lineas.map((l) => `${nombre(l.personaje)}: ${l.texto}`).join(" / ").slice(0, 200))}</td></tr>`).join("");
+  const avisos = plan.avisos.length ? `<ul>${plan.avisos.map((a) => `<li>${esc(a)}</li>`).join("")}</ul>` : `<p class="nx-pequeno">Sin avisos.</p>`;
+  return tarjeta("Vista previa del plan (Doodle 2D)", `<p>El plan es válido: ${h.escenas.length} escenas, ${seg(plan.duracionSec)}, ${plan.ancho}×${plan.alto} px a ${plan.fps} fps. Aún no se ha renderizado nada; pulsa «Renderizar» para encolarlo.</p>
+<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th scope="col">N.º</th><th scope="col">Fondo</th><th scope="col">Duración</th><th scope="col">Personajes (expresión, acción)</th><th scope="col">Diálogo</th></tr></thead><tbody>${filas}</tbody></table></div>
+<h3>Avisos</h3>${avisos}`) + vistaFotograma(plan, 1, 1.8);
 }
 
 /* ---------- trabajos ---------- */
@@ -239,13 +300,14 @@ ${selector(v, "motor", "Motor", [["", "ffmpeg (render actual)"], ["remotion", "R
 
 async function paginaHerramienta(c: Ctx, h: HerramientaMotion, v: Valores, extra = "", estado = 200) {
   const motivo = await estadoEjecutor(c, h);
-  const form = h === "historias" ? formHistorias(c, v) : h === "publicidad" ? formPublicidad(c, v) : formCreativa(c, v);
+  const remotionEstado = await detectarRemotion();
+  const form = h === "historias" ? formHistorias(c, v, remotionEstado) : h === "publicidad" ? formPublicidad(c, v) : formCreativa(c, v);
   const paletas = h === "historias" ? vistaPaletas(Object.values(PLANTILLAS_HISTORIA).map((p) => p.paleta), Object.fromEntries(Object.values(PLANTILLAS_HISTORIA).map((p) => [p.paleta, p.nombre])))
     : h === "publicidad" ? vistaPaletas(Object.values(PLANTILLAS_PUBLICIDAD).map((p) => p.paleta), Object.fromEntries(Object.values(PLANTILLAS_PUBLICIDAD).map((p) => [p.paleta, p.nombre])))
     : vistaPaletas(Object.keys(PALETAS));
   const cuerpo = `${HEAD}${motivo ? pendiente(`El render no está disponible ahora: ${motivo}`, "Puedes preparar y previsualizar el plan; los trabajos quedarán «pendiente de validación» hasta que el sistema cumpla los requisitos.") : ""}
 <p class="nx-texto-2">${esc(DESCRIPCION[h])}</p>${extra}
-<form method="post" action="${ruta(h)}/renderizar" class="nx-form mg-form" autocomplete="off">${campoCsrf(c.v)}${form}${h === "historias" ? "" : bloqueMotor(v, await detectarRemotion())}${botones(h, null)}</form>
+<form method="post" action="${ruta(h)}/renderizar" class="nx-form mg-form" autocomplete="off">${campoCsrf(c.v)}${form}${h === "historias" ? "" : bloqueMotor(v, remotionEstado)}${botones(h, null)}</form>
 ${tarjeta("Paletas y contraste", paletas)}${await panelTrabajos(c, h)}`;
   return pagina(c.v, { titulo: ETIQUETA[h], activa: ACTIVA[h], cuerpo, estado });
 }
@@ -272,8 +334,16 @@ function ligadura(r: Rutas, h: HerramientaMotion) {
     const { v, p, fallo } = await preparar(c, h);
     if (!p) return paginaHerramienta(c, h, v, errores([fallo ?? "Datos no válidos."]), 400);
     try {
+      if (p.estilo === "doodle") return await paginaHerramienta(c, h, v, vistaPlanDoodle(construirPlanDoodle(p)));
       return await paginaHerramienta(c, h, v, vistaPlan(construirPlan(p, "/logotipo-pendiente.png"), h));
     } catch (e) { return paginaHerramienta(c, h, v, errores([(e as Error).message]), 400); }
+  });
+  if (h === "historias") r.post(`${ruta(h)}/fotograma`, async (_p, c) => {
+    const { v, p, fallo } = await preparar(c, h);
+    if (!esDoodle(v)) return paginaHerramienta(c, h, v, errores(["La vista previa de un fotograma es del estilo Doodle 2D: elige ese estilo."]), 400);
+    if (!p) return paginaHerramienta(c, h, v, errores([fallo ?? "Datos no válidos."]), 400);
+    try { return await paginaHerramienta(c, h, v, vistaFotograma(construirPlanDoodle(p), Number(v.dEscena), Number(v.dSegundo))); }
+    catch (e) { return paginaHerramienta(c, h, v, errores([(e as Error).message]), 400); }
   });
   r.post(`${ruta(h)}/renderizar`, async (_p, c) => {
     const { v, p, fallo } = await preparar(c, h);

@@ -165,7 +165,7 @@ export async function estadoGestor(g: GestorTolerante | null): Promise<{ estado:
   } catch (error) { return { estado: null, error: `No se pudo leer el gestor de recursos: ${error instanceof Error ? error.message : String(error)}` }; }
 }
 
-const ESTADOS_ACTIVOS = /cargad|ocupad|en-uso|activ|ejecut|cargando/i;
+const ESTADOS_ACTIVOS = /^(cargado|cargando|en-uso|ocupado|activo|ejecutando)$/i;
 const ESTADOS_BLOQUEADOS = /bloquead|error|fall/i;
 const RE_MEMORIA = /\boom\b|out of memory|memoria insuficiente|sin memoria|falta de memoria|cuda error.*memory|vram.*(agot|insuf)/i;
 const aMs = (t: unknown): number | null => (typeof t === "number" && Number.isFinite(t) ? t : typeof t === "string" && !Number.isNaN(Date.parse(t)) ? Date.parse(t) : null);
@@ -209,7 +209,7 @@ export type DepsSupervisor = {
   fsSensor?: FsSensor; raizSys?: string; tempCpuExterna?: () => Promise<number | null>;
   gestor: () => GestorTolerante | null;
   ubicaciones: () => Promise<UbicacionSensor[]>;
-  gpuNombre?: () => Promise<string | null> | string | null;
+  gpuNombre?: (() => Promise<string | null> | string | null) | string | null;
   erroresExtra?: () => Promise<ErrorMemoria[]> | ErrorMemoria[];
   umbrales?: () => Partial<Record<(typeof CLAVES_UMBRALES)[number], unknown>>;
   ahora?: () => number; dormir?: (ms: number) => Promise<void>;
@@ -242,7 +242,7 @@ export function crearSupervisor(d: DepsSupervisor) {
       leerTempCpu({ plataforma, fs: d.fsSensor, raizSys: d.raizSys, externo: d.tempCpuExterna }),
       cargaCpu(),
       d.ubicaciones().catch(() => [] as UbicacionSensor[]),
-      Promise.resolve(d.gpuNombre?.() ?? null).catch(() => null),
+      Promise.resolve(typeof d.gpuNombre === "function" ? d.gpuNombre() : d.gpuNombre ?? null).catch(() => null),
     ]);
     const g = smi.v;
     const fuenteGpu = "nvidia-smi";

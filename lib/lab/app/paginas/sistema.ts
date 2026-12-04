@@ -10,12 +10,13 @@ import { cpus, freemem, loadavg, platform, totalmem } from "node:os";
 import { isAbsolute } from "node:path";
 import { buildSnapshot, type MemorySnapshot } from "../../recursos/snapshot.ts";
 import { estimatedProfileFor, profileLabel, profileLevelRange, type ProfileName, type ResolvedProfile } from "../../recursos/perfiles.ts";
-import { ErrorHttp, esc, redirigir, type Respuesta } from "../nucleo/http.ts";
+import { ErrorHttp, esc, html, json, redirigir, type Respuesta } from "../nucleo/http.ts";
 import { botonAccion, cookieFlash, fecha, formulario, insignia, pagina, pendiente, tarjeta } from "../nucleo/plantilla.ts";
 import { actores, cookieSesionBorrada, volver, type Ctx, type Rutas } from "../servidor.ts";
 import { tablaMotor } from "./inicio.ts";
 import { catalogoDeSerie } from "../../motores/catalogo.ts";
 import { guardarRaicesAdicionales, raicesAdicionales } from "./modelos.ts";
+import { ejecutarPlanLimpieza, estadoPanel, guardarConfigRecursos, htmlBloqueVivo, htmlConfigRecursos, htmlPerfilHardware, htmlPlanLimpieza, htmlResumenLimpieza, jsonEstado, liberarInactivos, liberarMotor, planLimpieza } from "./recursos-panel.ts";
 import { crearClienteOllama, esUrlOllama, MODELO_OLLAMA_POR_DEFECTO, URL_OLLAMA_POR_DEFECTO } from "../../asistente/ollama.ts";
 
 const PERFILES: ProfileName[] = ["automatico", "maxima-calidad-segura", "equilibrado", "economico"];
@@ -87,6 +88,7 @@ ${admin ? `<div class="nx-acciones"><button type="submit" class="nx-boton nx-bot
 ${tarjeta("Ajustes del motor", admin ? formulario(c.v, "/configuracion", campos) : `<div>${campos}</div>`)}
 ${await tarjetaAsistente(c, aj.llmUrl, aj.llmModelo)}
 ${tarjeta("Perfiles de recursos", perfiles)}
+${await htmlConfigRecursos(c, admin)}
 ${tarjeta("Estado del motor", `${tablaMotor(estado)}<p class="nx-texto-2 nx-pequeno">Comprobado ${esc(fecha(estado.comprobadoEn))}. Las direcciones solo pueden ser locales (127.0.0.1).</p>${comprobar}`)}
 ${tarjeta("Cambiar mi contraseña", formulario(c.v, "/configuracion/contrasena", `<div class="nx-form">
 <label>Contraseña actual <input name="actual" type="password" required autocomplete="current-password" maxlength="200"></label>
@@ -158,7 +160,13 @@ ${estado.comfy.ok ? `<li>Dispositivos de ComfyUI: ${estado.comfy.dispositivos.le
     ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th scope="col">Tipo de trabajo</th><th scope="col">Estado</th><th scope="col">Motivo</th></tr></thead><tbody>${tipos.map(([t, m]) => `<tr><td>${esc(t)}</td><td>${m === null ? insignia("Disponible", "ok") : insignia("Pendiente de validación", "aviso")}</td><td>${esc(m ?? "—")}</td></tr>`).join("")}</tbody></table></div>`
     : `<p class="nx-vacio-grande">No hay ejecutores registrados.</p>`;
   const explicacion = pendiente("«Pendiente de validación» significa que ese tipo de trabajo necesita ComfyUI en marcha, una GPU y modelos instalados, y aquí no se ha podido comprobar que existan.", "La cola no inventa resultados: guarda el trabajo y lo deja en espera. Cuando el motor esté disponible puedes reintentarlo desde la cola. Nada de lo que depende de la GPU se ha validado todavía en el PC con la RTX 5070 Ti.");
+  const admin = u.rol === "admin";
+  const panel = admin ? `<link rel="stylesheet" href="/estatico/recursos.css"><script src="/estatico/recursos.js" defer></script>
+<div id="rec-vivo" data-url="/recursos/vivo" data-cada-ms="5000">${await htmlBloqueVivo(c)}</div>
+${await htmlPerfilHardware(c)}
+${htmlResumenLimpieza(c, estadoPanel(c).ajustes.limpieza)}` : "";
   const cuerpo = `${explicacion}
+${panel}
 <div class="nx-rejilla nx-rejilla--2">
 ${tarjeta("Equipo", equipo)}
 ${tarjeta("Motor", `${tablaMotor(estado)}<p class="nx-texto-2 nx-pequeno">Comprobado ${esc(fecha(estado.comprobadoEn))}.</p>`)}
@@ -251,6 +259,36 @@ export function registrar(r: Rutas) {
   });
 
   r.get("/recursos", (_p, c) => paginaRecursos(c));
+  r.get("/recursos/vivo", async (_p, c) => (esAdmin(c) ? html(await htmlBloqueVivo(c)) : noEncontrado(c)));
+  r.get("/api/recursos/estado", async (_p, c) => { if (!esAdmin(c)) throw new ErrorHttp(403, "Solo la administración puede ver el estado de los recursos."); return json(await jsonEstado(c)); });
+  r.post("/recursos/liberar", async (p, c) => {
+    if (!esAdmin(c)) throw new ErrorHttp(403, "Solo la administración puede liberar motores.");
+    const r = await liberarMotor(c, campo(await p.formulario(), "motor", 120));
+    return volver("/recursos", r.ok ? "ok" : "aviso", r.texto);
+  });
+  r.post("/recursos/liberar-inactivos", async (_p, c) => {
+    if (!esAdmin(c)) throw new ErrorHttp(403, "Solo la administración puede liberar motores.");
+    const r = await liberarInactivos(c);
+    return volver("/recursos", r.ok ? "ok" : "aviso", r.texto);
+  });
+  r.get("/recursos/limpieza", async (_p, c) => {
+    if (!esAdmin(c)) return noEncontrado(c);
+    const plan = await planLimpieza(c);
+    return pagina(c.v, { titulo: "Limpieza de temporales", activa: "recursos", cuerpo: `<link rel="stylesheet" href="/estatico/recursos.css">${htmlPlanLimpieza(c, plan, estadoPanel(c).ajustes.limpieza)}` });
+  });
+  r.post("/recursos/limpieza/ejecutar", async (p, c) => {
+    if (!esAdmin(c)) throw new ErrorHttp(403, "Solo la administración puede limpiar.");
+    const f = await p.formulario();
+    if (f.get("confirmo") !== "1") return volver("/recursos/limpieza", "error", "Marca la confirmación para borrar.");
+    const res = await ejecutarPlanLimpieza(c, campo(f, "huella", 70));
+    if (!res.ok) return volver("/recursos/limpieza", "error", res.motivo);
+    return volver("/recursos/limpieza", res.omitidos.length ? "aviso" : "ok", `Limpieza hecha: ${res.borrados} elemento(s), ${mb(res.bytesLiberados / 1048576)} liberados.${res.omitidos.length ? ` Omitidos: ${res.omitidos.length}.` : ""}`);
+  });
+  r.post("/configuracion/recursos", async (p, c) => {
+    if (!esAdmin(c)) throw new ErrorHttp(403, "Solo la administración puede cambiar estos ajustes.");
+    const res = await guardarConfigRecursos(c, await p.formulario());
+    return volver("/configuracion", res.ok ? "ok" : "aviso", res.mensajes.join(" ").slice(0, 380));
+  });
 
   r.get("/usuarios", (_p, c) => (esAdmin(c) ? paginaUsuarios(c) : noEncontrado(c)));
   r.post("/usuarios/crear", async (p, c) => {

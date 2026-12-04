@@ -27,7 +27,9 @@ export type ActorMemoria = { id: string; rol?: "admin" | "guest" };
 
 export class ErrorMemoria extends Error {
   estado: number;
-  constructor(estado: number, mensaje: string) { super(mensaje); this.name = "ErrorMemoria"; this.estado = estado; }
+  /** Código que entiende `estadoDeError` del servidor del laboratorio (404/400/409). */
+  codigo: "no_encontrado" | "invalido" | "estado";
+  constructor(estado: number, mensaje: string) { super(mensaje); this.name = "ErrorMemoria"; this.estado = estado; this.codigo = estado === 404 ? "no_encontrado" : estado === 409 ? "estado" : "invalido"; }
 }
 export const MAX_TEXTO_RECUERDO = 1000;
 export const MAX_RECUERDOS_POR_USUARIO = 2000;
@@ -133,6 +135,8 @@ export function crearMemoria(deps: { almacen: Almacen<Recuerdo>; ahora?: () => D
         return (await almacen.update(id, { ...parche, actualizadoEn: ahora() }))!;
       });
     },
+    /** Uso interno de experiencias/: actualiza el texto de un recuerdo MEDIDO cuando el trabajo cambia de resultado (p. ej. reintento). */
+    actualizarMedido: (a: ActorMemoria, id: string, d: { tipo: TipoRecuerdo; texto: string }) => serie(async () => { const r = await propio(a, id); if (r.origen !== "experiencia") throw new ErrorMemoria(400, "Solo se actualizan recuerdos medidos."); return (await almacen.update(id, { tipo: d.tipo, texto: validarTexto(d.texto), actualizadoEn: ahora() }))!; }),
     /** Solo el usuario (la ruta HTTP) confirma: pasa a «confirmado» y se activa. */
     confirmar: (a: ActorMemoria, id: string) => serie(async () => { await propio(a, id); const t = ahora(); return (await almacen.update(id, { estado: "confirmado", activo: true, confirmadoEn: t, actualizadoEn: t }))!; }),
     activar: (a: ActorMemoria, id: string) => serie(async () => { await propio(a, id); return (await almacen.update(id, { activo: true, actualizadoEn: ahora() }))!; }),
