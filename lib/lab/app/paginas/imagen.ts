@@ -81,7 +81,7 @@ ${imgs ? `<div class="img-minis">${imgs}</div>` : ""}<p class="nx-pequeno"><a hr
 
 // ------------------------------------------------------------------ CREAR
 const ROLES: ReferenceRole[] = ["personaje", "estilo", "pose", "objeto", "fondo", "otro"];
-const ASPECTOS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"];
+export const ASPECTOS = ["1:1", "4:3", "3:4", "16:9", "9:16", "3:2", "2:3", "21:9"];
 const RANURAS = 4;
 type ValoresCrear = { prompt: string; negativo: string; estilo: string; calidad: string; aspecto: string; variantes: string; semilla: string; pasos: string; cfg: string; refs: { id: string; rol: string }[] };
 const valoresIniciales = (): ValoresCrear => ({ prompt: "", negativo: "", estilo: "Auto", calidad: "Normal", aspecto: "1:1", variantes: "1", semilla: "", pasos: "25", cfg: "7", refs: [] });
@@ -90,6 +90,35 @@ const leerValores = (f: URLSearchParams): ValoresCrear => ({
   variantes: val(f, "variantes", 4), semilla: val(f, "semilla", 20), pasos: val(f, "pasos", 4) || "25", cfg: val(f, "cfg", 5) || "7",
   refs: Array.from({ length: RANURAS }, (_, i) => ({ id: val(f, `ref${i + 1}`, 64).trim(), rol: val(f, `rol${i + 1}`, 12) || "otro" })).filter((r) => r.id),
 });
+
+const ESTILOS_CREAR = ["Auto", "Live Action", "Anime 2.5D", "Animación 3D"];
+const CALIDADES_CREAR = ["Normal", "Medio", "Ultra"];
+/**
+ * Prellenado por parámetros de consulta (botón «Usar en Crear imagen» del asistente). Sin estado global; los valores se VALIDAN aquí:
+ * un valor fuera de rango o desconocido se descarta (queda el predeterminado) y se informa. Solo se aceptan estas claves.
+ */
+export function prellenadoCrearImagen(q: URLSearchParams): { v: ValoresCrear; errores: string[]; usado: boolean } {
+  const v = valoresIniciales();
+  const claves = ["prompt", "negativo", "estilo", "calidad", "aspecto", "pasos", "cfg"];
+  if (!claves.some((k) => q.has(k))) return { v, errores: [], usado: false };
+  const errores: string[] = [];
+  const g = (k: string) => q.get(k);
+  const p = g("prompt");
+  if (p !== null) { if (p.length > 4000) errores.push("La descripción propuesta supera los 4000 caracteres: no se prellenó."); else v.prompt = p; }
+  const n = g("negativo");
+  if (n !== null) { if (n.length > 2000) errores.push("El prompt negativo propuesto supera los 2000 caracteres: no se prellenó."); else v.negativo = n; }
+  const e = g("estilo");
+  if (e !== null) { if (ESTILOS_CREAR.includes(e)) v.estilo = e; else errores.push("El estilo propuesto no es válido: se dejó «Auto»."); }
+  const ca = g("calidad");
+  if (ca !== null) { if (CALIDADES_CREAR.includes(ca)) v.calidad = ca; else errores.push("La calidad propuesta no es válida: se dejó «Normal»."); }
+  const a = g("aspecto");
+  if (a !== null) { if (ASPECTOS.includes(a)) v.aspecto = a; else errores.push("La relación de aspecto propuesta no es válida: se dejó «1:1»."); }
+  const pa = g("pasos");
+  if (pa !== null) { const x = Number(pa); if (/^\d{1,3}$/.test(pa) && x >= 1 && x <= 150) v.pasos = String(x); else errores.push("Los pasos propuestos están fuera de rango (1–150): se dejó 25."); }
+  const cf = g("cfg");
+  if (cf !== null) { const x = Number(cf); if (/^\d{1,2}(\.\d)?$/.test(cf) && x >= 1 && x <= 30) v.cfg = String(x); else errores.push("La guía (CFG) propuesta está fuera de rango (1–30): se dejó 7."); }
+  return { v, errores, usado: true };
+}
 
 type Calculo = {
   v: ValoresCrear; errores: string[]; req: ImageRequest | null; sel: PlanSeleccion | null; plan: PlanCrear | null; semillaBase: number;
@@ -150,7 +179,7 @@ function vistaPlan(r: Calculo): string {
   return `<section aria-label="Resultado del plan">${nx}${extra}</section>`;
 }
 
-async function vistaCrear(c: Ctx, v: ValoresCrear, calculo: Calculo | null, errores: string[] = [], estado = 200) {
+async function vistaCrear(c: Ctx, v: ValoresCrear, calculo: Calculo | null, errores: string[] = [], estado = 200, nota = "") {
   const cap = c.v.capacidades["crear-imagen"];
   const aviso = cap ? pendiente(cap, "«Generar» encola igualmente: el trabajo quedará pendiente de validación hasta que ComfyUI y un modelo estén listos (se reintenta desde la cola).") : "";
   const sel = (nombre: string, etiqueta: string, ops: string[], valor: string) => renderToStaticMarkup(h(NxSelector, { nombre, etiqueta, opciones: ops.map((o) => ({ valor: o, etiqueta: o })), valor }));
@@ -172,7 +201,7 @@ ${sel("calidad", "Calidad", ["Normal", "Medio", "Ultra"], v.calidad)}
 <div class="nx-acciones"><button type="submit" class="nx-boton">Ver plan</button><button type="submit" class="nx-boton nx-boton--primario" formaction="/crear-imagen/generar">Generar</button></div></div>`);
   const trabajos = (await c.s.trabajos.listar(actores(c.v.usuario!).trabajos)).filter((t) => t.tipo === "crear-imagen").slice(0, 6);
   const err = errores.length ? `<ul class="nx-errores" role="alert">${errores.map((e) => `<li>${esc(e)}</li>`).join("")}</ul>` : "";
-  const cuerpo = `${CSS_JS}${aviso}${err}<div class="nx-rejilla--2"><div>${tarjeta("Nueva imagen", form)}${calculo?.sel ? tarjeta("Plan", vistaPlan(calculo)) : ""}</div>
+  const cuerpo = `${CSS_JS}${aviso}${nota}${err}<div class="nx-rejilla--2"><div>${tarjeta("Nueva imagen", form)}${calculo?.sel ? tarjeta("Plan", vistaPlan(calculo)) : ""}</div>
 <div>${tarjeta("Mis últimas creaciones", trabajos.length ? trabajos.map((t) => tarjetaTrabajo(t, true)).join("") : `<p class="nx-texto-2">Aún no has creado imágenes.</p>`)}</div></div>`;
   return pagina(c.v, { titulo: "Crear imagen", activa: "crear-imagen", cuerpo, estado });
 }
@@ -339,7 +368,10 @@ const MIME_EXT: Record<string, string> = { png: "image/png", jpg: "image/jpeg", 
 
 export function registrar(r: Rutas) {
   // ---- Crear
-  r.get("/crear-imagen", (_p, c) => vistaCrear(c, valoresIniciales(), null));
+  r.get("/crear-imagen", (p, c) => {
+    const pre = prellenadoCrearImagen(p.query);
+    return vistaCrear(c, pre.v, null, pre.errores, 200, pre.usado ? `<p class="nx-pequeno" role="status">Formulario prellenado con la sugerencia del asistente. Revísalo antes de generar: nada se ha encolado.</p>` : "");
+  });
   r.post("/crear-imagen/plan", async (p, c) => {
     const calc = await calcular(c, await p.formulario());
     return vistaCrear(c, calc.v, calc.sel ? calc : null, calc.errores, calc.errores.length ? 400 : 200);

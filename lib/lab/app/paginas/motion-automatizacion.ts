@@ -7,7 +7,11 @@
 // con el render real de ffmpeg; los de IA/voz/3D salen bloqueados con su motivo y NO se simulan; nada se publica.
 // Editor visual (arrastrar nodos): no existe en el laboratorio (sin React); ver docs/lab/investigacion/MOTION_NODOS.md.
 // El borrado de usuario limpia esta tabla (ejecutores/motion-limpieza.ts, llamado desde paginas/sistema.ts).
-// Sin verificar: muchos flujos a la vez.
+// Edición de parámetros de nodo (T14): en el detalle del flujo propio, un formulario por nodo editable (Guion, Publicidad por campos
+// marca/producto/precio/cta…, Estilo, Efectos, Exportación…) validado por lib/lab/motion/flujos/edicion.ts y guardado con guardarFlujo
+// (ruta POST .../flujo/:id/nodo/:nid, solo dueño). Muestra además el `informe-flujo.json` del último trabajo `motion-flujo` del dueño.
+// Sin verificar: muchos flujos a la vez; dos pestañas editando el mismo flujo a la vez (gana la última escritura).
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { esc, ErrorHttp } from "../nucleo/http.ts";
 import { crearAlmacenArchivo } from "../nucleo/almacen.ts";
@@ -16,8 +20,9 @@ import { actores, volver, type Ctx, type Rutas } from "../servidor.ts";
 import { TIPO_FLUJO } from "../ejecutores/motion-flujo.ts";
 import { LIMITES } from "../ejecutores/motion.ts";
 import {
+  aplicarEdicion, camposEditables, nodoEditable, ErrorFlujo,
   cargarFlujo, duplicarFlujo, guardarFlujo, planificar, proponerFlujo, tipoNodo,
-  type Flujo, type HerramientaFlujo, type PlanFlujo,
+  type CampoEditable, type Flujo, type HerramientaFlujo, type PlanFlujo,
 } from "../../motion/flujos/index.ts";
 
 type FilaFlujo = { id: string; ownerId: string; nombre: string; json: string; actualizadoEn: string };
@@ -76,6 +81,60 @@ function leerEntrada(f: URLSearchParams) {
   return { descripcion: String(f.get("descripcion") ?? ""), herramienta: herramienta as HerramientaFlujo, nombre: String(f.get("nombre") ?? "").slice(0, 120) };
 }
 
+
+// ---- Edición de nodos e informe del último trabajo ---------------------------------------------------------------------
+function campoHtml(nodoId: string, c: CampoEditable): string {
+  const id = `ed-${nodoId}-${c.id}`;
+  const ayuda = c.ayuda ? `<span class="nx-ayuda">${esc(c.ayuda)}</span>` : "";
+  const req = c.requerido ? " required" : "";
+  if (c.tipo === "opcion") return `<label for="${esc(id)}">${esc(c.etiqueta)}<select id="${esc(id)}" name="${esc(c.id)}">${(c.opciones ?? []).map((o) => `<option value="${esc(o)}"${o === c.valor ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
+  if (c.tipo === "area") return `<label for="${esc(id)}">${esc(c.etiqueta)}<textarea id="${esc(id)}" name="${esc(c.id)}" rows="6" maxlength="${c.max}"${req}>${esc(c.valor)}</textarea>${ayuda}</label>`;
+  return `<label for="${esc(id)}">${esc(c.etiqueta)}<input id="${esc(id)}" name="${esc(c.id)}" value="${esc(c.valor)}" maxlength="${c.max}"${req}>${ayuda}</label>`;
+}
+
+function panelEdicion(c: Ctx, f: Flujo, flujoId: string): string {
+  const forms = f.nodos.filter(nodoEditable).map((n) => {
+    const campos = camposEditables(f, n.id);
+    const def = tipoNodo(n.tipo)!;
+    const pub = f.herramienta === "publicidad" && n.tipo === "guion";
+    return `<details class="au-edicion"><summary>${esc(def.etiqueta)} <span class="nx-pequeno">(${esc(n.id)}${pub ? " · datos de la publicidad" : ""})</span></summary>
+<form method="post" action="${BASE}/flujo/${esc(flujoId)}/nodo/${esc(n.id)}" class="nx-form">${campoCsrf(c.v)}${campos.map((x) => campoHtml(n.id, x)).join("")}
+<div class="nx-acciones"><button type="submit" class="nx-boton">Guardar ${esc(def.etiqueta)}</button></div></form></details>`;
+  }).join("");
+  return tarjeta("Editar parámetros de los nodos", forms ? `<p class="nx-pequeno">Los cambios se validan y se guardan en tu flujo; no ejecutan nada. El estado de cada nodo se recalcula al guardar.</p>${forms}` : `<p class="nx-pequeno">Este flujo no tiene nodos editables.</p>`);
+}
+
+type InformeVista = { nombre: string; nodos: { etiqueta: string; estado: string; detalle: string }[]; avisos: string[]; sinRender: string | null };
+const t = (v: unknown, n: number) => (typeof v === "string" ? v.slice(0, n) : "");
+function leerInforme(texto: string, flujoId: string): InformeVista | null {
+  let o: any;
+  try { o = JSON.parse(texto); } catch { return null; }
+  if (!o || typeof o !== "object" || o.flujoId !== flujoId || !Array.isArray(o.nodos)) return null;
+  return {
+    nombre: t(o.nombre, 120),
+    nodos: o.nodos.slice(0, 100).filter((x: unknown) => x && typeof x === "object").map((x: any) => ({ etiqueta: t(x.etiqueta, 80) || t(x.tipo, 40), estado: t(x.estado, 20), detalle: t(x.detalle, 600) })),
+    avisos: (Array.isArray(o.avisos) ? o.avisos : []).slice(0, 30).map((a: unknown) => t(a, 400)),
+    sinRender: typeof o.sinRender === "string" ? o.sinRender.slice(0, 600) : null,
+  };
+}
+const TONO_PASO: Record<string, "ok" | "pendiente" | "info"> = { ejecutado: "ok", bloqueado: "pendiente", contexto: "info", omitido: "info" };
+
+/** Informe del último trabajo `motion-flujo` COMPLETADO del dueño para este flujo (null si no hay ninguno). */
+async function informeUltimo(c: Ctx, fila: FilaFlujo): Promise<string | null> {
+  const actor = actores(c.v.usuario!).trabajos;
+  const ultimo = (await c.s.trabajos.listar(actor)).find((j) => j.ownerId === c.v.usuario!.id && j.tipo === TIPO_FLUJO && (j.parametros as { flujoId?: unknown } | null)?.flujoId === fila.id && j.salidas.some((s) => s.nombre === "informe-flujo.json"));
+  if (!ultimo) return null;
+  const ruta = await c.s.trabajos.rutaSalida(actor, ultimo.id, "informe-flujo.json").catch(() => null);
+  if (!ruta) return null;
+  let inf: InformeVista | null = null;
+  try { if ((await stat(ruta.ruta)).size <= 1_000_000) inf = leerInforme(await readFile(ruta.ruta, "utf8"), fila.id); } catch { /* sin informe legible */ }
+  if (!inf) return null;
+  const filas = inf.nodos.map((n) => `<tr><th scope="row">${esc(n.etiqueta)}</th><td>${insignia(n.estado || "—", TONO_PASO[n.estado] ?? "info")}</td><td class="nx-pequeno">${esc(n.detalle)}</td></tr>`).join("");
+  const viejo = ultimo.terminadoEn && ultimo.terminadoEn < fila.actualizadoEn ? `<p class="nx-pequeno">Has editado el flujo después de este trabajo: el informe puede no reflejar los cambios.</p>` : "";
+  return tarjeta("Informe del último trabajo", `<p class="nx-pequeno">Trabajo «${esc(ultimo.titulo)}» · ${esc(ultimo.terminadoEn ?? ultimo.queuedAt)}</p>${viejo}${inf.sinRender ? `<p class="nx-pequeno">Sin render: ${esc(inf.sinRender)}</p>` : ""}
+<div class="nx-tabla-envoltura"><table class="nx-tabla"><caption class="nx-pequeno">Qué pasó con cada nodo</caption><thead><tr><th scope="col">Nodo</th><th scope="col">Resultado</th><th scope="col">Detalle</th></tr></thead><tbody>${filas}</tbody></table></div>${inf.avisos.map((a) => `<p class="nx-pequeno">${esc(a)}</p>`).join("")}`);
+}
+
 /** Nota informativa (no es un estado «pendiente de validación»: eso es solo para motores que faltan). */
 const nota = (texto: string) => `<div class="nx-flash nx-flash--aviso" role="note">${esc(texto)}</div>`;
 const AVISO_FLUJO = "«Ejecutar flujo» lanza solo los nodos «Listo» con el render real de ffmpeg y deja el vídeo en «Mis renders» y «Mis generaciones». Los nodos bloqueados (IA, voz, 3D) no se ejecutan ni se simulan: el informe del resultado indica el motivo de cada uno. Nada se publica en redes.";
@@ -113,9 +172,25 @@ export function registrarAutomatizacion(r: Rutas) {
       const f = cargarFlujo(fila.json);
       const plan = planificar(f);
       const ejecutar = plan.listos > 0 ? botonAccion(c.v, `${BASE}/flujo/${fila.id}/ejecutar`, "Ejecutar flujo", { clase: "nx-boton--primario", confirmar: "¿Ejecutar los nodos listos de este flujo? Se renderizará un vídeo en tu equipo." }) : `<span class="nx-pequeno">Ningún nodo está listo: no hay nada que ejecutar.</span>`;
-      cuerpo = `<p><a href="${BASE}">← Automatización</a></p>${nota(AVISO_FLUJO)}${tarjeta(f.nombre, `<p class="nx-pequeno">Herramienta: ${esc(f.herramienta ?? "—")}${f.plantilla ? " · plantilla" : ""}</p>${listaNodos(f, plan)}<div class="nx-acciones">${ejecutar} ${botonAccion(c.v, `${BASE}/flujo/${fila.id}/duplicar`, "Duplicar")}</div>`)}`;
+      cuerpo = `<p><a href="${BASE}">← Automatización</a></p>${nota(AVISO_FLUJO)}${tarjeta(f.nombre, `<p class="nx-pequeno">Herramienta: ${esc(f.herramienta ?? "—")}${f.plantilla ? " · plantilla" : ""}</p>${listaNodos(f, plan)}<div class="nx-acciones">${ejecutar} ${botonAccion(c.v, `${BASE}/flujo/${fila.id}/duplicar`, "Duplicar")}</div>`)}${panelEdicion(c, f, fila.id)}${(await informeUltimo(c, fila)) ?? ""}`;
     } catch (x) { cuerpo = `<p><a href="${BASE}">← Automatización</a></p><div class="nx-flash nx-flash--error" role="alert">El flujo guardado no es válido: ${esc((x as Error).message)}</div>`; }
     return pagina(c.v, { titulo: "Motion Graphics · Flujo", activa: "motion", cuerpo });
+  });
+  r.post(`${BASE}/flujo/:id/nodo/:nid`, async (p, c) => {
+    const fila = await filaPropia(c, p.params.id); // solo el dueño: lo ajeno = «no encontrado»
+    const destino = `${BASE}/flujo/${fila.id}`;
+    const form = await p.formulario();
+    try {
+      const flujo = cargarFlujo(fila.json);
+      const valores: Record<string, string> = {};
+      for (const [k, v] of form.entries()) if (k !== "_csrf") valores[k] = v;
+      const nuevo = aplicarEdicion(flujo, p.params.nid, valores);
+      await tabla(c).update(fila.id, { json: guardarFlujo(nuevo), actualizadoEn: ahora() });
+    } catch (x) {
+      if (x instanceof ErrorFlujo) return volver(destino, "error", x.message);
+      throw x;
+    }
+    return volver(destino, "ok", "Nodo guardado.");
   });
   r.post(`${BASE}/flujo/:id/ejecutar`, async (p, c) => {
     const fila = await filaPropia(c, p.params.id); // solo el dueño: lo ajeno = «no encontrado»

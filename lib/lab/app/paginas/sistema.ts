@@ -16,6 +16,7 @@ import { actores, cookieSesionBorrada, volver, type Ctx, type Rutas } from "../s
 import { tablaMotor } from "./inicio.ts";
 import { catalogoDeSerie } from "../../motores/catalogo.ts";
 import { guardarRaicesAdicionales, raicesAdicionales } from "./modelos.ts";
+import { crearClienteOllama, esUrlOllama, MODELO_OLLAMA_POR_DEFECTO, URL_OLLAMA_POR_DEFECTO } from "../../asistente/ollama.ts";
 
 const PERFILES: ProfileName[] = ["automatico", "maxima-calidad-segura", "equilibrado", "economico"];
 function describirPerfil(p: ProfileName): { nombre: string; texto: string } {
@@ -32,6 +33,36 @@ function describirPerfil(p: ProfileName): { nombre: string; texto: string } {
 const noEncontrado = (c: Ctx): Respuesta => pagina(c.v, { titulo: "No encontrado", activa: "", cuerpo: `<p>Esta página no existe. <a href="/">Volver al inicio</a>.</p>`, estado: 404 });
 const esAdmin = (c: Ctx) => c.v.usuario?.rol === "admin";
 const campo = (f: URLSearchParams, k: string, max = 500) => String(f.get(k) ?? "").slice(0, max);
+
+// ---------------------------------------------------------------- Servidor del asistente (solo administración)
+const URL_OPENAI_LOCAL = "http://127.0.0.1:8080";
+type ServidorAsistente = "ollama" | "openai" | "personalizado";
+const servidorDe = (url: string): ServidorAsistente => { const u = url.replace(/\/$/, ""); return u === URL_OLLAMA_POR_DEFECTO ? "ollama" : u === URL_OPENAI_LOCAL ? "openai" : "personalizado"; };
+/** Tiempo corto: si Ollama no responde, la página sigue (muestra «no disponible»); nunca bloquea la configuración. */
+const TIEMPO_COMPROBAR_MS = 1500;
+
+/** Disponibilidad del asistente SOLO si el chat apunta al puerto de Ollama (11434); nunca lanza ni espera más de ~2 s. */
+async function estadoAsistente(llmUrl: string, modelo: string | null): Promise<string> {
+  if (!esUrlOllama(llmUrl)) return `<p class="nx-texto-2">El chat local no es Ollama (puerto distinto de 11434): su estado se ve arriba, en «Estado del motor» (chat local).</p>`;
+  const cliente = crearClienteOllama({ baseUrl: llmUrl, modelo, tiempoMaxMs: TIEMPO_COMPROBAR_MS });
+  const limite = new Promise<{ disponible: false; mensaje: string }>((r) => { const t = setTimeout(() => r({ disponible: false, mensaje: "Asistente no disponible: Ollama no respondió a tiempo." }), TIEMPO_COMPROBAR_MS + 500); t.unref?.(); });
+  const d = await Promise.race([cliente.disponibilidad(), limite]).catch(() => ({ disponible: false as const, mensaje: "Asistente no disponible: no se pudo comprobar Ollama." }));
+  const nombre = cliente.info().modelo;
+  return d.disponible
+    ? `<p>${insignia("Disponible", "ok")} Ollama responde y el modelo «${esc(d.modelo)}» está instalado.</p>`
+    : `<p>${insignia("No disponible", "aviso")} ${esc(d.mensaje)}</p><p class="nx-texto-2 nx-pequeno">Modelo esperado: «${esc(nombre)}»${modelo ? "" : ` (por defecto; cámbialo en «Modelo de chat» si usas otro, p. ej. ${esc(MODELO_OLLAMA_POR_DEFECTO)})`}.</p>`;
+}
+
+async function tarjetaAsistente(c: Ctx, llmUrl: string, modelo: string | null): Promise<string> {
+  if (!esAdmin(c)) return "";
+  const actual = servidorDe(llmUrl);
+  const op = (v: ServidorAsistente, t: string) => `<option value="${v}"${actual === v ? " selected" : ""}>${esc(t)}</option>`;
+  const form = formulario(c.v, "/configuracion/asistente", `<div class="nx-form">
+<label for="as-servidor">Servidor del asistente<select id="as-servidor" name="servidor">${op("ollama", "Ollama (127.0.0.1:11434)")}${op("openai", "OpenAI compatible (127.0.0.1:8080)")}${op("personalizado", "Personalizado")}</select></label>
+<label for="as-url">Dirección personalizada (solo si eliges «Personalizado»; debe ser local)<input id="as-url" name="url" value="${esc(actual === "personalizado" ? llmUrl : "")}" maxlength="100" inputmode="url" placeholder="http://127.0.0.1:1234"></label>
+<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Usar este servidor</button></div></div>`);
+  return tarjeta("Servidor del asistente", `<p class="nx-texto-2">Elige qué programa local responde al asistente de prompts. Fija la «Dirección del chat local» (actual: <code>${esc(llmUrl)}</code>). Con Ollama, antes de un trabajo pesado se descarga el modelo de la memoria para liberar VRAM.</p>${form}${await estadoAsistente(llmUrl, modelo)}`);
+}
 
 // ---------------------------------------------------------------- Configuración
 async function paginaConfiguracion(c: Ctx): Promise<Respuesta> {
@@ -53,6 +84,7 @@ ${admin ? `<div class="nx-acciones"><button type="submit" class="nx-boton nx-bot
   const comprobar = admin ? botonAccion(c.v, "/configuracion/comprobar", "Comprobar ahora") : "";
   const cuerpo = `
 ${tarjeta("Ajustes del motor", admin ? formulario(c.v, "/configuracion", campos) : `<div>${campos}</div>`)}
+${await tarjetaAsistente(c, aj.llmUrl, aj.llmModelo)}
 ${tarjeta("Perfiles de recursos", perfiles)}
 ${tarjeta("Estado del motor", `${tablaMotor(estado)}<p class="nx-texto-2 nx-pequeno">Comprobado ${esc(fecha(estado.comprobadoEn))}. Las direcciones solo pueden ser locales (127.0.0.1).</p>${comprobar}`)}
 ${tarjeta("Cambiar mi contraseña", formulario(c.v, "/configuracion/contrasena", `<div class="nx-form">
@@ -188,6 +220,16 @@ export function registrar(r: Rutas) {
       if (r.errores.length) return volver("/configuracion", "aviso", `Ajustes guardados. Carpetas adicionales: ${r.guardadas} válidas; ${r.errores.slice(0, 2).join(" · ")}`.slice(0, 380));
     }
     return volver("/configuracion", "ok", "Ajustes guardados y estado del motor comprobado de nuevo.");
+  });
+  r.post("/configuracion/asistente", async (p, c) => {
+    if (!esAdmin(c)) throw new ErrorHttp(403, "Solo la administración puede cambiar el servidor del asistente.");
+    const f = await p.formulario();
+    const servidor = campo(f, "servidor", 20);
+    const url = servidor === "ollama" ? URL_OLLAMA_POR_DEFECTO : servidor === "openai" ? URL_OPENAI_LOCAL : servidor === "personalizado" ? campo(f, "url", 101).trim() : "";
+    if (!url) return volver("/configuracion", "error", servidor === "personalizado" ? "Escribe la dirección local del servidor (p. ej. http://127.0.0.1:1234)." : "Elige un servidor del asistente.");
+    try { await c.s.guardarAjustes({ llmUrl: url }); } catch (e) { return volver("/configuracion", "error", (e as Error).message); }
+    await c.s.motor.estado(true);
+    return volver("/configuracion", "ok", `Servidor del asistente fijado en ${url}.`);
   });
   r.post("/configuracion/comprobar", async (_p, c) => {
     if (!esAdmin(c)) throw new ErrorHttp(403, "Solo la administración puede forzar la comprobación.");

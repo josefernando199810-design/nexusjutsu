@@ -6,3 +6,4 @@ export * from "./metadatos.ts";
 export * from "./modo-sencillo.ts";
 export * from "./carpetas.ts";
 export * from "./ejecucion.ts";
+export * from "./edicion.ts";
