@@ -379,6 +379,21 @@ No son modelos y **no** deben copiarse a `library\`: `library\` está indexado p
 
 ---
 
+### 3.6 Almacenamiento multidisco (T18, añadido 2026-12-04)
+
+Medidas provisionales del usuario, solo como ejemplo: interno 115,01 GiB · SSD externo 233,65 GiB · en evaluación 44,50 GiB. **SOLO EN EL PC**; nada de esto se ha probado con discos reales.
+
+1. Abrir «Modelos y LoRA → Ubicaciones» (`/modelos/ubicaciones`) como administración. Añadir `D:\<carpeta de modelos>` como «Interna» y la carpeta del SSD como «Externa»; marcar «Escribir marcador» solo si se quiere (crea `.nexusjutsu-ubicacion.json`, nunca sobrescribe). La carpeta en evaluación se registra «En evaluación» y «Solo lectura»: no se le escribe nada y por defecto no se expone a los motores.
+2. Escanear y «Comprobar conexión ahora»: cada disco debe salir «Conectada». Si Windows cambia la letra del SSD, debe reasociarse solo (aviso «ahora está en F:\…»). Comprobar que `cmd /d /c vol X:` y `(Get-Volume -DriveLetter X).UniqueId` devuelven lo que espera `lib/lab/modelos/volumenes.ts` (**NO VERIFICADO** con salidas reales; el patrón no depende del idioma).
+3. Desconectar el SSD: sus modelos deben salir «Desconectado» (no «Faltante» ni «Dañado»); un trabajo que los use queda «Pendiente de validación» con «el disco «SSD externo» no está conectado», salvo que exista copia idéntica (por hash) en el interno, que se usa. Desconectarlo a mitad de un trabajo debe dar «Ubicación desconectada… El modelo no está dañado». Reconectar: todo vuelve a «Disponible».
+4. Generar `extra_model_paths.yaml` (vista previa → escribir con confirmación en la carpeta de ComfyUI con `main.py`; si existe uno propio se guarda `extra_model_paths.yaml.bak`). Reiniciar ComfyUI y comprobar que lista los modelos de ambos discos. No se usan enlaces simbólicos.
+5. Forge Neo: copiar los argumentos de «Forge Neo (argumentos equivalentes)» (`--ckpt-dirs`, `--lora-dirs`, `--vae-dirs`, `--text-encoder-dirs`, leídos del código de la rama `neo`; los marcados «sin verificar» no están confirmados) en `COMMANDLINE_ARGS` de `webui-user.bat`.
+6. Integración en el código de Codex: `s.modelosMultidisco` y `s.ubicaciones` cuelgan de `lib/lab/app/servicios.ts`; si se sustituye `servicios.ts` por la capa de Codex, conservar la envoltura `conGuardiaDeModelos` de los ejecutores, la llamada `fijarClasificadorErrorDisco` y que la cola pase el trabajo a `disponible(t)`. Ningún paso borra ni mueve modelos (`POLITICA_CONSERVACION`): todos los LoRA de imagen y sus bases se conservan; la vista «LoRA ↔ base» avisa de bases ausentes.
+
+### 3.7 Reintentos (T17, añadido 2026-12-04)
+
+«Reintentar» reanuda desde la última etapa válida (`manifiesto.json`); «Reiniciar desde cero» (`POST /cola/:id/reiniciar`) borra el progreso y repite todo. Si cambia una etapa, solo se repiten sus dependientes (motivo en `estado-etapas.json` → `invalidacion`). Si la cola de Codex (`lib/queue/`) sustituye a la del laboratorio, debe ofrecer las dos acciones con la misma semántica. **SOLO EN EL PC:** comprobarlo con etapas que usen GPU.
+
 ## 4. Instalador Electron: instalación limpia, actualización, reparación, restauración, rollback, datos existentes
 
 ### 4.1 Lo que ya existe (verificado en el código)
