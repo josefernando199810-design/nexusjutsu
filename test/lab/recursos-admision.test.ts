@@ -70,6 +70,15 @@ test("[simulado] con la precisión aceptada por el usuario, fp8 sí se usa como 
   assert.equal(d.decision, "admitir"); assert.equal(d.estrategia?.perJobLevers.weightsPrecision, "fp8");
 });
 
+test("[simulado] perfil automático: sin aceptar no baja precisión pero la ofrece; con la precisión aceptada usa fp8", () => {
+  const needs: ToolNeeds = { weightsVramMB: 40000, activationMBPerMegapixel: 1500, megapixels: 1, offloadRamMB: 24000, allowedPrecisions: ["native", "fp8"] };
+  const sin = admitir(pesado(needs, { perfil: "automatico" }), estado(), R);
+  assert.equal(sin.decision, "rechazar"); assert.equal(sin.estrategia, null);
+  assert.equal(sin.opciones.find((o) => o.id === "lower-precision")?.lowersQuality, true, "se ofrece bajar la precisión, con confirmación");
+  const con = admitir(pesado(needs, { perfil: "automatico", precisionAceptada: true }), estado(), R);
+  assert.equal(con.decision, "admitir"); assert.equal(con.estrategia?.perJobLevers.weightsPrecision, "fp8");
+});
+
 test("[simulado] rechaza sin ofrecer precisión cuando la herramienta no la permite", () => {
   const needs: ToolNeeds = { weightsVramMB: 60000, offloadRamMB: 50000 };
   const d = admitir(pesado(needs), estado(), R);

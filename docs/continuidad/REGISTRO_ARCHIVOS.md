@@ -827,6 +827,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/seguridad-modelos.test.ts` | [sintético] Revisión de seguridad de lectores de cabecera (safetensors/GGUF), hash e inventario: cabeceras maliciosas, |
 | `test/lab/seguridad-paginas.test.ts` | [simulado] Revisión de seguridad de pantallas de sistema/recursos y del informe de calidad: un invitado no ve procesos de |
 | `test/lab/seguridad-recursos.test.ts` | [simulado] Revisión de seguridad de recursos y cola: concesiones que caducan, callbacks que fallan, cancelación durante |
+| `test/lab/seleccion-perfil-automatico.test.ts` | Pruebas SIMULADAS: el perfil «automático» no baja la precisión sin decisión explícita del usuario. |
 | `test/lab/seleccion-planificador.test.ts` | Pruebas SIMULADAS (biblioteca y memoria inventadas, sin GPU ni modelos) del planificador conjunto modelo/LoRA/workflow. |
 | `test/lab/seleccion-sin-degradar.test.ts` | Pruebas SIMULADAS (motores, biblioteca y memoria sintéticos, sin GPU): la selección automática no degrada en silencio. |
 | `test/lab/sistema-asistente.test.ts` | Configuración → «Servidor del asistente» (solo administración): selector Ollama / OpenAI compatible / personalizado que fija `llmUrl` |

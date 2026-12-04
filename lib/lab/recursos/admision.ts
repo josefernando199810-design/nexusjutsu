@@ -125,7 +125,8 @@ export function admitir(trabajo: TrabajoAdmision, estado: EstadoAdmision, reserv
 function evaluarMemoriaPesado(trabajo: TrabajoAdmision, needs: ToolNeeds, estado: EstadoAdmision, reservas: Reservas, ext: { usedMB: number; unknownCount: number },
   dec: (d: Parameters<typeof decision>[0]) => DecisionAdmision) {
   const perfil = trabajo.perfil ?? "automatico";
-  const opts = { dynamicVram: trabajo.dynamicVram, ownVramMB: estado.propioVramMB ?? 0 };
+  // `precisionAceptada` llega a resolveProfile: en automático es la única vía para bajar la precisión (perfiles.ts).
+  const opts = { dynamicVram: trabajo.dynamicVram, ownVramMB: estado.propioVramMB ?? 0, precisionAceptada: trabajo.precisionAceptada };
   const precisionPosible = (needs.allowedPrecisions ?? ["native"]).some((p) => p !== "native");
   const needsEf: ToolNeeds = trabajo.precisionAceptada ? needs : { ...needs, allowedPrecisions: ["native"] };
   const ahora = conReservas(estado.snapshot, reservas);
@@ -142,7 +143,7 @@ function evaluarMemoriaPesado(trabajo: TrabajoAdmision, needs: ToolNeeds, estado
     return { estrategia: st };
   }
 
-  const ideal = resolveProfile(vacio(estado.snapshot, reservas), perfil, needsEf, { dynamicVram: trabajo.dynamicVram });
+  const ideal = resolveProfile(vacio(estado.snapshot, reservas), perfil, needsEf, { dynamicVram: trabajo.dynamicVram, precisionAceptada: trabajo.precisionAceptada });
   if (ideal.fits) {
     const quien = ext.usedMB > 0 || ext.unknownCount > 0
       ? ` Otros programas usan la GPU (${ext.usedMB} MB de VRAM${ext.unknownCount ? ` y ${ext.unknownCount} proceso(s) sin cifra` : ""}); se respetan y no se cierran.`
@@ -151,7 +152,7 @@ function evaluarMemoriaPesado(trabajo: TrabajoAdmision, needs: ToolNeeds, estado
   }
   // No cabría ni con el equipo vacío con las palancas de memoria permitidas.
   let precisionDisponible = false;
-  if (!trabajo.precisionAceptada && precisionPosible) precisionDisponible = resolveProfile(vacio(estado.snapshot, reservas), perfil, needs, { dynamicVram: trabajo.dynamicVram }).fits;
+  if (!trabajo.precisionAceptada && precisionPosible) precisionDisponible = resolveProfile(vacio(estado.snapshot, reservas), perfil, needs, { dynamicVram: trabajo.dynamicVram, precisionAceptada: true }).fits;
   const motivo = precisionDisponible
     ? "Solo cabe en este equipo bajando la precisión de los pesos (fp8/int8), y eso puede bajar la calidad: no se hace sin tu confirmación."
     : `No cabe en este equipo sin bajar la calidad. ${res.reason}`.trim();

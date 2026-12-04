@@ -42,3 +42,15 @@ Cada prueba nueva falla con el código anterior (comprobado: 6 de 11 en el prime
 ## 4. Pruebas
 
 `test/lab/seleccion-sin-degradar.test.ts` (11): propiedad de compatibilidad sobre >1000 combinaciones, calidad > historial, falta de VRAM, pocos pasos/VAE ligero, LightX2V solo si lo declara, motor fijado, rendimiento del planificador, modelo fijado desconectado, LoRA fijado, LoRA sin arquitectura, aviso de workflow probado.
+
+## 5. Perfil «automático» sin bajar la precisión (`lib/lab/recursos/perfiles.ts`)
+
+Estado: **verificado mediante simulación** (equipos y necesidades sintéticos); sin GPU real.
+
+- **Defecto (sección 3):** `resolveProfile(..., "automatico", ...)` recorría `AUTO_ORDER` hasta «equilibrado» y «económico» (niveles 3-5), que activan `fp8TextEnc` y pesos fp8/int8, sin decisión del usuario; la nota decía que la precisión no cambiaba.
+- **Corrección:** en automático solo se evalúan estrategias que conservan la calidad (`conservaCalidad`: pesos nativos y sin fp8 del codificador de texto; solo cambian tiling, offload, caché, descarga entre etapas). Si no cabe → `fits:false`, `suggestedProfile` (antes solo en perfil manual) y un motivo en español: «Solo cabría con el perfil «X», que baja la precisión… no se aplica sin tu confirmación». Nueva opción `ResolveOptions.precisionAceptada` (decisión explícita del usuario) que restablece el comportamiento anterior. Un perfil elegido a mano se respeta tal cual. La nota del resultado ahora dice la verdad según la estrategia elegida.
+- **Llamadores:**
+  - `lib/lab/recursos/admision.ts:132,145,154`: ya pasa a `resolveProfile` necesidades con `allowedPrecisions:["native"]` salvo `precisionAceptada`, y trata `fits:false` como esperar/rechazar con opciones. **Cambio necesario fuera de mis archivos:** con perfil automático y `trabajo.precisionAceptada` verdadero, ahora hay que pasar `precisionAceptada: true` en `opts` (l.125 y l.145) y en la comprobación de l.154 (`precisionDisponible`, que debe pasar `precisionAceptada: true` para detectar que solo cabe bajando precisión). Sin ese cambio, con automático la opción «bajar precisión» ya no se ofrece ni se aplica aun aceptada (falla seguro, no degrada).
+  - `lib/lab/app/nucleo/trabajos.ts:311`: si `fits:false` usa el nivel 0 de la escalera (nativo) y la recuperación (`oom.ts`) pregunta antes de bajar precisión: correcto.
+  - `lib/lab/recursos/oom.ts`: usa la escalera con rangos del perfil y `ask-user`; sin cambios.
+- **Pruebas:** `test/lab/seleccion-perfil-automatico.test.ts` (5); sin la corrección fallan 4 de 5.

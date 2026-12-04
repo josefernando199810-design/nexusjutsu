@@ -48,7 +48,11 @@ export type Evaluation = {
   vramMarginMB: number; ramMarginMB: number; reasons: string[]; // en español
 };
 
-export type ResolveOptions = { dynamicVram?: boolean; ownVramMB?: number };
+/** `precisionAceptada`: el usuario YA decidió explícitamente aceptar bajar la precisión (fp8/int8, fp8 del codificador de texto). */
+export type ResolveOptions = { dynamicVram?: boolean; ownVramMB?: number; precisionAceptada?: boolean };
+
+/** ¿La estrategia solo cambia CÓMO se ejecuta (tiling, offload, caché, descarga entre etapas) y no la precisión? */
+export const conservaCalidad = (s: MemoryStrategy): boolean => s.perJobLevers.weightsPrecision === "native" && !s.engineFlags.fp8TextEnc;
 
 const PRECISION_FACTOR: Record<WeightsPrecision, number> = { native: 1, fp8: 0.5, int8: 0.5 }; // ESTIMADO
 const RESIDENT_FRACTION = 0.3; // ESTIMADO: parte de los pesos que queda en VRAM al descargar a la RAM
@@ -136,9 +140,9 @@ export type ProfileResolution =
   | { fits: true; requested: ProfileName; profile: ResolvedProfile; strategy: MemoryStrategy; evaluation: Evaluation; notes: string[] }
   | { fits: false; requested: ProfileName; reason: string; suggestedProfile: ResolvedProfile | null; evaluation: Evaluation | null };
 
-function tryProfile(profile: ResolvedProfile, snapshot: MemorySnapshot, needs: ToolNeeds, options: ResolveOptions) {
+function tryProfile(profile: ResolvedProfile, snapshot: MemorySnapshot, needs: ToolNeeds, options: ResolveOptions, soloSinBajarCalidad = false) {
   const rules = PROFILE_RULES[profile];
-  const candidates = strategyLadder(needs, snapshot, options).filter((s) => s.level >= rules.minLevel && s.level <= rules.maxLevel);
+  const candidates = strategyLadder(needs, snapshot, options).filter((s) => s.level >= rules.minLevel && s.level <= rules.maxLevel && (!soloSinBajarCalidad || conservaCalidad(s)));
   const evaluations = candidates.map((strategy) => ({ strategy, evaluation: evaluateStrategy(snapshot, needs, strategy, rules.marginFactor, options) }));
   const chosen = evaluations.find((e) => e.evaluation.fits) ?? null;
   return { chosen, evaluations };
@@ -146,23 +150,30 @@ function tryProfile(profile: ResolvedProfile, snapshot: MemorySnapshot, needs: T
 
 export function resolveProfile(snapshot: MemorySnapshot, requested: ProfileName, needs: ToolNeeds, options: ResolveOptions = {}): ProfileResolution {
   const order = requested === "automatico" ? AUTO_ORDER : [requested];
+  // En automático NUNCA se baja la precisión sin decisión explícita del usuario (`options.precisionAceptada`); un perfil
+  // pedido a mano se respeta tal cual.
+  const soloSinBajarCalidad = requested === "automatico" && !options.precisionAceptada;
   let lastEvals: ReturnType<typeof tryProfile>["evaluations"] = [];
   for (const profile of order) {
-    const { chosen, evaluations } = tryProfile(profile, snapshot, needs, options);
+    const { chosen, evaluations } = tryProfile(profile, snapshot, needs, options, soloSinBajarCalidad);
     lastEvals = evaluations;
     if (chosen) {
-      const notes = ["Resolución, duración, pasos y modelo no se modifican: solo cambian palancas de memoria (cifras estimadas)."];
+      const notes = [conservaCalidad(chosen.strategy)
+        ? "Resolución, duración, pasos, modelo y precisión no se modifican: solo cambian palancas de memoria (cifras estimadas)."
+        : "Resolución, duración, pasos y modelo no se modifican, pero SE BAJA LA PRECISIÓN (fp8/int8) por una decisión tuya o de tu perfil: puede bajar la calidad (cifras estimadas)."];
       if (chosen.strategy.engineFlags.lowvram) notes.push("Se usa --lowvram porque DynamicVRAM está desactivado.");
       return { fits: true, requested, profile, strategy: chosen.strategy, evaluation: chosen.evaluation, notes };
     }
   }
   const first = lastEvals[0]?.evaluation ?? null, last = lastEvals[lastEvals.length - 1]?.evaluation ?? null;
   const reasons = [...new Set([...(first?.reasons ?? []), ...(last?.reasons ?? [])])];
-  // En modo no automático, ¿otro perfil sí cabría?
-  let suggestedProfile: ResolvedProfile | null = null;
-  if (requested !== "automatico") suggestedProfile = AUTO_ORDER.find((p) => p !== requested && tryProfile(p, snapshot, needs, options).chosen) ?? null;
+  // ¿Algún perfil (con todas sus palancas) sí cabría? Se sugiere para que la interfaz PREGUNTE; nunca se aplica solo en automático.
+  const suggestedProfile: ResolvedProfile | null = AUTO_ORDER.find((p) => p !== requested && tryProfile(p, snapshot, needs, options).chosen) ?? null;
   const base = requested === "automatico" ? "No cabe en este equipo ahora mismo sin bajar la calidad." : `No cabe con el perfil «${PROFILE_RULES[requested].label}».`;
-  return { fits: false, requested, reason: `${base} ${reasons.join(" ")}`.trim(), suggestedProfile, evaluation: last };
+  const sugerencia = soloSinBajarCalidad && suggestedProfile
+    ? ` Solo cabría con el perfil «${PROFILE_RULES[suggestedProfile].label}», que baja la precisión de los pesos (fp8/int8) y puede bajar la calidad: no se aplica sin tu confirmación.`
+    : "";
+  return { fits: false, requested, reason: `${base} ${reasons.join(" ")}${sugerencia}`.trim(), suggestedProfile, evaluation: last };
 }
 
 // ---- Tabla por clase de hardware: ESTIMADA (no medida) ----
