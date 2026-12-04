@@ -28,8 +28,17 @@ export type DepsVolumen = {
   timeoutMs?: number;
 };
 
+/** Ruta absoluta de los programas del sistema (`%SystemRoot%\System32`), para que Windows no busque antes un `cmd.exe` o
+ * `powershell.exe` en la carpeta de trabajo. Sin `SystemRoot` válido (o fuera de Windows) se deja el nombre tal cual. */
+export function rutaProgramaSistema(programa: string, systemRoot = process.env.SystemRoot): string {
+  if (!systemRoot || !/^[A-Za-z]:\\[^"%!<>|?*]*$/.test(systemRoot)) return programa;
+  const base = systemRoot.replace(/\\+$/, "") + "\\System32\\";
+  if (programa === "cmd.exe") return base + "cmd.exe";
+  if (programa === "powershell.exe") return base + "WindowsPowerShell\\v1.0\\powershell.exe";
+  return programa;
+}
 const ejecutarReal: EjecutarFijo = (programa, args, { timeoutMs }) => new Promise((resolver) => {
-  execFile(programa, [...args], { timeout: timeoutMs, windowsHide: true, shell: false, encoding: "utf8", maxBuffer: 64 * 1024 }, (err, stdout) => {
+  execFile(process.platform === "win32" ? rutaProgramaSistema(programa) : programa, [...args], { timeout: timeoutMs, windowsHide: true, shell: false, encoding: "utf8", maxBuffer: 64 * 1024 }, (err, stdout) => {
     const codigo = err ? (typeof (err as { code?: unknown }).code === "number" ? (err as { code: number }).code : 1) : 0;
     resolver({ stdout: String(stdout ?? ""), codigo });
   });

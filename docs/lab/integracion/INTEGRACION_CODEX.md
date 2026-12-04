@@ -396,6 +396,8 @@ Medidas provisionales del usuario, solo como ejemplo: interno 115,01 GiB · SSD 
 
 ### 3.8 Cierre de la nube (añadido 2026-12-04)
 
+- **Orden exacto de integración, errores conocidos y criterios de aceptación: `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`** (prevalece en el orden).
+
 - Qué está verificado en la nube y qué requiere Windows, GPU o modelos reales: tabla en `docs/lab/PLAN_MAESTRO_NUBE.md` → «Verificado en la nube frente a lo que requiere el PC». Lo que la tabla no marca como real **no se da por bueno** hasta validarlo en el PC.
 - Cola: `detener()` vacía las escrituras de progreso en vuelo (T19). Si la cola de Codex sustituye a la del laboratorio, conservar esa garantía (prueba `test/lab/trabajos-detener-escrituras.test.ts`).
 - Ramas: no se ha borrado ninguna (orden del usuario). `wip/agentes-en-curso` contiene solo instantáneas ya integradas en `ccr-121d3786-khqmzu`; las ramas de sesiones anteriores siguen en `origin`. Borrarlas solo con autorización expresa.

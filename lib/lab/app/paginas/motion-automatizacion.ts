@@ -11,7 +11,7 @@
 // marca/producto/precio/cta…, Estilo, Efectos, Exportación…) validado por lib/lab/motion/flujos/edicion.ts y guardado con guardarFlujo
 // (ruta POST .../flujo/:id/nodo/:nid, solo dueño). Muestra además el `informe-flujo.json` del último trabajo `motion-flujo` del dueño.
 // Sin verificar: muchos flujos a la vez; dos pestañas editando el mismo flujo a la vez (gana la última escritura).
-import { readFile, stat } from "node:fs/promises";
+import { abrirArchivoRegular } from "../../importador/rutas.ts";
 import { join } from "node:path";
 import { esc, ErrorHttp } from "../nucleo/http.ts";
 import { crearAlmacenArchivo } from "../nucleo/almacen.ts";
@@ -129,6 +129,8 @@ function leerInforme(texto: string, flujoId: string): InformeVista | null {
 }
 const TONO_PASO: Record<string, "ok" | "pendiente" | "info"> = { ejecutado: "ok", bloqueado: "pendiente", contexto: "info", omitido: "info" };
 
+const MAX_INFORME_BYTES = 1_000_000;
+
 /** Informe del último trabajo `motion-flujo` COMPLETADO del dueño para este flujo (null si no hay ninguno). */
 async function informeUltimo(c: Ctx, fila: FilaFlujo): Promise<string | null> {
   const actor = actores(c.v.usuario!).trabajos;
@@ -137,7 +139,17 @@ async function informeUltimo(c: Ctx, fila: FilaFlujo): Promise<string | null> {
   const ruta = await c.s.trabajos.rutaSalida(actor, ultimo.id, "informe-flujo.json").catch(() => null);
   if (!ruta) return null;
   let inf: InformeVista | null = null;
-  try { if ((await stat(ruta.ruta)).size <= 1_000_000) inf = leerInforme(await readFile(ruta.ruta, "utf8"), fila.id); } catch { /* sin informe legible */ }
+  try {
+    // Solo archivos regulares (sin tuberías ni dispositivos) y como mucho MAX+1 bytes leídos: un informe enorme o sustituido se descarta.
+    const fh = await abrirArchivoRegular(ruta.ruta);
+    try {
+      if ((await fh.stat()).size <= MAX_INFORME_BYTES) {
+        const buf = Buffer.alloc(MAX_INFORME_BYTES + 1);
+        const { bytesRead } = await fh.read(buf, 0, MAX_INFORME_BYTES + 1, 0);
+        if (bytesRead <= MAX_INFORME_BYTES) inf = leerInforme(buf.subarray(0, bytesRead).toString("utf8"), fila.id);
+      }
+    } finally { await fh.close().catch(() => undefined); }
+  } catch { /* sin informe legible */ }
   if (!inf) return null;
   const filas = inf.nodos.map((n) => `<tr><th scope="row">${esc(n.etiqueta)}</th><td>${insignia(n.estado || "—", TONO_PASO[n.estado] ?? "info")}</td><td class="nx-pequeno">${esc(n.detalle)}</td></tr>`).join("");
   const viejo = ultimo.terminadoEn && ultimo.terminadoEn < fila.actualizadoEn ? `<p class="nx-pequeno">Has editado el flujo después de este trabajo: el informe puede no reflejar los cambios.</p>` : "";

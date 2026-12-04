@@ -23,8 +23,9 @@ Leyenda: **Hecho** (con pruebas) · **En curso** · **Pendiente** · **PC** = ne
 | 12 | Nexus Worker | **Hecho** (simulado) | `lib/lab/worker/` | Respuestas firmadas, estado persistente, nonces tras reinicio, rotación/revocación, límites. 42/42. PC: dos equipos reales con Tailscale. |
 
 ## Recuentos al cerrar la nube (2026-12-04)
-- `test/lab`: **1007/1007** tres veces seguidas (T19); `npm test`: **388/388** (incluye `tsc --noEmit`).
-- Estado por bloque y qué falta en el PC: `docs/lab/PLAN_MAESTRO_NUBE.md`; fichas T0–T19 en `docs/lab/RELEVO_NUBE.md`.
+- `test/lab`: **1062/1062** al cierre definitivo (T27); 1007/1007 tres veces seguidas en T19; `npm test`: **390/390** (incluye `tsc --noEmit`).
+- Estado por bloque y qué falta en el PC: `docs/lab/PLAN_MAESTRO_NUBE.md`; fichas T0–T27 en `docs/lab/RELEVO_NUBE.md`.
+- Informes de cierre y guía definitiva para Codex: `docs/lab/cierre/` (empezar por `GUIA_DEFINITIVA_CODEX.md`).
 
 ## Recuentos (2026-12-03, sesión 2)
 - `node --test --experimental-strip-types test/lab/*.test.ts`: **447/447**, 0 todo (247 al empezar la sesión).

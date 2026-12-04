@@ -370,6 +370,11 @@ export function crearTrabajos(deps: {
     async reiniciar(actor: Actor, id: string) {
       const t = await propio(actor, id);
       if (!["fallido", "cancelado", "pendiente-validacion"].includes(t.estado)) throw new ErrorTrabajo("estado", "Solo se pueden reiniciar trabajos fallidos, cancelados o pendientes.");
+      // Carrera con el bucle: si el trabajo ya tiene control activo (se está ejecutando) no se borra su carpeta; y se vuelve a leer el
+      // estado justo antes de `rm` por si cambió mientras se comprobaban permisos.
+      if (controles.has(id)) throw new ErrorTrabajo("estado", "El trabajo se está ejecutando: cancélalo antes de reiniciarlo.");
+      const ahoraT = await deps.almacen.get(id);
+      if (!ahoraT || !["fallido", "cancelado", "pendiente-validacion"].includes(ahoraT.estado)) throw new ErrorTrabajo("estado", "El trabajo cambió de estado: ya no se puede reiniciar.");
       await rm(dirDe(t), { recursive: true, force: true });
       await actualizar(id, { estado: "en-cola", intentos: 0, decision: null, eta: null, mensaje: null, progreso: null, etapa: null, salidas: [], elementoId: null, iniciadoEn: null, terminadoEn: null, queuedAt: ahora() });
       lanzarBucle();

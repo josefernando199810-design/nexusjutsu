@@ -825,6 +825,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/seguridad-host.test.ts` | Pruebas REALES (servidor HTTP en 127.0.0.1) de la protección contra DNS rebinding de lib/lab/app/servidor.ts (hallazgo X1). |
 | `test/lab/seguridad-lightx2v.test.ts` | [simulado] Revisión de seguridad del cliente LightX2V: solo loopback, sin redirecciones, rutas peligrosas en el cuerpo |
 | `test/lab/seguridad-modelos.test.ts` | [sintético] Revisión de seguridad de lectores de cabecera (safetensors/GGUF), hash e inventario: cabeceras maliciosas, |
+| `test/lab/seguridad-multidisco-2.test.ts` | Segunda revisión de seguridad del multidisco (M1, B1-B6). REAL: disco temporal, servidor HTTP y servicios reales. SIMULADO: volúmenes |
 | `test/lab/seguridad-paginas.test.ts` | [simulado] Revisión de seguridad de pantallas de sistema/recursos y del informe de calidad: un invitado no ve procesos de |
 | `test/lab/seguridad-recursos.test.ts` | [simulado] Revisión de seguridad de recursos y cola: concesiones que caducan, callbacks que fallan, cancelación durante |
 | `test/lab/seleccion-perfil-automatico.test.ts` | Pruebas SIMULADAS: el perfil «automático» no baja la precisión sin decisión explícita del usuario. |

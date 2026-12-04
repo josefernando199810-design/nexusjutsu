@@ -43,7 +43,7 @@ Orden sugerido; cada punto indica la ficha de `RELEVO_NUBE.md` con el detalle. N
 
 ## Verificado en la nube frente a lo que requiere el PC (cierre, 2026-12-04)
 
-Pruebas de cierre: `test/lab` 1007/1007 tres veces seguidas, `npm test` 388/388 (incluye `tsc --noEmit`). «Real» = ffmpeg, disco, servidor HTTP y navegador Chromium reales en Linux; «simulado» = motor, GPU o sistema operativo sustituidos por dobles inyectados.
+Pruebas de cierre: `test/lab` 1007/1007 tres veces seguidas (T19) y 1062/1062 al cierre definitivo (T27); `npm test` 390/390 (incluye `tsc --noEmit`). Orden de integración en el PC: `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`; cobertura por función: `docs/lab/cierre/COBERTURA_PLAN.md`. «Real» = ffmpeg, disco, servidor HTTP y navegador Chromium reales en Linux; «simulado» = motor, GPU o sistema operativo sustituidos por dobles inyectados.
 
 | Función | Verificado en la nube | Requiere Windows | Requiere GPU | Requiere modelos reales |
 | --- | --- | --- | --- | --- |

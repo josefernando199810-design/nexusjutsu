@@ -469,3 +469,13 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pruebas:** nuevas 5/5 (4 fallan sin la corrección); la prueba de admisión en automático falla sin el cambio de `admision.ts` (14/15) y pasa con él (15/15); archivos de recursos y selección 102/102.
 - **Estado real:** verificado mediante simulación (cifras de memoria ESTIMADAS; sin GPU).
 - **Siguiente tarea exacta:** en el PC, comprobar con la RTX 5070 Ti qué trabajos caben en automático sin bajar la precisión.
+
+### T27 · 2026-12-04 · Revisión de seguridad del código T16–T19 y correcciones (cierre definitivo, punto 6)
+- **Objetivo:** revisar seguridad multiusuario, privacidad, multidisco y acceso remoto del código nuevo desde T15 (sin repetir T3/T14) y corregir lo encontrado.
+- **Archivos creados:** `test/lab/seguridad-multidisco-2.test.ts` (13). **Modificados:** `lib/lab/modelos/{desconexion,servicio,ubicaciones,compartir-motores,volumenes}.ts`, `lib/lab/app/servicios.ts`, `lib/lab/app/paginas/motion-automatizacion.ts`, `lib/lab/app/nucleo/trabajos.ts`, `test/lab/multidisco.test.ts` (la prueba «guardia de modelos» afirmaba justo la fuga M1: ahora comprueba que sin trabajo no se revela nada y que con el trabajo sí da el motivo; no se debilita), `docs/SEGURIDAD.md`.
+- **Hallazgos y correcciones:** M1 (media, reproducido por HTTP): un invitado veía el disco y el modelo del trabajo de otro en `/cola`, `/recursos` y Motion (y el tipo salía «no disponible» para todos) → `disponible()` sin trabajo no consulta nada; `trabajoEnTurno` eliminado. B1 ubicaciones anidadas rechazadas y aviso de rechazados en carpetas compartidas; B2 `crearMarcador` confirma el volumen; B3 lectura del marcador endurecida; B4 reasociación exige el volumen; B5 informe de Motion con `abrirArchivoRegular`; B6 «Reiniciar» rechaza con el trabajo en marcha y relee el estado; rechazo de `realpath` UNC al registrar/reasociar; coordinador: `cmd.exe`/`powershell.exe` por ruta absoluta de System32 (`rutaProgramaSistema`). Acceso remoto sin cambios: todo en loopback, sin Funnel.
+- **Decisiones técnicas:** `frescuraMs` sigue en 0 (siempre se sondea antes de lanzar un trabajo; ya no hay coste por cada GET).
+- **Pruebas:** 12 de 13 nuevas fallan sin la corrección (B3 no: carrera no determinista); multidisco 36/36; coordinador: `test/lab` 1062/1062 y `npm test` 390/390.
+- **Limitaciones:** Windows y Tailscale reales sin probar (junctions, UNC, `vol`, escucha de motores); X3 pendiente (bajo).
+- **Estado real:** verificado mediante simulación (servidor HTTP y disco reales en Linux).
+- **Siguiente tarea exacta:** ninguna en la nube; en el PC, pasos 8 y 12 de `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`.

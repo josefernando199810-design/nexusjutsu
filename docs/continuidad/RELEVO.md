@@ -12,17 +12,19 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   las «No implementadas» de `docs/lab/cierre/COBERTURA_PLAN.md`** (p. ej. regeneración real por tramo, etapa 13 «unión»,
   esqueletos de ave/serpentiforme, lienzo visual de nodos, gestor de descargas con red); el resto solo puede validarse en el PC (ver §3 y `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC»).
 - **Rama de trabajo:** `ccr-121d3786-khqmzu`, subida a `origin` y al día. Historial real: `59fdd33` → `7b95f9d`
-  (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T16 de esta sesión.
+  (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T27 de esta sesión.
 - **Ramas auxiliares:** `wip/genjutsu-anatomia` (integrada, `a8baa26`); `wip/agentes-en-curso` (instantáneas de agentes
   en curso; todo su contenido revisado ya está en la rama de trabajo: obsoleta, no se borra sin autorización).
 - **Guardado:** regla R9 (commit y push tras cada bloque; sin force push; respaldos solo a petición o si falla el push).
-- **Pruebas (2026-12-04, cierre T19):** `npm test` 388/388 (incluye `tsc`), `test/lab` 1007/1007 tres veces seguidas,
-  prueba de navegador real (Chromium) de todas las pantallas; 70 capturas en `docs/lab/app/capturas/`.
+- **Pruebas (2026-12-04, cierre definitivo T27):** `npm test` 390/390 (incluye `tsc`), `test/lab` 1062/1062; antes,
+  1007/1007 tres veces seguidas (T19); navegador real (Chromium); 70 capturas; `controles-conectados`: 0 destinos rotos.
 - **Hecho hoy (fichas en `docs/lab/RELEVO_NUBE.md`):** T0 recuperación · T1 reglas/validación · T2 GENJUTSU anatomías ·
   T3 auditoría de seguridad · T4 Motion flujos · T5 guía Codex · T6 edición inteligente · T7 árbitro + OOM · T8 biblioteca
   multicarpeta · T9 calidad y reintentos · T10 canalización y etapas · T11 cableado · T12 asistente Ollama · T13
   motion-flujo y pantallas · T14 revisión independiente · T15 correcciones · T16 pantalla del asistente · T17
-  reintentos y «Reiniciar desde cero» · T18 almacenamiento multidisco · T19 pruebas ffmpeg estables bajo carga.
+  reintentos y «Reiniciar desde cero» · T18 almacenamiento multidisco · T19 pruebas ffmpeg estables bajo carga · T20
+  instalador y recuperación · T21 pantallas y controles · T22 cobertura del plan · T23 inventario de integración · T24
+  selección sin degradar · T25 pruebas locales del PC · T26 perfil automático sin bajar precisión · T27 seguridad T16–T19.
 
 ## 2. Siguiente paso
 
@@ -30,9 +32,11 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
    ffmpeg → T19 (causa real en `detener()`, corregida con prueba); (4) mapa, plan, relevo e instrucciones para Codex al
    día; ninguna rama borrada; sin ZIP. Qué está verificado en la nube y qué requiere Windows, GPU o modelos reales:
    `docs/lab/PLAN_MAESTRO_NUBE.md` → «Verificado en la nube frente a lo que requiere el PC».
-1. Después: esperar indicaciones del usuario. En la nube no queda otro trabajo del plan que pueda validarse sin el PC.
-2. En el PC (Codex o una sesión local): seguir `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC» y
-   `docs/lab/integracion/INTEGRACION_CODEX.md`.
+1. **Cierre definitivo de la nube (2026-12-04): COMPLETADO** (puntos 1–10 del encargo; T20–T27). En la nube no queda
+   trabajo útil que pueda validarse sin Windows, GPU o modelos reales.
+2. **En el PC (Codex): empezar por `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`** (orden exacto de integración en 13 pasos,
+   pruebas, errores conocidos, dependencias, criterios de aceptación). Primer comando:
+   `scripts\pruebas-pc\Ejecutar-PruebasPC.ps1 -Fases entorno,gpu,motores,benchmark`.
 3. Commit y push tras cada bloque; comprobar `git status -sb`.
 
 ## 3. Bloqueos y riesgos
@@ -42,8 +46,11 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   flags de arranque de ComfyUI, firmas de familias de modelos, `qwen3.5:9b`, `keep_alive: 0`).
 - Bloqueado por falta de modelo: transcripción y muletillas (Whisper local), seguimiento de personajes (detector),
   etapas GENJUTSU 2–5 y 7–15 (motores de GPU), regeneración por tramo de la calidad.
-- Seguridad pendiente de `docs/SEGURIDAD.md`: L8 (puerto de métricas de LightX2V), X2/X3 (TOCTOU, baja), X4 (URLs
-  loopback en `image_path`); comportamiento real de junctions NTFS y FIFO en Windows.
+- Seguridad pendiente de `docs/SEGURIDAD.md`: L8 (puerto de métricas de LightX2V), X2/X3 (TOCTOU, baja; X3 incluye
+  `escribirExtraModelPaths`), X4 (URLs loopback en `image_path`); junctions NTFS y FIFO en Windows. M1 y B1–B6 (T27): corregidos.
+- Instalador (T20): H3 (desinstalar borra `models\`), H4 (sin copia de `db\` antes de actualizar), H5 (sin modo seguro),
+  H2 en NSIS: pendientes de Windows (`docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md`).
+- Dos colas sin árbitro común hasta integrar `lib/queue` (paso 6 de la guía).
 - `npm run build` terminaba con código 1 por el aviso de vulnerabilidad de Next.js: revisar al tocar el build.
 - Ramas de sesiones anteriores en `origin` (`ccr-113075ca-qxrbvu`, `claude/audit-local-ai-windows-qbo0fb`,
   `claude/ecstatic-mendel-dfpbrm`) y `wip/agentes-en-curso`: no se borran sin autorización.
@@ -53,6 +60,8 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
 - Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
 - «Reintentar» reanuda desde el manifiesto (decidido por el usuario el 2026-12-04: se conserva y se añade «Reiniciar desde cero»).
+- Decisiones D1, D8, D9 de `docs/lab/cierre/COBERTURA_PLAN.md`, prefijo `/lab`, política de motores con `modelos: []`
+  y confirmación aparte para `models\` al desinstalar (guía de Codex §5).
 - Borrado de `wip/agentes-en-curso` y de las ramas antiguas de `origin`: el usuario ordena **no eliminarlas todavía** (2026-12-04).
 
 ## 5. Bitácora de relevos (histórico — solo añadir al final)
@@ -119,3 +128,13 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Ramas:** ninguna borrada (orden del usuario).
 - **No verificado:** Windows, GPU, modelos reales, ComfyUI/Forge Neo reales, SSD extraíble (tabla en `PLAN_MAESTRO_NUBE.md`).
 - **Siguiente:** integración definitiva de Codex en el PC (`docs/lab/integracion/INTEGRACION_CODEX.md` §3.6–3.8).
+
+### 2026-12-04 · session_01FUpGGhSkAnKqtjV7rikVBa · Cierre definitivo del desarrollo en la nube (T20–T27)
+- **Hecho:** instalador/recuperación (H1 y H2 corregidos en `electron/`), auditoría de pantallas con prueba automática
+  (0 destinos rotos), cobertura del plan, inventario de integración, selección sin degradar (7 defectos), perfil
+  automático sin bajar precisión, sistema de pruebas locales del PC, revisión de seguridad T16–T19 (M1 y B1–B6
+  corregidos, `cmd.exe`/`powershell.exe` por ruta absoluta) y guía definitiva para Codex.
+- **Evidencia:** `test/lab` 1062/1062, `npm test` 390/390, `verificar.mjs` sin errores, rama al día con `origin`.
+- **Ramas:** ninguna borrada. Sin ZIP.
+- **No verificado:** Windows, GPU, modelos reales, ComfyUI/LightX2V/Ollama/Forge Neo reales, Tailscale real.
+- **Siguiente:** `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` en el PC.

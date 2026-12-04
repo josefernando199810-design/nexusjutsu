@@ -53,6 +53,8 @@ El instalador es el de la aplicación original (Electron + Next standalone): `np
 ## 7. Pasos en el PC que la nube no puede hacer
 1 Verificar archivos · 2 Integrar · 3 Dependencias autorizadas (Python de LightX2V solo con permiso; sus kernels no tienen build oficial para Windows) · 4 Rutas reales (`D:\Nexusjutsu` app / `D:\NexusjutsuData` datos) · 5 Detectar modelos (`lib/lab/modelos/inventario.ts`, solo «registrar en sitio») · 6 Validar Windows y GPU · 7 Pruebas reales (`lib/lab/benchmark/plan.ts`) · 8 Calibrar memoria (`calibrarReservas`) · 9 Acceso móvil · 10 Instalador.
 
+**Cierre definitivo (2026-12-04): el punto de entrada es [cierre/GUIA_DEFINITIVA_CODEX.md](cierre/GUIA_DEFINITIVA_CODEX.md)**; prevalece en el orden sobre §4, §6 y §7.
+
 Cierre de la nube (2026-12-04): qué está verificado en la nube y qué requiere Windows, GPU o modelos reales, en `docs/lab/PLAN_MAESTRO_NUBE.md`; pasos de multidisco y reintentos en `integracion/INTEGRACION_CODEX.md` §3.6–3.8.
 
 ## 8. Integración detallada (2026-12-04)

@@ -94,6 +94,7 @@ Punto de entrada para cualquier IA que continúe el trabajo de la nube. Todo viv
 - Validaciones pendientes en el PC: `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC» y tabla «Verificado en la nube frente a lo que requiere el PC».
 - Reintentos: «Reintentar» (reanuda desde `manifiesto.json`) y «Reiniciar desde cero» (`trabajos.reiniciar`, `POST /cola/:id/reiniciar`); invalidación selectiva con `origin` en `lib/lab/etapas/reanudar.ts`.
 - Almacenamiento multidisco: `lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base,servicio}.ts`; pantalla `/modelos/ubicaciones`; `extra_model_paths.yaml` para ComfyUI y argumentos para Forge Neo, sin enlaces simbólicos.
+- **Cierre definitivo (2026-12-04): `docs/lab/cierre/`**. Punto de entrada para Codex: `GUIA_DEFINITIVA_CODEX.md`; además instalador, pantallas, cobertura, inventario de integración, selección y pruebas del PC. Pruebas locales del PC: `scripts/pruebas-pc/Ejecutar-PruebasPC.ps1` (lógica en `lib/lab/pruebas-pc/`).
 - Ayudante de pruebas: `test/lab/ayudantes/esperar.ts` (esperar por condición, nunca por tiempo fijo).
 - Biblioteca universal de modelos con varias raíces: `lib/lab/modelos/{raices,universal,firmas,workflows}.ts` + pantalla `lib/lab/app/paginas/modelos.ts`; firmas del usuario en `<datos>/firmas-modelos.json`.
 - Aplicación de laboratorio: `lib/lab/app/` (`node --experimental-strip-types lib/lab/app/iniciar.ts`, solo 127.0.0.1).
