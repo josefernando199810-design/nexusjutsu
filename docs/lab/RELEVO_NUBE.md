@@ -319,3 +319,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente (ffmpeg, disco, servidor y Chromium reales, sin GPU); nodos de IA/voz/3D bloqueados.
 - **Commit:** ver `git log --grep "motion-flujo"`.
 - **Siguiente tarea exacta:** pantalla Prompts con las funciones del asistente (T12) y selector «Ollama» en Sistema; edición de parámetros de nodo en Automatización; después, cierre de fase: revisión independiente (agente `revisor`) de todo lo integrado hoy (T6–T13) antes de declarar la fase lista para el PC.
+
+### T14 · 2026-12-04 · Revisión independiente de lo integrado hoy (T6–T13)
+- **Objetivo:** revisar `git diff 6adafed..HEAD -- lib/ test/` (aislamiento entre usuarios, rutas, red, concurrencia, argumentos de ffmpeg, afirmaciones de las fichas, regresiones de `docs/SEGURIDAD.md`).
+- **Archivos creados:** ninguno en el repositorio (guion de reproducción solo en el espacio temporal de la sesión). **Archivos modificados:** este registro.
+- **Funciones y responsabilidades:** revisión de solo lectura por el agente `revisor` (opus).
+- **Conexiones entre módulos:** sin cambios.
+- **Dependencias:** ninguna.
+- **Decisiones técnicas:** hallazgos separados en confirmados y plausibles; las correcciones se delegan a un agente distinto del revisor.
+- **Errores encontrados:** ninguno crítico ni alto; sin fugas entre usuarios, traversal, inyección en filtros de ffmpeg ni regresiones de la auditoría. Confirmados: **M1** la liberación de ComfyUI al cambiar de motor nunca se dispara en la cola (falta `motorDe`; la prueba de T7 llamaba al árbitro a mano, así que T7 sobrestimaba «conectado»; inocuo hoy porque todos los pesados son ComfyUI); **M2** errores de las etapas GENJUTSU silenciados; **B1** cabeceras desfasadas (`etapas/ejecutar.ts`, `motion-limpieza.ts`); **B2** T9 dice «el informe ajeno no se muestra ni a la administración»: es cierto solo para la tarjeta; la administración puede descargar `informe-calidad.json`, `manifiesto.json` y `estado-etapas.json` ajenos por la política de salidas ya existente (no es fuga nueva; queda matizado aquí); **B3** `avisosRecursos` sin límite; **B4** consulta de esquemas no cancelable. Plausibles: **P1** `hashFile` en memoria; **P2** vistas de calidad/etapas sin protección FIFO; **P3** `freeMemory` sigue redirecciones; **P4** carrera en el límite de renders de Automatización; **P5** `ID_SEGURO` del asistente permisivo (sin pantalla aún); **P6** la prueba de navegador modifica la lista exportada. **Soluciones aplicadas:** encargadas en T15 (M1, M2, B1, B3, B4, P1, P2, P3, P6); P4 y P5 quedan para cuando se liberen los archivos de la pantalla de Automatización y del asistente.
+- **Pruebas:** las 15 suites nuevas de `test/lab` → 112/112 sin omisiones (ffmpeg real); reproducción de M1 → `llamadas liberarMotor: 0`.
+- **Limitaciones:** sin GPU, ComfyUI, Ollama ni Windows reales; P1–P6 no reproducidos.
+- **Estado real:** verificado realmente (pruebas y guion ejecutados) para M1; el resto, por lectura del código.
+- **Commit:** ver `git log --grep "Revisión independiente"`.
+- **Siguiente tarea exacta:** T15: corregir M1, M2, B1, B3, B4, P1, P2, P3 y P6 con pruebas; después P4 y P5.
