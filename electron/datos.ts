@@ -5,7 +5,7 @@ import { accessSync, appendFileSync, constants, existsSync, mkdirSync, readFileS
 import { userInfo } from "node:os";
 import { dirname, isAbsolute, join, parse, resolve } from "node:path";
 import { app } from "electron";
-import { argumentosIcacls, estadoCarpetaDatos, MARCADOR_DATOS } from "./seguridad";
+import { argumentosIcacls, carpetaDentroDeInstalacion, decidirCarpetaDatos, estadoCarpetaDatos, MARCADOR_DATOS } from "./seguridad";
 
 export type Configuracion = { dataDir?: string; developerMode?: boolean };
 
@@ -127,6 +127,8 @@ export function validarCarpeta(ruta: string, nueva = false): string | null {
     return "La carpeta no existe.";
   }
   if (nueva) {
+    // La carpeta de la aplicación se borra al desinstalar o reparar: los datos nunca deben vivir dentro.
+    if (app.isPackaged && carpetaDentroDeInstalacion(normal, dirname(app.getPath("exe")))) return "Elige una carpeta fuera de la carpeta de instalación de Nexusjutsu: se borraría al desinstalar.";
     try {
       if (estadoCarpetaDatos(normal) === "ocupada") return "Elige una carpeta vacía (o una carpeta de datos de Nexusjutsu): esta ya contiene otros archivos.";
     } catch {
@@ -150,13 +152,18 @@ export function resolverCarpetaDatos(): string {
   // El registro gana: la app lo mantiene igual que config.json, así que solo difiere cuando el instalador
   // (primer arranque o reinstalación) ha guardado otra carpeta, que se aplica en este arranque.
   const candidata = leerRegistro() ?? config.dataDir ?? carpetaDatosPorDefecto();
-  let elegida = resolve(candidata);
-  try {
+  // Si la carpeta guardada no está disponible (disco desconectado, carpeta sin permisos) se usa la de por defecto SOLO en
+  // este arranque: no se reescribe config.json ni el registro, así el puntero a la carpeta real sobrevive y, al volver el
+  // disco, se recupera todo. Antes se sobrescribía y los datos «desaparecían» aunque seguían intactos en el otro disco.
+  const { carpeta: elegida, alternativa } = decidirCarpetaDatos(candidata, carpetaDatosPorDefecto(), (c) => {
+    mkdirSync(c, { recursive: true });
+    return validarCarpeta(c) === null;
+  });
+  if (alternativa) {
     mkdirSync(elegida, { recursive: true });
-    if (validarCarpeta(elegida)) throw new Error("no escribible");
-  } catch {
-    elegida = carpetaDatosPorDefecto();
-    mkdirSync(elegida, { recursive: true });
+    avisar(elegida, `Aviso: la carpeta de datos configurada (${candidata}) no está disponible; en este arranque se usa ${elegida}. No se ha cambiado la configuración.`);
+    marcarCarpetaDatos(elegida);
+    return elegida;
   }
   marcarCarpetaDatos(elegida);
   if (config.dataDir !== elegida) guardarConfig({ ...config, dataDir: elegida });

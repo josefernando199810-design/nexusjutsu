@@ -1,6 +1,6 @@
 // Utilidades de seguridad del proceso principal SIN dependencias de Electron (se prueban con node --test).
 import { readdirSync } from "node:fs";
-import { isAbsolute, relative, sep } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 
 /** Marcador que identifica una carpeta de datos creada por Nexusjutsu (lo crean la app y el instalador). */
 export const MARCADOR_DATOS = ".nexusjutsu-data";
@@ -66,4 +66,26 @@ export function argumentosIcacls(carpeta: string, usuario: string): string[][] {
     [carpeta, "/inheritance:r", "/Q"],
     [carpeta, "/remove:g", "*S-1-1-0", "*S-1-5-11", "*S-1-5-32-545", "/Q"],
   ];
+}
+
+/**
+ * Elige la carpeta de datos de este arranque. `comprobar` crea y valida la candidata (true = sirve). Si no sirve (por
+ * ejemplo, el disco D: no está conectado) se usa `porDefecto` SOLO en este arranque: `alternativa` = true indica que no hay
+ * que guardarla en config.json ni en el registro, para no perder el puntero a la carpeta real cuando el disco vuelva.
+ */
+export function decidirCarpetaDatos(candidata: string, porDefecto: string, comprobar: (carpeta: string) => boolean): { carpeta: string; alternativa: boolean } {
+  const elegida = resolve(candidata);
+  let sirve = false;
+  try {
+    sirve = comprobar(elegida);
+  } catch {
+    sirve = false;
+  }
+  return sirve ? { carpeta: elegida, alternativa: false } : { carpeta: resolve(porDefecto), alternativa: true };
+}
+
+/** true si `carpeta` es la carpeta de instalación o está dentro de ella: el desinstalador la borraría con la aplicación. */
+export function carpetaDentroDeInstalacion(carpeta: string, instalacion: string, insensibleAMayusculas = process.platform === "win32"): boolean {
+  const norm = (r: string) => (insensibleAMayusculas ? resolve(r).toLowerCase() : resolve(r));
+  return rutaDentro(norm(instalacion), norm(carpeta));
 }

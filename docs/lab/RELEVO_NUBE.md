@@ -404,3 +404,13 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente en la nube (ffmpeg, disco y servidor HTTP reales).
 - **Commit:** ver `git log --grep "pruebas ffmpeg"`.
 - **Siguiente tarea exacta:** ninguna en la nube; integración en el PC según `docs/lab/PLAN_MAESTRO_NUBE.md` → «Verificado en la nube frente a lo que requiere el PC» y `docs/lab/integracion/INTEGRACION_CODEX.md`.
+
+### T20 · 2026-12-04 · Instalador, actualización, reparación y recuperación (cierre definitivo, punto 1)
+- **Objetivo:** revisar contra el código que instalar, actualizar, reparar, desinstalar y restaurar no pierden modelos, LoRA, personajes, proyectos ni configuración.
+- **Archivos creados:** `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` (hallazgos H1–H10, matriz de 10 escenarios con archivo:línea y pasos PowerShell). **Modificados:** `electron/seguridad.ts` (`decidirCarpetaDatos`, `carpetaDentroDeInstalacion`), `electron/datos.ts`, `test/electron-seguridad.test.ts` (+2).
+- **Decisiones técnicas:** H1 (alta): si la carpeta de datos guardada no está disponible (D: desconectado), se usa la de por defecto solo en ese arranque, sin reescribir `config.json` ni el registro, con aviso en `logs\app-avisos.log` (antes se perdía el puntero y la app arrancaba vacía). H2 (alta, parte de Configuración): se rechaza elegir la carpeta de datos dentro de la carpeta de instalación (la borraría el desinstalador). El resto requiere Windows y queda como propuesta.
+- **Pendientes (Windows):** H2 en NSIS (`NxDataPageLeave`); H3 (alta): desinstalar con «Sí» borra `models\` con la misma confirmación que los datos (`build/installer.nsh:176-184`): pedir confirmación aparte con «No» por defecto; H4 (alta): sin copia previa de `db\` antes de actualizar ni migraciones; H5: sin modo seguro/restaurar al fallar el arranque; H6: verificación de editor solo con certificado; H7: corte durante la instalación NSIS; H8: portable e instalada comparten configuración; H9: `windows.yml` no prueba actualización N→N+1 ni reparación; H10 aceptable.
+- **Pruebas:** agente: `npm test` 390/390 (incluye `tsc`); coordinador: `electron-seguridad` 10/10, `tsc` limpio.
+- **Limitaciones:** falta el diálogo visible al usuario para H1 (`main.ts` no se tocó); nada de NSIS, electron-updater ni junctions ejecutado.
+- **Estado real:** H1 y H2 verificados mediante simulación; el resto implementado sin validación real o bloqueado por falta de Windows.
+- **Siguiente tarea exacta:** en el PC: copias automáticas de `db\` a `respaldos\` antes de actualizar, diálogo de arranque (restaurar, abrir logs, abrir carpeta), propuesta NSIS de H2/H3 y escenarios E1–E10 de la matriz.
