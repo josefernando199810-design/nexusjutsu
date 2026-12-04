@@ -53,7 +53,8 @@ export function crearMotor(deps: { ajustes: () => Promise<Ajustes>; exec?: Exec;
   async function comprobarLlm(url: string, modelo: string | null): Promise<EstadoMotor["llm"]> {
     try {
       const m = openAiCompatibleLocal({ baseUrl: url, model: modelo ?? undefined, timeoutMs: 2500 });
-      const r = await m.listLocalModels();
+      // Tiempo máximo también para el listado: un servidor que acepta y no responde colgaría `estado()` y, con él, cada petición.
+      const r = await m.listLocalModels(AbortSignal.timeout(2500));
       if (r.estado === "ok") return r.modelos.length ? { ok: true, modelos: r.modelos.map((x) => x.id) } : { ok: false, motivo: "El servidor de chat local no tiene modelos cargados." };
       return { ok: false, motivo: r.mensaje };
     } catch (e) {

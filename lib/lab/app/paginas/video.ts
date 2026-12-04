@@ -94,6 +94,25 @@ function paramsCrearDeForm(f: URLSearchParams) {
   });
 }
 
+const CLAVES_PRELLENADO = ["prompt", "negativo", "escenas", "estilo", "calidad", "duracion", "fps", "memoria"] as const;
+/**
+ * Prellenado por parámetros de consulta (p. ej. el botón «Usar en Crear vídeo» del asistente). Sin estado global: la propuesta viaja
+ * en la URL y SE VUELVE A VALIDAR aquí con el validador real (`validarCrear`); si algún valor no vale, no se prellena nada y se dice por qué.
+ */
+export function prellenadoCrearVideo(q: URLSearchParams): { valores: Partial<Record<string, string>>; aviso: string } {
+  if (!CLAVES_PRELLENADO.some((k) => q.has(k))) return { valores: {}, aviso: "" };
+  const f = new URLSearchParams();
+  for (const k of CLAVES_PRELLENADO) { const v = q.get(k); if (v !== null) f.set(k, v.slice(0, 4000)); }
+  if (!f.has("calidad")) f.set("calidad", "720");
+  if (!f.has("duracion")) f.set("duracion", "5");
+  try {
+    paramsCrearDeForm(f);
+  } catch (e) {
+    return { valores: {}, aviso: `<p class="nx-errores" role="alert">No se prellenó el formulario: ${esc((e as Error).message)}</p>` };
+  }
+  return { valores: Object.fromEntries([...f.entries()]), aviso: `<p class="nx-pequeno" role="status">Formulario prellenado con la sugerencia del asistente. Revísalo antes de generar: nada se ha encolado.</p>` };
+}
+
 async function formCrear(c: Ctx, v: Partial<Record<string, string | string[]>> = {}) {
   const val = (k: string, d = "") => String(v[k] ?? d);
   const imgs = await c.s.subidas.listar(c.v.usuario!, "imagen");
@@ -265,7 +284,10 @@ async function encolarEditar(c: Ctx, parametros: unknown, titulo: string, destin
 
 export function registrar(r: Rutas) {
   // ----- Crear video -----
-  r.get("/crear-video", (_p, c) => paginaCrear(c));
+  r.get("/crear-video", (p, c) => {
+    const pre = prellenadoCrearVideo(p.query);
+    return paginaCrear(c, pre.valores, pre.aviso);
+  });
   r.post("/crear-video/plan", async (p, c) => {
     const f = await p.formulario();
     const valores = Object.fromEntries([...new Set(f.keys())].filter((k) => k !== "_csrf").map((k) => [k, k === "referencias" ? f.getAll(k) : f.get(k)!]));

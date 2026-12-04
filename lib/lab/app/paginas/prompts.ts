@@ -2,6 +2,13 @@
 // Qué hace: lista/crea/renombra/borra conversaciones del usuario, muestra mensajes (generando/completo/incompleto),
 // envía turnos (SSE con JS, formulario normal sin JS), adjunta imágenes, muestra borradores propuestos y los envía a la
 // cola con confirmación (createSendGate). El modelo es el servidor de chat local de los ajustes (nunca se simula).
+// «Herramientas del asistente» (/creacion-prompts/herramientas): Mejorar prompt, Traducir prompt, Explicar error, Explicar informe de
+// calidad y Proponer parámetros (lib/lab/asistente/funciones.ts). Solo PROPONEN texto: nada se ejecuta ni se encola. El modelo es el
+// de `llmUrl`: si usa el puerto 11434 → cliente Ollama nativo (asistente/ollama.ts); si no → servidor OpenAI-compatible local
+// (openAiCompatibleLocal) adaptado a la misma interfaz ModeloTexto. Todo texto del modelo se muestra ESCAPADO. «Explicar error/informe»
+// solo aceptan trabajos del PROPIO usuario (la administración tampoco lee los ajenos aquí). «Proponer parámetros» solo ofrece
+// «Usar en Crear imagen/vídeo» si la propuesta pasó el validador real (`aplicable`); el prellenado viaja por la URL y se vuelve a
+// validar en el destino (paginas/imagen.ts, paginas/video.ts). Cancelable (señal de la petición) y con tiempo máximo; una petición a la vez por usuario.
 // Estado en memoria por Servicios (WeakMap): borradores pendientes con su token de confirmación (caducan; un reinicio
 // los invalida, lo cual es seguro) y turnos en curso. Todo lo demás persiste en disco vía c.s.
 import { readFile } from "node:fs/promises";
@@ -9,7 +16,13 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { openAiCompatibleLocal } from "../../prompts/adaptador.ts";
+import { LocalModelError, openAiCompatibleLocal } from "../../prompts/adaptador.ts";
+import { crearClienteOllama, esUrlOllama } from "../../asistente/ollama.ts";
+import { explicarError, explicarInforme, mejorarPrompt, proponerParametros, traducirPrompt, type Destino as DestinoAsistente, type ModeloTexto, type PropuestaParametros } from "../../asistente/funciones.ts";
+import { ARCHIVO_INFORME, cargarVistaCalidad } from "../ejecutores/calidad.ts";
+import { validarParamsCrear } from "../ejecutores/imagen.ts";
+import { validarCrear as validarCrearVideo } from "../ejecutores/video.ts";
+import { ASPECTOS } from "./imagen.ts";
 import { crearAsistente, type EventoAsistente } from "../../prompts/asistente.ts";
 import { createSendGate, DESTINOS, SendError, type Borrador, type Destino, type Referencia } from "../../prompts/borradores.ts";
 import { ChatError, attachmentDir, type ChatMessageRecord } from "../../prompts/conversaciones.ts";
@@ -270,6 +283,7 @@ async function paginaLista(c: Ctx, p: { query: URLSearchParams }) {
   const motivo = c.v.capacidades["asistente-local"];
   const filas = lista.map((x) => `<tr><td><a href="/creacion-prompts/${esc(x.id)}">${esc(x.title)}</a></td><td>${esc(fecha(x.updatedAt))}</td><td>${botonAccion(c.v, `/creacion-prompts/${esc(x.id)}/borrar`, "Borrar", { clase: "nx-boton--peligro nx-boton--pequeno", confirmar: "¿Borrar la conversación y sus adjuntos?" })}</td></tr>`).join("");
   const cuerpo = `${cabeceraRecursos}${motivo ? pendiente(motivo, "Puedes ver y gestionar tu historial, pero no enviar mensajes hasta que haya un modelo de chat local.") : ""}
+<p><a class="nx-boton" href="${RUTA_H}">Herramientas del asistente</a> <span class="nx-pequeno nx-texto-2">Mejorar o traducir un prompt, explicar un error o un informe y proponer parámetros.</span></p>
 ${tarjeta("Nueva conversación", formulario(c.v, "/creacion-prompts/nueva", `<label>Título (opcional) <input name="titulo" maxlength="120"></label><button class="nx-boton nx-boton--primario" type="submit">Crear conversación</button>`, `class="nx-form"`))}
 ${tarjeta("Tus conversaciones", `<form method="get" action="/creacion-prompts" class="nx-fila"><label>Buscar <input name="q" value="${esc(q)}" maxlength="100"></label><button class="nx-boton" type="submit">Buscar</button></form>
 ${lista.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Título</th><th>Actualizada</th><th>Acciones</th></tr></thead><tbody>${filas}</tbody></table></div>` : `<p class="nx-vacio-grande">${q ? "Ninguna conversación coincide." : "Aún no tienes conversaciones."}</p>`}`)}`;
@@ -314,6 +328,165 @@ ${botonAccion(c.v, `${base}/borrar`, "Borrar conversación", { clase: "nx-boton-
   return pagina(c.v, { titulo: chat.title, activa: "prompts", cuerpo });
 }
 
+
+// ---- Herramientas del asistente -------------------------------------------------------------------------------------
+const RUTA_H = "/creacion-prompts/herramientas";
+/** Tiempo máximo de una petición al asistente (además de la cancelación al cerrar la página). */
+export const TIEMPO_ASISTENTE_MS = 120_000;
+const MAX_PROMPT_H = 4000;
+const enCursoAsistente = new WeakMap<Servicios, Set<string>>();
+
+/** Modelo de texto del asistente según `llmUrl`: Ollama nativo en el puerto 11434; si no, servidor OpenAI-compatible local. */
+export async function modeloAsistente(c: Ctx): Promise<ModeloTexto> {
+  const a = await c.s.ajustes();
+  try { new URL(a.llmUrl); } catch { throw new LocalModelError("host-no-permitido", "La dirección del chat local no es válida."); }
+  if (esUrlOllama(a.llmUrl)) return crearClienteOllama({ baseUrl: a.llmUrl, modelo: a.llmModelo, tiempoMaxMs: TIEMPO_ASISTENTE_MS });
+  const m = openAiCompatibleLocal({ baseUrl: a.llmUrl, ...(a.llmModelo ? { model: a.llmModelo } : {}), timeoutMs: TIEMPO_ASISTENTE_MS });
+  return {
+    async completar(mensajes, op) {
+      let t = "";
+      for await (const x of m.chat(mensajes, { signal: op?.signal, temperature: op?.temperatura })) if (x.type === "text") t += x.text;
+      return t;
+    },
+  };
+}
+
+const textoAsistente = (t: string) => (t ? `<div class="as-texto" lang="es">${esc(t)}</div>` : `<p class="nx-pequeno">El asistente no devolvió texto.</p>`);
+const consultaUrl = (q: Record<string, string | number>) => new URLSearchParams(Object.entries(q).map(([k, v]) => [k, String(v)])).toString();
+const enlaceUsar = (destino: DestinoAsistente, q: Record<string, string | number>, primario = false) =>
+  `<a class="nx-boton${primario ? " nx-boton--primario" : ""}" href="${destino === "video" ? "/crear-video" : "/crear-imagen"}?${esc(consultaUrl(q))}">Usar en ${destino === "video" ? "Crear vídeo" : "Crear imagen"}</a>`;
+const AVISO_PROPUESTA = `<p class="nx-pequeno">Es una propuesta de un modelo local: puede equivocarse. Nada se ha ejecutado ni encolado.</p>`;
+
+function errorAsistente(e: unknown): string {
+  const m = e instanceof LocalModelError ? e.message : "Error inesperado del asistente.";
+  return `<p class="nx-errores" role="alert">${esc(/^Asistente no disponible/.test(m) ? m : `Asistente no disponible: ${m.charAt(0).toLowerCase()}${m.slice(1)}`)}</p>`;
+}
+
+/** Trabajo del PROPIO usuario (también para administración): lo ajeno o inexistente = «no encontrado», sin datos. */
+async function trabajoPropio(c: Ctx, id: string) {
+  const u = c.v.usuario!;
+  if (!/^[\w-]{1,80}$/.test(id)) throw new ErrorHttp(404, "Trabajo no encontrado.");
+  const t = await c.s.trabajos.obtener(actores(u).trabajos, id).catch(() => null);
+  if (!t || t.ownerId !== u.id) throw new ErrorHttp(404, "Trabajo no encontrado.");
+  return t;
+}
+
+const BASE_IMAGEN = { negativo: "", estilo: "Auto", calidad: "Normal", aspecto: "1:1", ancho: null, alto: null, semillas: [0], pasos: 25, cfg: 7, modeloId: null, loras: [], referencias: [] };
+const CAMPOS_IMAGEN = ["prompt", "negativo", "estilo", "calidad", "aspecto", "pasos", "cfg"] as const;
+const BASE_VIDEO = { negativo: "", estilo: "Auto", calidad: 720, duracion: 5, fps: 24, memoria: "medio" };
+const CAMPOS_VIDEO = ["prompt", "negativo", "estilo", "calidad", "duracion", "fps", "escenas", "memoria"] as const;
+const ETIQUETA_PARAM: Record<string, string> = { prompt: "Descripción", negativo: "Prompt negativo", estilo: "Estilo", calidad: "Calidad", aspecto: "Relación de aspecto", pasos: "Pasos", cfg: "Guía (CFG)", duracion: "Duración (s)", fps: "Fotogramas por segundo", escenas: "Escenas", memoria: "Uso de memoria" };
+
+function vistaPropuesta(destino: DestinoAsistente, r: PropuestaParametros<Record<string, unknown>>): string {
+  if (!r.aplicable) {
+    return `<p class="nx-errores" role="alert">La propuesta no se puede aplicar:</p><ul>${r.errores.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>
+<details><summary>Ver la respuesta del asistente</summary>${textoAsistente(r.texto)}</details>${AVISO_PROPUESTA}`;
+  }
+  const campos: readonly string[] = destino === "video" ? CAMPOS_VIDEO : CAMPOS_IMAGEN;
+  const q: Record<string, string | number> = {};
+  const filas: string[] = [];
+  for (const k of campos) {
+    const v = r.parametros[k];
+    if (v === undefined || v === null || v === "" || (Array.isArray(v) && !v.length)) continue;
+    const t = Array.isArray(v) ? v.join("\n") : String(v);
+    q[k] = t;
+    filas.push(`<tr><th scope="row">${esc(ETIQUETA_PARAM[k] ?? k)}</th><td class="as-celda">${esc(t)}</td></tr>`);
+  }
+  return `<div class="nx-tabla-envoltura"><table class="nx-tabla"><caption class="nx-pequeno">Parámetros propuestos (ya comprobados con las reglas de ${destino === "video" ? "Crear vídeo" : "Crear imagen"})</caption><tbody>${filas.join("")}</tbody></table></div>
+${r.explicacion ? `<p>${esc(r.explicacion)}</p>` : ""}<div class="nx-acciones">${enlaceUsar(destino, q, true)}</div>${AVISO_PROPUESTA}`;
+}
+
+async function listaTrabajosH(c: Ctx, conInforme: boolean): Promise<string> {
+  const lista = (await c.s.trabajos.listar(actores(c.v.usuario!).trabajos)).filter((t) => (conInforme ? t.salidas.some((x) => x.nombre === ARCHIVO_INFORME) : !!t.mensaje)).slice(0, 30);
+  return lista.map((t) => `<option value="${esc(t.id)}">${esc(t.titulo)} · ${esc(t.estado)}</option>`).join("");
+}
+
+type ResultadoH = { accion: string; html: string };
+async function paginaHerramientas(c: Ctx, res?: ResultadoH, v: Record<string, string> = {}, estado = 200) {
+  const val = (k: string) => esc(v[k] ?? "");
+  const sel = (k: string, op: [string, string][], d: string) => op.map(([a, b]) => `<option value="${a}"${(v[k] ?? d) === a ? " selected" : ""}>${esc(b)}</option>`).join("");
+  const salida = (a: string) => (res?.accion === a ? `<div class="as-resultado" role="status" aria-live="polite" tabindex="-1" id="resultado">${res.html}</div>` : "");
+  const f = (accion: string, cuerpo: string) => formulario(c.v, `${RUTA_H}/${accion}`, `<div class="nx-form">${cuerpo}</div>`, `class="as-form"`);
+  const destino = (k: string) => `<label for="${k}-destino">Para<select id="${k}-destino" name="destino">${sel("destino", [["imagen", "Una imagen"], ["video", "Un vídeo"]], "imagen")}</select></label>`;
+  const [optErr, optInf] = await Promise.all([listaTrabajosH(c, false), listaTrabajosH(c, true)]);
+  const trabajo = (k: string, opts: string, ayuda: string) => `<label for="${k}-trabajo">Id de tu trabajo<input id="${k}-trabajo" name="trabajo" list="${k}-lista" required maxlength="80" autocomplete="off" value="${val("trabajo")}"><datalist id="${k}-lista">${opts}</datalist><span class="nx-ayuda">${ayuda}</span></label>`;
+  const cuerpo = `<link rel="stylesheet" href="/estatico/prompts.css">
+<p><a href="/creacion-prompts">← Conversaciones</a></p>
+<p class="nx-texto-2">Un asistente local que solo propone texto en español: no ejecuta nada ni envía nada fuera de este equipo. Si el servidor del asistente no está encendido, se avisa aquí.</p>
+${tarjeta("Mejorar prompt", f("mejorar", `<label for="mejorar-prompt">Tu prompt<textarea id="mejorar-prompt" name="prompt" rows="4" maxlength="${MAX_PROMPT_H}" required>${val("prompt")}</textarea></label>${destino("mejorar")}<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Mejorar prompt</button></div>`) + salida("mejorar"))}
+${tarjeta("Traducir prompt", f("traducir", `<label for="traducir-prompt">Tu prompt<textarea id="traducir-prompt" name="prompt" rows="3" maxlength="${MAX_PROMPT_H}" required>${val("prompt")}</textarea></label><label for="traducir-idioma">Traducir al<select id="traducir-idioma" name="idioma">${sel("idioma", [["en", "Inglés"], ["es", "Español"]], "en")}</select></label><div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Traducir prompt</button></div>`) + salida("traducir"))}
+${tarjeta("Explicar error", f("error", `${trabajo("error", optErr, "Elige uno de tus trabajos con error o pega su id (lo ves en la cola).")}<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Explicar error</button></div>`) + salida("error"))}
+${tarjeta("Explicar informe de calidad", f("informe", `${trabajo("informe", optInf, "Solo trabajos tuyos que tengan informe de calidad.")}<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Explicar informe de calidad</button></div>`) + salida("informe"))}
+${tarjeta("Proponer parámetros", f("parametros", `<label for="parametros-peticion">¿Qué quieres conseguir?<textarea id="parametros-peticion" name="peticion" rows="3" maxlength="${MAX_PROMPT_H}" required>${val("peticion")}</textarea></label>${destino("parametros")}<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Proponer parámetros</button></div>`) + salida("parametros"))}`;
+  return pagina(c.v, { titulo: "Herramientas del asistente", activa: "prompts", cuerpo, estado });
+}
+
+const valoresH = (f: URLSearchParams) => Object.fromEntries(["prompt", "peticion", "destino", "idioma", "trabajo"].filter((k) => f.has(k)).map((k) => [k, String(f.get(k)).slice(0, MAX_PROMPT_H)]));
+function textoObligatorio(f: URLSearchParams, k: string, que: string): string {
+  const t = String(f.get(k) ?? "").trim();
+  if (!t) throw new ErrorHttp(400, `Escribe ${que}.`);
+  if (t.length > MAX_PROMPT_H) throw new ErrorHttp(400, `El texto supera los ${MAX_PROMPT_H} caracteres.`);
+  return t;
+}
+const destinoDe = (f: URLSearchParams): DestinoAsistente => (f.get("destino") === "video" ? "video" : "imagen");
+
+/** Envoltorio común: una petición por usuario, errores del usuario → aviso, fallos del asistente → «Asistente no disponible: …». */
+function accionAsistente(accion: string, f: (c: Ctx, form: URLSearchParams, m: ModeloTexto, senal: AbortSignal) => Promise<string>): Manejador<Ctx> {
+  return async (p, c) => {
+    const form = await p.formulario();
+    let en = enCursoAsistente.get(c.s);
+    if (!en) { en = new Set(); enCursoAsistente.set(c.s, en); }
+    const uid = c.v.usuario!.id;
+    if (en.has(uid)) return volver(RUTA_H, "error", "Ya hay una petición al asistente en curso. Espera a que termine.");
+    en.add(uid);
+    try {
+      try { return await paginaHerramientas(c, { accion, html: await f(c, form, await modeloAsistente(c), p.senal) }, valoresH(form)); }
+      catch (e) {
+        if (e instanceof ErrorHttp) return volver(RUTA_H, "error", e.message);
+        if (e instanceof LocalModelError) return await paginaHerramientas(c, { accion, html: errorAsistente(e) }, valoresH(form), 503);
+        throw e;
+      }
+    } finally { en.delete(uid); }
+  };
+}
+
+function registrarHerramientas(r: Rutas) {
+  r.get(RUTA_H, (_p, c) => paginaHerramientas(c));
+  const conUsar = (d: DestinoAsistente, texto: string) => `${textoAsistente(texto)}<div class="nx-acciones">${enlaceUsar(d, { prompt: texto.slice(0, 2000) })}</div>${AVISO_PROPUESTA}`;
+  r.post(`${RUTA_H}/mejorar`, accionAsistente("mejorar", async (_c, f, m, senal) => {
+    const d = destinoDe(f);
+    return conUsar(d, (await mejorarPrompt(m, textoObligatorio(f, "prompt", "el prompt que quieres mejorar"), d, senal)).texto);
+  }));
+  r.post(`${RUTA_H}/traducir`, accionAsistente("traducir", async (_c, f, m, senal) => {
+    const idioma = f.get("idioma") === "es" ? "es" : "en";
+    return `${textoAsistente((await traducirPrompt(m, textoObligatorio(f, "prompt", "el prompt que quieres traducir"), idioma, senal)).texto)}${AVISO_PROPUESTA}`;
+  }));
+  r.post(`${RUTA_H}/error`, accionAsistente("error", async (c, f, m, senal) => {
+    const t = await trabajoPropio(c, String(f.get("trabajo") ?? "").trim());
+    if (!t.mensaje) throw new ErrorHttp(400, "Ese trabajo no tiene un mensaje de error que explicar.");
+    const s = await explicarError(m, { tipo: t.tipo, mensaje: t.mensaje }, senal);
+    return `<p class="nx-pequeno">Trabajo «${esc(t.titulo)}» (${esc(t.estado)}). Mensaje original: <code>${esc(t.mensaje.slice(0, 400))}</code></p>${textoAsistente(s.texto)}${AVISO_PROPUESTA}`;
+  }));
+  r.post(`${RUTA_H}/informe`, accionAsistente("informe", async (c, f, m, senal) => {
+    const t = await trabajoPropio(c, String(f.get("trabajo") ?? "").trim());
+    const ruta = await c.s.trabajos.rutaSalida(actores(c.v.usuario!).trabajos, t.id, ARCHIVO_INFORME).catch(() => null);
+    if (!ruta) throw new ErrorHttp(400, "Ese trabajo no tiene informe de calidad.");
+    const vista = await cargarVistaCalidad(ruta.ruta);
+    if (!vista) throw new ErrorHttp(400, "El informe de calidad de ese trabajo no se puede leer.");
+    return `<p class="nx-pequeno">Informe del trabajo «${esc(t.titulo)}».</p>${textoAsistente((await explicarInforme(m, vista, senal)).texto)}${AVISO_PROPUESTA}`;
+  }));
+  r.post(`${RUTA_H}/parametros`, accionAsistente("parametros", async (c, f, m, senal) => {
+    const peticion = textoObligatorio(f, "peticion", "qué quieres conseguir");
+    const d = destinoDe(f);
+    const perfil = (await c.s.ajustes()).perfil;
+    const base = d === "video" ? { ...BASE_VIDEO, prompt: peticion } : { ...BASE_IMAGEN, prompt: peticion };
+    const validar = d === "video"
+      ? (x: unknown) => validarCrearVideo(x) as unknown as Record<string, unknown>
+      : (x: unknown) => { const q = validarParamsCrear(x); if (!ASPECTOS.includes(q.aspecto)) throw new Error("Relación de aspecto no válida."); return q as unknown as Record<string, unknown>; };
+    return vistaPropuesta(d, await proponerParametros(m, { peticion, base, campos: d === "video" ? CAMPOS_VIDEO : CAMPOS_IMAGEN, validar, perfil, signal: senal }));
+  }));
+}
+
 // ---- Rutas ----------------------------------------------------------------------------------------------------------
 async function propio(c: Ctx, id: string) { return c.s.conversaciones.get(actores(c.v.usuario!).chat, id); }
 function entradaPropia(c: Ctx, chatId: string, bid: string): EntradaBorrador {
@@ -335,6 +508,7 @@ const aChat = (p: { params: Record<string, string> }) => `/creacion-prompts/${p.
 export function registrar(r: Rutas) {
   const form = (patron: string, f: Manejador<Ctx>) => r.post(patron, conAviso(patron === "/creacion-prompts/nueva" ? () => "/creacion-prompts" : aChat, f));
   r.get("/creacion-prompts", (p, c) => paginaLista(c, p));
+  registrarHerramientas(r); // antes de «/creacion-prompts/:id» (ruta estática primero)
   form("/creacion-prompts/nueva", async (p, c) => {
     const a = actores(c.v.usuario!).chat;
     if ((await c.s.conversaciones.list(a)).length >= MAX_CHATS) return volver("/creacion-prompts", "error", `Has llegado al máximo de ${MAX_CHATS} conversaciones. Borra alguna.`);

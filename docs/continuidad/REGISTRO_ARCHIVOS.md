@@ -526,6 +526,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/modelos/workflows.ts` | Detección del formato de un workflow de ComfyUI (JSON) SIN ejecutar nada: solo JSON.parse de un archivo regular acotado. |
 | `lib/lab/motion/escenas.ts` | Fase 13: contrato de proyecto de motion graphics (Historias animadas, Publicidad animada, Animación creativa). Qué hace: tipos del guion por escenas (duración, texto en pantalla, diálogos con personaje/texto/voz, música, |
 | `lib/lab/motion/flujos/carpetas.ts` | Flujos de nodos de Motion Graphics — carpetas vigiladas: SOLO diseño, contrato y validación. |
+| `lib/lab/motion/flujos/edicion.ts` | Flujos de nodos de Motion Graphics — edición de los parámetros de texto de un nodo (pantalla Automatización, T14). |
 | `lib/lab/motion/flujos/ejecucion.ts` | Flujos de nodos de Motion Graphics — traducción de un flujo guardado a lo que SÍ se puede ejecutar hoy. |
 | `lib/lab/motion/flujos/grafo.ts` | Flujos de nodos de Motion Graphics — grafo: nodos, conexiones, validación de tipos, ciclos, orden topológico y plan. |
 | `lib/lab/motion/flujos/index.ts` | Flujos de nodos de Motion Graphics (Prioridad 9): punto de entrada. Ver cabeceras de cada módulo y docs/lab/investigacion/MOTION_NODOS.md. |
@@ -767,12 +768,14 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/modelos-hash.test.ts` | Pruebas de hash.ts con archivos sintéticos pequeños. |
 | `test/lab/modelos-inventario.test.ts` | Pruebas de inventario.ts y carpetas-conocidas.ts con árboles SINTÉTICOS en un directorio temporal. |
 | `test/lab/modelos-multicarpeta.test.ts` | Pruebas de la biblioteca universal de modelos (varias carpetas, clases, firmas, workflows, escaneo con límites) con |
+| `test/lab/motion-flujo-edicion.test.ts` | Edición de parámetros de nodo en Automatización (T14). PURO (lib/lab/motion/flujos/edicion.ts) + servidor HTTP REAL del laboratorio |
 | `test/lab/motion-flujo-ejecutor.test.ts` | Ejecutor «motion-flujo». PURO (traducción) + REAL (servidor HTTP en 127.0.0.1:0, cola persistente en disco, ffmpeg/ffprobe reales, sin GPU). |
 | `test/lab/motion-flujos-pantalla.test.ts` | Pantalla «Automatización» de Motion Graphics. REAL: servidor HTTP en 127.0.0.1:0 y almacén JSON en disco temporal. Sin ffmpeg (no se renderiza). |
 | `test/lab/motion-flujos.test.ts` | Flujos de nodos de Motion Graphics (modelo puro). SIMULADO: no se ejecuta ningún nodo ni ffmpeg; solo planificación y datos. |
 | `test/lab/motion-herramientas-render.test.ts` | Fase 13 (herramientas). Renders REALES con ffmpeg/ffprobe en CPU (vista previa, 3-4 s) de las tres herramientas. Se omiten con aviso si no hay ffmpeg o ninguna fuente. |
 | `test/lab/motion-herramientas.test.ts` | Fase 13 (herramientas). Pruebas PURAS de contratos, presets, maquetación y argumentos ffmpeg (sin render). |
 | `test/lab/motion.test.ts` | Fase 13. Pruebas puras (contrato, SRT/ASS) y una prueba REAL con ffmpeg en CPU (2 escenas x 2 s en 9:16). |
+| `test/lab/motor-llm-colgado.test.ts` | Comprobación del motor con un servidor de chat local que acepta la conexión y nunca responde: `estado()` no debe colgarse |
 | `test/lab/motores-canalizacion.test.ts` | Pruebas SIMULADAS de canalizaciones multimotor: ejecutores falsos, sin procesos ni GPU. |
 | `test/lab/motores-cliente-rutas.test.ts` | [simulado] Endurecimiento del cliente LightX2V: campos de ruta (save_result_path/image_path) y arranque solo en loopback. |
 | `test/lab/motores-cliente.test.ts` | Pruebas SIMULADAS del cliente LightX2V: fetch falso, no hay servidor real. |
@@ -780,6 +783,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/motores-historial.test.ts` | Pruebas SIMULADAS del historial de motores (datos sintéticos, sin ejecuciones reales). |
 | `test/lab/motores-selector.test.ts` | Pruebas SIMULADAS del selector de motores (motores y contextos sintéticos, sin hardware real). |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |
+| `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
 | `test/lab/prompts-asistente.test.ts` | Pruebas del turno completo del asistente de prompts. SIMULADAS: el "modelo" es un guion o un servidor HTTP local de prueba que habla el protocolo SSE de OpenAI (node:http en 127.0.0.1). No hay ningún modelo de lenguaje r |
 | `test/lab/prompts.test.ts` | Pruebas SIMULADAS (dobles explícitos: fetch falso, almacén en memoria). No tocan modelos reales. |
 | `test/lab/recursos-admision.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/admision.ts (equipos y cifras inventados; no miden GPU ni Windows reales). |
@@ -795,6 +799,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/seguridad-paginas.test.ts` | [simulado] Revisión de seguridad de pantallas de sistema/recursos y del informe de calidad: un invitado no ve procesos de |
 | `test/lab/seguridad-recursos.test.ts` | [simulado] Revisión de seguridad de recursos y cola: concesiones que caducan, callbacks que fallan, cancelación durante |
 | `test/lab/seleccion-planificador.test.ts` | Pruebas SIMULADAS (biblioteca y memoria inventadas, sin GPU ni modelos) del planificador conjunto modelo/LoRA/workflow. |
+| `test/lab/sistema-asistente.test.ts` | Configuración → «Servidor del asistente» (solo administración): selector Ollama / OpenAI compatible / personalizado que fija `llmUrl` |
 | `test/lab/transversal-autorizacion.test.ts` | Pruebas TRANSVERSALES de autorización (prioridad 11): cada operación con un actor ajeno responde como "no encontrado" (igual que si no existiera) y el almacén queda IDÉNTICO después (sin efectos secundarios). También pue |
 | `test/lab/transversal-datos.test.ts` | Pruebas TRANSVERSALES de datos no confiables (prioridad 11): inyección de delimitadores y de bloques nexus-* en resultados de herramientas y adjuntos del asistente; JSON hostil (__proto__, constructor, profundidad, tamañ |
 | `test/lab/transversal-recuperacion.test.ts` | Pruebas TRANSVERSALES de recuperación (prioridad 11): simulacros de reinicio cruzado. Los almacenes se envuelven para que el "proceso muera" en la N-ésima escritura (esa y todas las siguientes fallan), se "reinicia" con |

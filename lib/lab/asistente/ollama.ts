@@ -17,6 +17,13 @@ export const URL_OLLAMA_POR_DEFECTO = "http://127.0.0.1:11434";
 export const TIEMPO_MAX_POR_DEFECTO_MS = 180_000;
 const MAX_CARACTERES = 200_000;
 
+/** Puerto con el que se reconoce un servidor Ollama. Es un objeto para que las pruebas (un Ollama FALSO en un puerto libre) puedan cambiarlo; en producción nadie lo toca. */
+export const AJUSTES_OLLAMA = { puerto: "11434" };
+/** ¿La dirección apunta a un Ollama (puerto 11434)? Nunca lanza. */
+export function esUrlOllama(url: string): boolean {
+  try { return new URL(url).port === AJUSTES_OLLAMA.puerto; } catch { return false; }
+}
+
 export type FetchOllama = (url: string, init: { method: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; redirect?: "error" }) => Promise<Response>;
 export type OpcionesOllama = {
   baseUrl?: string; modelo?: string | null; fetch?: FetchOllama; tiempoMaxMs?: number;

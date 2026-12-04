@@ -14,3 +14,9 @@
 #pr-form[aria-busy="true"] textarea { opacity: .7; }
 .nx-tarjeta dd { margin: 0 0 8px; overflow-wrap: anywhere; }
 .nx-tarjeta code { overflow-wrap: anywhere; }
+
+/* Herramientas del asistente (/creacion-prompts/herramientas) */
+.as-form textarea { width: 100%; max-width: 100%; min-height: 72px; resize: vertical; font: inherit; }
+.as-resultado { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--nx-borde, #2a3350); min-width: 0; }
+.as-texto { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
+.as-celda { white-space: pre-wrap; overflow-wrap: anywhere; }
