@@ -1,12 +1,19 @@
-// Manejadores REALES (ffmpeg/ffprobe) de las etapas de GENJUTSU que no necesitan GPU: 1 análisis de escena, 6 audio y 16 exportación.
+// Manejadores REALES (ffmpeg/ffprobe) de las etapas de GENJUTSU que no necesitan GPU: 1 análisis de escena, 6 audio, 13 unión y 16 exportación.
 // Qué hace: usa lib/lab/video/ffmpeg.ts (probeVideo, localPath) y lib/lab/largos/escenas.ts (detectSceneCuts) con el binario real, con
 // la señal de cancelación del trabajo (execFile con signal). Sin ffmpeg/ffprobe en el PATH la etapa queda BLOQUEADA (no se simula).
-// No cubre (siguen «bloqueadas» sin motor): 2-5, 7-12, 14, 15 (ComfyUI/GPU/texto) ni 13 «unión» (continuidad/union.ts, sin conectar).
+// 13 «unión» (continuidad/union-completa.ts): une los fragmentos de la etapa 10 (`fragmentos/fragmentos.json` cuando la etapa previa es «continuidad»: fps, y por fragmento archivo,
+// usefulFrames, overlapFrames, continuesScene, transicion) con color, audio, fps, resolución y transiciones; si no hay `fragmentos.json`
+// normaliza el único vídeo de su dependencia (p. ej. el de sincronía labial, que sustituye a los fragmentos). Deja `union.mp4` y `union.json` (todo lo medido). La 16 exporta a partir de la 13 (su dependencia
+// de vídeo es la etapa previa del plan) y no vuelve a tocar fps ni resolución.
+// No cubre (siguen «bloqueadas» sin motor): 2-5, 7-12, 14, 15 (ComfyUI/GPU/texto). El generador de la etapa 10 (fragmentos.json) necesita el motor.
 // Sin verificar: Windows; vídeos largos (solo clips sintéticos en pruebas).
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { detectSceneCuts } from "../largos/escenas.ts";
 import { localPath, probeVideo, type Exec, type ProbeInfo } from "../video/ffmpeg.ts";
 import { execFfmpegReal } from "../motores/adaptadores/ffmpeg.ts";
+import { unirFragmentos, type FragmentoUnion, type OpcionesUnion } from "../continuidad/union-completa.ts";
+import type { Transicion } from "../continuidad/union.ts";
 import { EtapaBloqueada, type ContextoEtapa, type Manejador } from "./ejecutar.ts";
 
 export type OpcionesFfmpegEtapas = {
@@ -16,7 +23,24 @@ export type OpcionesFfmpegEtapas = {
   ffprobe?: string;
   /** Ejecutor con señal (por defecto el real). */
   exec?: (cmd: string, args: string[], senal: AbortSignal) => ReturnType<typeof execFfmpegReal>;
+  /** Opciones de la etapa 13 «unión» (fps del proyecto, método para fps bajos, duración de fundidos…). Sin `fps`, el mayor de los fragmentos. */
+  union?: Partial<Pick<OpcionesUnion, "fps" | "ancho" | "alto" | "metodoFpsBajo" | "duracionTransicionSeg" | "audio" | "igualarColor" | "medirCosturas">>;
 };
+
+const TRANSICIONES: readonly string[] = ["corte", "fundido", "fundido-negro"];
+type ListaFragmentos = { fps?: number; fragmentos: Array<{ id: string; archivo: string; usefulFrames?: number; overlapFrames?: number; continuesScene?: boolean; transicion?: string; duracionTransicionSeg?: number }> };
+const entero = (v: unknown) => (Number.isInteger(v) && (v as number) >= 0 ? (v as number) : undefined);
+/** Valida `fragmentos.json` de la etapa 10 (datos no confiables: lista acotada, nombres simples). */
+function leerListaFragmentos(texto: string): ListaFragmentos {
+  let d: any;
+  try { d = JSON.parse(texto); } catch { throw new Error("fragmentos.json no es un JSON válido."); }
+  if (!d || !Array.isArray(d.fragmentos) || d.fragmentos.length === 0 || d.fragmentos.length > 200) throw new Error("fragmentos.json no trae una lista de fragmentos válida (1 a 200).");
+  return { fps: typeof d.fps === "number" && d.fps > 0 ? d.fps : undefined, fragmentos: d.fragmentos.map((f: any, i: number) => {
+    if (!f || typeof f.id !== "string" || typeof f.archivo !== "string") throw new Error(`El fragmento ${i + 1} de fragmentos.json no tiene id y archivo.`);
+    if (f.transicion !== undefined && !TRANSICIONES.includes(f.transicion)) throw new Error(`Transición no válida en el fragmento «${f.id}» (corte, fundido o fundido-negro).`);
+    return { id: f.id, archivo: f.archivo, usefulFrames: entero(f.usefulFrames), overlapFrames: entero(f.overlapFrames), continuesScene: f.continuesScene === true, transicion: f.transicion, duracionTransicionSeg: typeof f.duracionTransicionSeg === "number" && f.duracionTransicionSeg > 0 ? f.duracionTransicionSeg : undefined };
+  }) };
+}
 
 const BASE = ["-hide_banner", "-loglevel", "error", "-y"];
 const json = (v: unknown) => JSON.stringify(v, null, 1);
@@ -55,6 +79,32 @@ export function manejadoresFfmpegGenjutsu(o: OpcionesFfmpegEtapas): Record<strin
       await ejecutar(ctx, [...BASE, "-i", localPath(o.video), "-vn", "-c:a", "pcm_s16le", localPath(salida)]);
       return { archivos: [{ nombre: "audio.wav" }, { nombre: "audio.json", datos: json({ formato: "wav pcm_s16le", duracionSeg: p.durationSec }) }] };
     },
+    async union(ctx) {
+      const [previa] = ctx.etapa.dependsOn;
+      // Con «continuidad» como etapa previa (sin vídeo propio) se une la lista de fragmentos de la etapa 10; si la previa ya es un vídeo
+      // completo (p. ej. «sincronia_labial»), ese vídeo sustituye a los fragmentos y solo se normaliza.
+      const lista = previa === "continuidad" ? ctx.archivosDe("fragmentos").find((f) => f.path === "fragmentos/fragmentos.json") : undefined;
+      if (previa === "continuidad" && !lista) throw new Error("La etapa «fragmentos» no dejó fragmentos.json: no hay nada que unir.");
+      const porDefecto = (ctx.etapa.params as { transicion?: string } | undefined)?.transicion;
+      let fragmentos: FragmentoUnion[];
+      let fpsLista: number | undefined;
+      if (lista) {
+        const l = leerListaFragmentos(await readFile(await ctx.rutaDe("fragmentos", "fragmentos.json"), "utf8"));
+        fpsLista = l.fps;
+        fragmentos = [];
+        for (const f of l.fragmentos) {
+          const tr = (f.transicion ?? (f.continuesScene && TRANSICIONES.includes(porDefecto ?? "") ? porDefecto : undefined)) as Transicion | undefined;
+          fragmentos.push({ id: f.id, path: await ctx.rutaDe("fragmentos", f.archivo), usefulFrames: f.usefulFrames, overlapFrames: f.overlapFrames, continuesScene: f.continuesScene, transicion: tr, duracionTransicionSeg: f.duracionTransicionSeg });
+        }
+      } else {
+        const video = ctx.archivosDe(previa).find((f) => f.path.endsWith(".mp4"));
+        if (!video) throw new Error(`La etapa «${previa}» no dejó fragmentos (fragmentos.json) ni un vídeo (.mp4) que unir.`);
+        fragmentos = [{ id: "unico", path: await ctx.rutaDe(previa, video.path.split("/").pop() as string) }];
+      }
+      const salida = await ctx.rutaSalida("union.mp4");
+      const r = await unirFragmentos({ ...(o.union ?? {}), ...(o.union?.fps === undefined && fpsLista ? { fps: fpsLista } : {}), fragmentos, salida, tmpDir: join(dirname(salida), "tmp-union"), exec: execDe(ctx), ffmpeg, ffprobe });
+      return { archivos: [{ nombre: "union.mp4" }, { nombre: "union.json", datos: json(r.informe) }] };
+    },
     async exportacion(ctx) {
       // Vídeo = el de la etapa de vídeo previa (primera dependencia); audio = el de la etapa «audio» si produjo audio.wav.
       const [previa] = ctx.etapa.dependsOn;
@@ -71,7 +121,7 @@ export function manejadoresFfmpegGenjutsu(o: OpcionesFfmpegEtapas): Record<strin
       }
       const p = await sonda(ctx, salida);
       const tam = (await stat(salida)).size;
-      return { archivos: [{ nombre: "final.mp4" }, { nombre: "informe.json", datos: json({ ...datosSonda(p), bytes: tam, conAudioDeEtapa: Boolean(audio), origen: video.path }) }] };
+      return { archivos: [{ nombre: "final.mp4" }, { nombre: "informe.json", datos: json({ ...datosSonda(p), bytes: tam, conAudioDeEtapa: Boolean(audio), origen: video.path, etapaVideo: previa }) }] };
     },
   };
 }

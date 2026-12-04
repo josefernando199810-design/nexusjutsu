@@ -240,7 +240,8 @@ test("Proponer parámetros (vídeo): propuesta válida → «Usar en Crear víde
     assert.equal(us.length, 1);
     assert.equal(us[0].destino, "Crear vídeo");
     const dest = await (await pedir(e, ana, us[0].href)).text();
-    assert.match(dest, /<textarea name="escenas"[^>]*>Amanece\nEl mar se calma<\/textarea>/);
+    // Las escenas ahora son una casilla por escena (5 por defecto): las dos sugeridas van en las dos primeras.
+    assert.match(dest, /name="escena"[^>]*value="Amanece"><\/label><label class="nx-escena">Escena 2 <input type="text" name="escena"[^>]*value="El mar se calma"/);
     assert.match(dest, /name="duracion"[^>]*value="8"/);
     assert.match(dest, /Formulario prellenado con la sugerencia del asistente/);
     for (const resp of ['{"duracion":99999}', '{"calidad":4000}', '{"memoria":"extremo"}', '{"fps":2}', '{"referencias":["x"]}']) {

@@ -7,3 +7,4 @@ export * from "./modo-sencillo.ts";
 export * from "./carpetas.ts";
 export * from "./ejecucion.ts";
 export * from "./edicion.ts";
+export * from "./editor.ts";

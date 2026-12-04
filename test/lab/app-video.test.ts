@@ -376,3 +376,158 @@ test("SIMULADO (ComfyUI falso): la IA se habilita solo con motor + modelo en «r
     assert.equal(await e.s.trabajos.disponibilidad().then((d) => d["editar-video-ia"]), null);
   } finally { await e.cerrar(); }
 });
+
+// ---------- Crear video: escenas (5 por defecto, hasta 12) ----------
+test("REAL: «Crear video» muestra 5 casillas de escena y un botón para añadir hasta 12; el servidor rechaza 13", async () => {
+  const dir = await tmp();
+  const e = await arrancar(join(dir, "datos"));
+  try {
+    const u = await e.comoAdmin();
+    const pag = await (await u.get("/crear-video")).text();
+    assert.equal((pag.match(/name="escena"/g) ?? []).length, 5);
+    assert.match(pag, /data-escena-mas/); assert.match(pag, /data-max="12"/);
+    const campos = { prompt: "mar", estilo: "Auto", calidad: "360", duracion: "12", fps: "24", memoria: "medio" };
+    const doce = Array.from({ length: 12 }, (_, i) => `escena ${i + 1}`);
+    const antes = (await e.s.almacenes.trabajos.list()).length;
+    assert.equal((await u.post("/crear-video/generar", { ...campos, escena: doce })).status, 303);
+    assert.equal((await e.s.almacenes.trabajos.list()).length, antes + 1, "12 escenas se aceptan");
+    const trece = [...doce, "escena 13"];
+    assert.equal((await u.post("/crear-video/generar", { ...campos, escena: trece })).status, 303);
+    assert.equal((await e.s.almacenes.trabajos.list()).length, antes + 1, "13 escenas se rechazan en el servidor");
+    const plan = await (await u.post("/crear-video/plan", { ...campos, escena: trece })).text();
+    assert.match(plan, /Máximo 12 escenas/);
+    // Tras ver el plan con 7 escenas, el formulario conserva las 7 casillas (más de las 5 por defecto).
+    const siete = await (await u.post("/crear-video/plan", { ...campos, escena: doce.slice(0, 7) })).text();
+    assert.equal((siete.match(/name="escena"/g) ?? []).length, 7);
+  } finally { await e.cerrar(); }
+});
+
+// ---------- Fragmentos: aprobar, rechazar y regenerar solo los elegidos ----------
+test("REAL: panel de fragmentos de la cola — solo el dueño, aprobar/rechazar, regenerar sin motor queda «bloqueado» y la propuesta de calidad solo marca", async () => {
+  const { crearManifiestoFragmentos, leerManifiestoFragmentos } = await import("../../lib/lab/continuidad/regeneracion.ts");
+  const { mkdir } = await import("node:fs/promises");
+  const dir = await tmp();
+  const e = await arrancar(join(dir, "datos"));
+  try {
+    const admin = await e.comoAdmin();
+    const ana = await e.comoInvitado("ana");
+    const usuarios = await e.s.sesiones.listar();
+    const idAdmin = usuarios.find((x) => x.nombre === "admin")!.id, idAna = usuarios.find((x) => x.nombre === "ana")!.id;
+    const sembrar = async (id: string, owner: string) => {
+      const d = join(dir, "datos", "salidas", owner, id);
+      await mkdir(d, { recursive: true });
+      const base = [];
+      for (let i = 1; i <= 3; i++) {
+        await sh("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", i === 2 ? "color=c=black:size=320x240:rate=24:duration=1" : "testsrc2=size=320x240:rate=24:duration=1", "-pix_fmt", "yuv420p", join(d, `frag-00${i}.mp4`)]);
+        base.push({ id: `frag-00${i}`, archivo: `frag-00${i}.mp4`, frames: 24, usefulFrames: 24, overlapFrames: 0, continuesScene: false, transicion: "corte" as const, parametros: { prompt: `escena ${i}`, semilla: 10 + i } });
+      }
+      const m = await crearManifiestoFragmentos(d, { trabajoId: id, ownerId: owner, fps: 24, fragmentos: base });
+      const { unirDesdeManifiesto } = await import("../../lib/lab/continuidad/regeneracion.ts");
+      await unirDesdeManifiesto(d, m);
+      const { informeCalidadVideo } = await import("../../lib/lab/app/ejecutores/calidad.ts");
+      await informeCalidadVideo(d, "salida.mp4");
+      const ahora = new Date().toISOString();
+      await e.s.almacenes.trabajos.insert({ id, ownerId: owner, tipo: "crear-video", titulo: `Vídeo ${id}`, parametros: {}, estado: "completado", progreso: 1, etapa: null, mensaje: null,
+        salidas: ["fragmentos-manifiesto.json", "informe-calidad.json", "salida.mp4"].map((nombre) => ({ nombre, mime: nombre.endsWith(".mp4") ? "video/mp4" : "application/json", bytes: 10 })), intentos: 1, queuedAt: ahora, iniciadoEn: ahora, terminadoEn: ahora, elementoId: null } as never);
+      return d;
+    };
+    const dAdmin = await sembrar("t-admin", idAdmin);
+    const dAna = await sembrar("t-ana", idAna);
+    const antes = (await e.s.almacenes.trabajos.list()).length;
+    // El dueño ve el panel con sus fragmentos y la propuesta de calidad (fragmento 2 negro).
+    const cola = await (await admin.get("/cola")).text();
+    assert.match(cola, /data-fragmentos/); assert.match(cola, /Regenerar los seleccionados/); assert.match(cola, /data-propuesta-calidad/); assert.match(cola, /frag-002/);
+    // Privacidad: la administración NO ve los fragmentos ajenos, ni siquiera con «ver los de todos»; y no puede actuar sobre ellos.
+    const todos = await (await admin.get("/cola?todos=1")).text();
+    assert.equal((todos.match(/data-fragmentos/g) ?? []).length, 1, "solo el panel propio");
+    const ajeno = await admin.post("/cola/t-ana/fragmentos", { accion: "aprobar", f: ["frag-001"] });
+    assert.equal(ajeno.status, 303);
+    assert.equal((await leerManifiestoFragmentos(dAna))!.fragmentos[0].estado, "pendiente");
+    assert.equal((await admin.get("/cola/t-ana/fragmento/frag-001")).status, 404);
+    // Y a la inversa: ana no puede tocar los del administrador ni ver su vídeo.
+    await ana.post("/cola/t-admin/fragmentos", { accion: "aprobar", f: ["frag-001"] });
+    assert.equal((await leerManifiestoFragmentos(dAdmin))!.fragmentos[0].estado, "pendiente");
+    assert.equal((await ana.get("/cola/t-admin/fragmento/frag-001")).status, 404);
+    const colaAna = await (await ana.get("/cola")).text();
+    assert.ok(!colaAna.includes("t-admin"), "ana no ve el trabajo ni los fragmentos del administrador");
+    assert.equal((colaAna.match(/data-fragmentos/g) ?? []).length, 1, "ana solo ve su propio panel");
+    // El dueño reproduce un fragmento suyo.
+    const v = await admin.get("/cola/t-admin/fragmento/frag-001");
+    assert.equal(v.status, 200); assert.equal(v.headers.get("content-type"), "video/mp4");
+    // Aprobar y rechazar.
+    await admin.post("/cola/t-admin/fragmentos", { accion: "aprobar", f: ["frag-001", "frag-003"] });
+    await admin.post("/cola/t-admin/fragmentos", { accion: "rechazar", f: ["frag-002"] });
+    assert.deepEqual((await leerManifiestoFragmentos(dAdmin))!.fragmentos.map((f) => f.estado), ["aprobado", "rechazado", "aprobado"]);
+    // Un aprobado no se regenera.
+    await admin.post("/cola/t-admin/fragmentos", { accion: "regenerar", f: ["frag-001"] });
+    assert.equal((await leerManifiestoFragmentos(dAdmin))!.fragmentos[0].version, 1);
+    assert.equal((await e.s.almacenes.trabajos.list()).length, antes, "no se encoló nada");
+    // Sin ComfyUI ni modelo: «Regenerar» deja el fragmento «bloqueado» con el motivo y NO encola ni simula.
+    const r = await admin.post("/cola/t-admin/fragmentos", { accion: "regenerar", f: ["frag-002"], "prompt_frag-002": "otra cosa", "semilla_frag-002": "99" });
+    assert.equal(r.status, 303);
+    const m = (await leerManifiestoFragmentos(dAdmin))!;
+    assert.equal(m.fragmentos[1].estado, "bloqueado"); assert.match(m.fragmentos[1].motivo!, /ComfyUI|modelo/);
+    assert.equal(m.fragmentos[1].solicitud?.semilla, 99); assert.equal(m.fragmentos[1].solicitud?.prompt, "otra cosa");
+    assert.equal((await e.s.almacenes.trabajos.list()).length, antes);
+    assert.match(await (await admin.get("/cola")).text(), /Bloqueado/);
+    // Semilla inválida: error y nada cambia.
+    await admin.post("/cola/t-admin/fragmentos", { accion: "regenerar", f: ["frag-002"], "semilla_frag-002": "-5" });
+    assert.equal((await leerManifiestoFragmentos(dAdmin))!.fragmentos[1].solicitud?.semilla, 99);
+    // «Aceptar propuesta» en el vídeo de ana (nada aprobado): marca fragmentos, NO regenera ni encola.
+    const marcar = await ana.post("/cola/t-ana/calidad/aceptar-propuesta", {});
+    assert.equal(marcar.status, 303);
+    const ma = (await leerManifiestoFragmentos(dAna))!;
+    assert.ok(ma.fragmentos[1].estado === "rechazado" && ma.fragmentos[1].solicitud?.origen === "propuesta-calidad");
+    assert.deepEqual(ma.fragmentos.map((f) => f.version), [1, 1, 1]);
+    assert.equal((await e.s.almacenes.trabajos.list()).length, antes, "aceptar la propuesta no encola nada");
+    // El administrador no puede aceptar la propuesta de otra persona.
+    await admin.post("/cola/t-ana/calidad/aceptar-propuesta", {});
+    assert.equal((await e.s.almacenes.trabajos.list()).length, antes);
+  } finally { await e.cerrar(); }
+});
+
+test("SIMULADO (ComfyUI falso): con motor y modelo «Regenerar» encola un trabajo; si el motor falla los fragmentos vuelven a «rechazado» y los aprobados quedan idénticos", async () => {
+  const { crearManifiestoFragmentos, leerManifiestoFragmentos } = await import("../../lib/lab/continuidad/regeneracion.ts");
+  const { esperarCondicion } = await import("./ayudantes/esperar.ts");
+  const { createHash } = await import("node:crypto");
+  const { mkdir } = await import("node:fs/promises");
+  const dir = await tmp();
+  const comfyFalso = (async (url: string | URL | Request) => {
+    const u = String(url);
+    if (u.endsWith("/system_stats")) return new Response(JSON.stringify({ system: { comfyui_version: "falso" }, devices: [{ name: "GPU falsa", vram_total: 2 ** 33, vram_free: 2 ** 32 }] }));
+    if (u.endsWith("/object_info")) return new Response("{}");
+    throw new Error("sin red");
+  }) as typeof fetch;
+  const e = await arrancar(join(dir, "datos"), comfyFalso);
+  try {
+    const admin = await e.comoAdmin();
+    const idAdmin = (await e.s.sesiones.listar()).find((x) => x.nombre === "admin")!.id;
+    const fila = (kind: string, name: string) => ({ id: name, name, kind, inventory: "instalado", usage: "activado-automatico", physicalPath: `/m/${name}` });
+    await writeFile(join(dir, "datos", "tablas", "recursos.json"), JSON.stringify([fila("diffusion-video", "wan.safetensors"), fila("text-encoder", "umt5.safetensors"), fila("vae", "wan_vae.safetensors")]));
+    const d = join(dir, "datos", "salidas", idAdmin, "t-uno");
+    await mkdir(d, { recursive: true });
+    const base = [];
+    for (let i = 1; i <= 2; i++) {
+      await sh("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=24:duration=1", "-pix_fmt", "yuv420p", join(d, `frag-00${i}.mp4`)]);
+      base.push({ id: `frag-00${i}`, archivo: `frag-00${i}.mp4`, frames: 24, usefulFrames: 24, overlapFrames: 0, continuesScene: false, transicion: "corte" as const, parametros: { prompt: "x", negativo: "", estilo: "Auto", semilla: i, frames: 24, fps: 24, ancho: 320, alto: 240, modo: "inicio", continuaDe: null, indiceReferencia: null, archivoReferencia: null } });
+    }
+    await crearManifiestoFragmentos(d, { trabajoId: "t-uno", ownerId: idAdmin, fps: 24, fragmentos: base });
+    const ahora = new Date().toISOString();
+    await e.s.almacenes.trabajos.insert({ id: "t-uno", ownerId: idAdmin, tipo: "crear-video", titulo: "Vídeo uno", parametros: {}, estado: "completado", progreso: 1, etapa: null, mensaje: null,
+      salidas: [{ nombre: "fragmentos-manifiesto.json", mime: "application/json", bytes: 10 }], intentos: 1, queuedAt: ahora, iniciadoEn: ahora, terminadoEn: ahora, elementoId: null } as never);
+    const sha = async (n: string) => createHash("sha256").update(await readFile(join(d, n))).digest("hex");
+    const aprobado = await sha("frag-001.mp4");
+    await admin.post("/cola/t-uno/fragmentos", { accion: "aprobar", f: ["frag-001"] });
+    await admin.post("/cola/t-uno/fragmentos", { accion: "rechazar", f: ["frag-002"] });
+    await admin.post("/cola/t-uno/fragmentos", { accion: "regenerar", f: ["frag-002"] });
+    const reg = await e.ultimoTrabajo("regenerar-fragmentos");
+    assert.ok(reg, "se encoló el trabajo de regeneración");
+    assert.deepEqual((reg.parametros as { ids: string[] }).ids, ["frag-002"]);
+    const t = await e.esperar(reg.id);
+    assert.equal(t.estado, "fallido", "ComfyUI falso no genera vídeo: el trabajo falla sin inventar nada");
+    const esp = await esperarCondicion("fragmento restaurado", async () => { const m = await leerManifiestoFragmentos(d); return m!.fragmentos[1].estado !== "regenerando" ? m : null; });
+    assert.equal(esp.fragmentos[1].estado, "rechazado"); assert.equal(esp.fragmentos[1].version, 1);
+    assert.equal(await sha("frag-001.mp4"), aprobado, "el aprobado queda idéntico");
+    assert.equal(esp.fragmentos[0].sha256, aprobado);
+  } finally { await e.cerrar(); }
+});

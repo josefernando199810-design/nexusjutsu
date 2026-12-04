@@ -13,3 +13,9 @@
 .nx-salida video, #vid-reproductor { max-width: 100%; height: auto; }
 .nx-editor .nx-form { margin-top: 12px; }
 .nx-editor textarea, .nx-editor input, .nx-editor select, [data-vc] textarea { max-width: 100%; }
+
+/* Crear video: lista de escenas (5 por defecto, hasta 12). */
+.nx-escenas { border: 1px solid var(--nx-borde, #2a3552); border-radius: 8px; padding: 0.6rem 0.8rem; }
+.nx-escenas legend { font-size: 0.9rem; padding: 0 0.3rem; }
+.nx-escena { display: flex; gap: 0.5rem; align-items: center; margin: 0.25rem 0; }
+.nx-escena input { flex: 1; min-width: 0; }

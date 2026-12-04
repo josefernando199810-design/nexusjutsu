@@ -533,3 +533,47 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** multidisco verificado en la nube (HTTP, disco y cola reales); desinstalador implementado sin validación real (Windows).
 - **Commit:** ver `git log --grep "T31"`.
 - **Siguiente tarea exacta:** D1 y D2 al integrar el gestor de descargas; en Windows, compilar el instalador y probar E1, E5 y E6 con datos ficticios y una junction.
+
+### T32 · 2026-12-04 · Gestor de descarga de modelos (progreso, pausa/reanudación, SHA-256, dependencias, duplicados)
+- **Objetivo:** gestor de descargas del laboratorio con progreso medido, pausa y reanudación, cancelación, concurrencia, persistencia, verificación SHA-256 con cuarentena, dependencias y prevención de duplicados, solo administración y con consentimiento por descarga.
+- **Archivos:** nuevo `lib/lab/modelos/gestor-descargas.ts`; modificados `lib/lab/modelos/descargas.ts` (tipos `PedidoDescarga`, `ResultadoSolicitud`, `SolicitarDescarga`), `lib/lab/app/paginas/modelos.ts` (`/modelos/descargas`, API y acciones), `lib/lab/app/estatico/modelos.{js,css}`; pruebas `test/lab/descargas-gestor.test.ts` (19) y `descargas-pantalla.test.ts` (2).
+- **Funciones:** `crearGestorDescargas` (`solicitarDescarga`, `confirmar`, `pausar`, `reanudar`, `cancelar`, `olvidar`, `verificarContra`, `listar`…), `gestorDescargas(s)`, `configurarDescargas(s, o)`, `hostPermitido`, `formatearBytes`.
+- **Decisiones:** gestor nuevo sin tocar `lib/models/downloader.ts` (las 390 originales intactas; fusión a decidir en el PC); pedir ≠ descargar (consentimiento aparte); bloqueo de descarga durante toda su vida (resuelve D3); pickle rechazado por defecto; ETA solo con velocidad medida; tras reinicio queda «pausada»; solo HTTPS a hosts permitidos con revalidación de redirecciones; URL sin query en la interfaz.
+- **Pruebas:** coordinador: 95/95 junto a editor, carpetas, motion-flujo y modelos; agente: 19+2 contra servidor HTTP local (3 pasadas seguidas), `npm test` 402/402.
+- **Limitaciones:** sin Hugging Face real, archivos multi-GB, Windows ni discos físicos; sin token HF (repos condicionados fallan con mensaje); el archivo terminado no se registra solo en «recursos» (`alTerminar` sin cablear; lo cataloga el escaneo); sin pantalla de cuarentena.
+- **Estado real:** verificado realmente contra servidor local; sin validación real con red externa.
+- **Commit:** ver `git log --grep "T32"`.
+- **Siguiente tarea exacta:** conectar el buscador (hecho en la integración T36); en el PC, descargar un modelo pequeño real y decidir la fusión con `DownloadManager`.
+
+### T33 · 2026-12-04 · Editor visual de nodos funcional (Motion Graphics · Automatización)
+- **Objetivo:** lienzo para añadir, mover, borrar y conectar nodos con puertos tipados, validar en el servidor, guardar con versión, deshacer, ejecutar y ver estados por nodo; sin JS sigue la lista.
+- **Archivos:** nuevos `lib/lab/motion/flujos/editor.ts`, `lib/lab/app/estatico/nodos.{js,css}`, `test/lab/editor-nodos-{validador,http,navegador}.test.ts`, `docs/lab/app/capturas/editor-nodos.jpg`; modificados `lib/lab/motion/flujos/index.ts`, `lib/lab/app/paginas/motion-automatizacion.ts`, `lib/lab/app/ejecutores/motion-flujo.ts` (tipo `version`).
+- **Funciones:** `catalogoEditor`, `compatibilidadPuertos`, `validarGrafoEditor` (todos los problemas a la vez; `error` / `incompleto`), `estadosEditor`; rutas `POST /motion-graphics/automatizacion/vacio`, `GET /api/motion/flujos/:id/estado`, `POST /api/motion/flujos/:id/{grafo,ejecutar}`; `encolarFlujo`, `leerInformeDe`.
+- **Seguridad:** `filaPropia` (ajeno 404, también administración), CSRF por cabecera, 413 por tamaño, 409 por versión, JSON incrustado escapado y sin textos de trabajos, claves `__proto__` rechazadas.
+- **Pruebas:** 10 validador + 5 HTTP + 1 navegador real (Chromium, ffmpeg real); flujos existentes intactos (33/33).
+- **Limitaciones:** sin pinch-zoom ni arrastre táctil probado; sin rehacer; sin lector de pantalla real; cerrojo solo en proceso; estado por nodo de un trabajo fallido es global.
+- **Estado real:** verificado realmente en Chromium con ffmpeg real; Windows sin probar.
+- **Commit:** ver `git log --grep "T33"`.
+- **Siguiente tarea exacta:** gestos táctiles, rehacer y estado por nodo propio del ejecutor.
+
+### T34 · 2026-12-04 · Carpetas vigiladas para automatizaciones locales
+- **Objetivo:** que lo que cae en una carpeta (con la app abierta o cerrada) lance un flujo o trabajo por archivo, con reglas por dueño, sin duplicados y sin borrar nada.
+- **Archivos:** nuevos `lib/lab/automatizacion/{reglas,ficheros,permisos,vigilante,servicio}.ts`, `lib/lab/app/estatico/carpetas.{css,js}`, `test/lab/carpetas-vigiladas{,-pantalla}.test.ts` (13+2); modificados `lib/lab/app/paginas/carpetas-vigiladas.ts`, `lib/lab/motion/flujos/carpetas.ts` (5 extensiones), `lib/lab/app/servicios.ts` (`s.carpetas`, arranque, parada, baja de usuario).
+- **Funciones:** `leerValoresRegla`, `motivoIgnorado`, `copiarConHash`, `moverSinSobrescribir`, `resolverCarpeta`, `areaDeUsuario`, `crearVigilante`, `crearServicioCarpetas`.
+- **Decisiones:** sondeo como garantía y `fs.watch` como acelerador; no recursivo; copia de la entrada con sha256; administración vigila cualquier carpeta válida, invitado solo raíces permitidas o su área (por ruta real); mismo contenido nunca dos veces por regla; mover a procesados/errores sin sobrescribir.
+- **Pruebas:** 15 con disco real (10 pasadas seguidas sin fallo); carrera real al eliminar regla durante una pasada corregida.
+- **Limitaciones:** Windows (red, extraíbles, uniones, bloqueos) sin verificar; límite por minuto en memoria; el ejecutor `motion-flujo` no consumía `parametros.entrada` (se conecta en la integración T36).
+- **Estado real:** verificado realmente en Linux; Windows sin validación real.
+- **Commit:** ver `git log --grep "T34"`.
+- **Siguiente tarea exacta:** menú y consumo de la entrada en `motion-flujo` (T36); en el PC, probar con disco externo.
+
+### T35 · 2026-12-04 · Regeneración selectiva de fragmentos, etapa 13 «unión» real y «Crear video» con 5 a 12 escenas
+- **Objetivo:** regenerar solo los fragmentos elegidos conservando los aprobados; unión real con continuidad, audio, fps, duración y transiciones; formulario con 5 escenas por defecto ampliable a 12 (decisión del usuario).
+- **Archivos:** nuevos `lib/lab/continuidad/{union-completa,regeneracion}.ts`, `test/lab/{union-completa,union-etapa13,regeneracion-fragmentos,crear-video-escenas}.test.ts`; modificados `lib/lab/continuidad/union.ts` (`fundido-negro`, `settb=AVTB`), `lib/lab/etapas/manejadores-ffmpeg.ts` (manejador `union`), `lib/lab/app/ejecutores/{calidad,video}.ts` (ejecutor `regenerar-fragmentos`), `lib/lab/app/paginas/{video,cola}.ts`, `lib/lab/app/estatico/{video.js,video.css,cola.css}`, `test/lab/app-video.test.ts` (+3 casos), `test/lab/prompts-asistente-pantalla.test.ts` (una aserción adaptada del `<textarea name="escenas">` a las casillas `name="escena"`: misma comprobación, no se debilita).
+- **Funciones:** `unirFragmentos`, `medirSalida`; `crearManifiestoFragmentos`, `marcarFragmentos`, `solicitarCambios`, `regenerarFragmentos`, `planDeInvalidacion`, `marcarPorPropuesta`, `bloquearFragmentos`, `liberarRegeneraciones`, `unirDesdeManifiestoCon`; `validarRegenerar`, `escenasDeForm`, `MAX_ESCENAS = 12`.
+- **Decisiones:** un aprobado nunca se regenera y su sha256 se comprueba antes y después; cada versión `<id>.v<n>.mp4` conserva la anterior; fps por defecto el mayor (nunca baja en silencio); interpolar solo si el usuario lo elige; sin audio no se inventa pista; «Aceptar propuesta» solo marca; sin motor → «bloqueado», nada se encola; escenas opcionales 0–12.
+- **Pruebas:** coordinador: 53/53 (unión, regeneración, escenas, app-video, prompts, etapas, cola); agente: 14 con ffmpeg real (fps 24/30/25 + xfade → 105 fotogramas exactos, desfase de audio ≤ 1 fotograma; regenerar 1 de 3 sin cambiar los sha256 de los otros 2), 402/402 originales.
+- **Limitaciones:** generador real con ComfyUI sin validar; el manejador de la etapa 10/11 que escriba `fragmentos.json` no existe (bloqueado por GPU); la costura entre un regenerado y el siguiente aprobado se mide, no se corrige; `bytes` de `salida.mp4` desactualizados tras regenerar.
+- **Estado real:** unión, regeneración con generador sintético, escenas y panel verificados realmente; generación real bloqueada (GPU).
+- **Commit:** ver `git log --grep "T35"`.
+- **Siguiente tarea exacta:** en el PC con GPU, manejadores de las etapas 10/11 y regeneración con ComfyUI real.

@@ -9,6 +9,9 @@
  * Integración: un vigilante real (fs.watch / chokidar, ver docs) llamaría a `validarConfigCarpeta` al arrancar y a
  * `rutaPermitida` con cada archivo detectado. Resolver enlaces simbólicos (realpath) queda para ese vigilante.
  * Sin verificar: comportamiento en Windows (rutas con unidad, mayúsculas) y enlaces simbólicos; no hay vigilancia real.
+ * ACTUALIZACIÓN 2026-12-04: la vigilancia real vive en lib/lab/automatizacion/ (vigilante.ts, servicio.ts) y la pantalla en
+ * app/paginas/carpetas-vigiladas.ts; este archivo sigue siendo SOLO el contrato (aquí solo se amplía la lista de extensiones que
+ * una regla puede elegir). Estado de aquel módulo: verificado con disco real en Linux; Windows (discos de red/extraíbles) sin verificar.
  */
 import { isAbsolute, normalize, relative, resolve, sep } from "node:path";
 
@@ -20,7 +23,7 @@ export interface ConfigCarpeta {
 }
 export interface ResultadoConfig { ok: boolean; errores: string[]; config?: ConfigCarpeta }
 
-export const EXTENSIONES_PERMITIDAS = [".txt", ".md", ".srt", ".png", ".jpg", ".jpeg", ".webp", ".mp3", ".wav", ".mp4", ".json"];
+export const EXTENSIONES_PERMITIDAS = [".txt", ".md", ".srt", ".png", ".jpg", ".jpeg", ".webp", ".mp3", ".wav", ".mp4", ".json", ".mov", ".webm", ".m4a", ".ogg", ".csv"];
 
 export function crearConfigCarpeta(id: string, ruta: string): ConfigCarpeta {
   return { id, ruta, activa: false, confirmadaPorUsuario: false, permisos: { leer: false, escribirSalida: false }, accion: "importar-a-biblioteca", extensiones: [".txt", ".md"] };
