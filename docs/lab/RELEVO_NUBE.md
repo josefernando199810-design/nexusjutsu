@@ -451,3 +451,13 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Pendiente detectado fuera de alcance:** `lib/lab/recursos/perfiles.ts:64,84-89,128-135`: el perfil «automático» escala a equilibrado/económico y activa fp8/int8 sin decisión del usuario (degradación). Se corrige en el bloque siguiente. Un motor con `modelos: []` acepta cualquier modelo (ninguno generativo del catálogo lo hace hoy): decisión pendiente.
 - **Estado real:** verificado mediante simulación (sin GPU, ComfyUI ni LightX2V reales).
 - **Siguiente tarea exacta:** limitar el perfil automático en `perfiles.ts`.
+
+### T25 · 2026-12-04 · Sistema automatizado de pruebas locales para el PC (cierre definitivo, punto 4)
+- **Objetivo:** un comando en el PC (Windows 11, RTX 5070 Ti 16 GB, 32 GB de RAM ampliable a 64 GB) que pruebe todo y dé un informe honesto.
+- **Archivos creados:** `lib/lab/pruebas-pc/{nucleo,fases}.ts`, `scripts/pruebas-pc/{ejecutar.mjs,Ejecutar-PruebasPC.ps1}`, `test/lab/pruebas-pc.test.ts` (21), `docs/lab/cierre/PRUEBAS_LOCALES_PC.md`.
+- **Uso:** `powershell -ExecutionPolicy Bypass -File scripts\pruebas-pc\Ejecutar-PruebasPC.ps1` (rápido: `-Fases entorno,gpu,motores,benchmark`; `-Comparar <informe.json>` antes/después de 64 GB). Informes en `%LOCALAPPDATA%\Nexusjutsu\informes-pc\<fecha>` (rechaza carpetas del repo y de modelos).
+- **Fases:** entorno, unitarias (`npm test`), lab, build, gpu (nvidia-smi solo lectura), motores (sondeos solo loopback; nunca descarga), benchmark (plan; ejecución solo con `-EjecutarBenchmark`). Estados `correcto | fallo | pendiente | bloqueado | omitido`; nunca «correcto» sin ejecutar; código 1 si hay fallo, 2 si argumentos inválidos.
+- **Pruebas:** agente y coordinador: `pruebas-pc` 21/21; ejecución real de `entorno,gpu,motores,benchmark` en el contenedor: veredicto «incompleto», GPU «bloqueado», motores «pendiente».
+- **Limitaciones:** salidas reales de nvidia-smi y PowerShell sin verificar; nombres de nodo RIFE/FILM/SeedVR2 sin contrastar; benchmark real bloqueado (no hay ejecutor en el repo); la fase gpu mide antes/después, no el pico.
+- **Estado real:** verificado mediante simulación (más ejecución real parcial en Linux); pendiente de Windows y GPU.
+- **Siguiente tarea exacta:** en el PC, primera ejecución rápida y después la completa; guardar el informe de 32 GB para comparar tras ampliar a 64 GB.

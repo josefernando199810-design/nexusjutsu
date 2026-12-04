@@ -285,6 +285,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
+| `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
 | `docs/lab/cierre/INVENTARIO_INTEGRACION.md` | Inventario mecánico de integración laboratorio ↔ programa original |
 | `docs/lab/cierre/PRUEBAS_LOCALES_PC.md` | Pruebas locales del PC (punto 4) |
@@ -576,6 +577,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/prompts/conversaciones.ts` | Historial de conversaciones del asistente de prompts, por usuario (Fase 7). Qué hace: crear, renombrar, buscar (título y contenido), leer y eliminar conversaciones con un almacén inyectado (misma forma que lib/store/inde |
 | `lib/lab/prompts/memoria.ts` | Coordinación de memoria con la cola de generación (Fase 7). Qué hace: antes de una generación pesada, `beforeHeavyGeneration(model)` pide al servidor LOCAL descargar de VRAM el modelo conversacional, pero solo si lo gest |
 | `lib/lab/prompts/seguridad.ts` | Seguridad del asistente de prompts (Fase 7). Qué hace: (1) envuelve textos de archivos, metadatos de modelos, resultados y adjuntos como DATOS no confiables con delimitadores únicos (nonce) y escapa delimitadores falsos; |
+| `lib/lab/pruebas-pc/fases.ts` | Fases de las pruebas locales del PC (punto 4), con TODA la E/S inyectada (ejecutar comandos, fetch, SO, escritura): |
+| `lib/lab/pruebas-pc/nucleo.ts` | Núcleo PURO del sistema de pruebas locales del PC (punto 4): tipos del informe, clasificación honesta, código de |
 | `lib/lab/recursos/admision.ts` | Control de admisión de trabajos (Fase 5, recursos). Qué hace: admitir(trabajo, estado, reservas) decide "admitir" / "esperar" / "rechazar" con motivo y remedio en español. Reglas: nunca saturar RAM y VRAM a la vez; nunca |
 | `lib/lab/recursos/arbitro.ts` | Árbitro compartido entre motores (Fase 5, recursos). Qué hace: cola común para ComfyUI, LightX2V, ffmpeg… mediante concesiones (leases) de clase "pesado" o "ligero". Máximo 1 pesado a la vez y un tope de ligeros. Orden: |
 | `lib/lab/recursos/hardware.ts` | Detección de hardware inyectable (Fase 5, recursos). Qué hace: parsers PUROS de la salida de nvidia-smi (GPU y procesos externos en la GPU), lectura de CPU/RAM desde un objeto compatible con node:os, espacio libre en dis |
@@ -693,6 +696,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `scripts/continuidad/registro.mjs` | Registro de archivos de Nexusjutsu: docs/continuidad/REGISTRO_ARCHIVOS.md (una fila por archivo versionado, |
 | `scripts/continuidad/respaldo.mjs` | Punto de recuperación descargable y verificado de Nexusjutsu (regla R9). |
 | `scripts/continuidad/verificar.mjs` | Verificación del sistema de continuidad de Nexusjutsu. |
+| `scripts/pruebas-pc/Ejecutar-PruebasPC.ps1` | Envoltorio PowerShell de las pruebas locales del PC (Windows 11). Ejecutar desde cualquier carpeta: |
+| `scripts/pruebas-pc/ejecutar.mjs` | Pruebas locales del PC (punto 4): un comando, informe JSON + Markdown honesto. |
 | `start_nexusjutsu.bat` | Script de Windows |
 | `test/advanced.test.ts` | Archivo de ts |
 | `test/auth-routes.test.ts` | Archivo de ts |
@@ -806,6 +811,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
 | `test/lab/prompts-asistente.test.ts` | Pruebas del turno completo del asistente de prompts. SIMULADAS: el "modelo" es un guion o un servidor HTTP local de prueba que habla el protocolo SSE de OpenAI (node:http en 127.0.0.1). No hay ningún modelo de lenguaje r |
 | `test/lab/prompts.test.ts` | Pruebas SIMULADAS (dobles explícitos: fetch falso, almacén en memoria). No tocan modelos reales. |
+| `test/lab/pruebas-pc.test.ts` | Pruebas del sistema de pruebas locales del PC. Salidas de nvidia-smi / PowerShell de EJEMPLO (inyectadas): simulado. |
 | `test/lab/recursos-admision.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/admision.ts (equipos y cifras inventados; no miden GPU ni Windows reales). |
 | `test/lab/recursos-arbitro.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/arbitro.ts (reloj y motores inventados; sin temporizadores reales ni procesos). |
 | `test/lab/recursos-hardware.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/hardware.ts (salidas de nvidia-smi y valores inventados; no miden GPU ni Windows reales). |
