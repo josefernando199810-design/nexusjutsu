@@ -355,6 +355,19 @@ export function crearTrabajos(deps: {
       await actualizar(id, { estado: "en-cola", intentos: 0, decision: null, eta: null, mensaje: null, progreso: null, etapa: null, queuedAt: ahora() });
       lanzarBucle();
     },
+    /**
+     * «Reiniciar desde cero»: borra la carpeta del trabajo (con su manifiesto y todo lo guardado) y lo vuelve a poner en cola sin progreso.
+     * Mismos permisos (dueño o administración vía `propio`) y mismos estados que `reintentar` (fallido, cancelado, pendiente de validación).
+     * NO se admite en «completado» a propósito: sus salidas pueden estar ya en «Mis generaciones» y borrarlas dejaría el elemento sin archivos.
+     * El borrado no sigue enlaces simbólicos (`rm` quita el enlace, no su destino; `readdir` solo da nombres dentro de la carpeta).
+     */
+    async reiniciar(actor: Actor, id: string) {
+      const t = await propio(actor, id);
+      if (!["fallido", "cancelado", "pendiente-validacion"].includes(t.estado)) throw new ErrorTrabajo("estado", "Solo se pueden reiniciar trabajos fallidos, cancelados o pendientes.");
+      await rm(dirDe(t), { recursive: true, force: true });
+      await actualizar(id, { estado: "en-cola", intentos: 0, decision: null, eta: null, mensaje: null, progreso: null, etapa: null, salidas: [], elementoId: null, iniciadoEn: null, terminadoEn: null, queuedAt: ahora() });
+      lanzarBucle();
+    },
     async eliminar(actor: Actor, id: string) {
       const t = await propio(actor, id);
       if (t.estado === "ejecutando") throw new ErrorTrabajo("estado", "Cancela el trabajo antes de eliminarlo.");

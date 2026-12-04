@@ -10,7 +10,11 @@ import { MANIFEST_SCHEMA_VERSION, hashParams, idempotencyKey } from "./manifiest
 export type EngineState = "running" | "done" | "failed" | "unknown";
 export type PlanStage = { stageId: string; dependsOn: string[]; params: unknown; /** true si la etapa no produce archivos (si no, `done` sin archivos no es válido). */ noFiles?: boolean };
 export type StageAction = "reuse" | "repeat" | "wait" | "collect" | "blocked";
-export type StageDecision = { stageId: string; action: StageAction; key: string; reason: string };
+export type StageDecision = {
+  stageId: string; action: StageAction; key: string; reason: string;
+  /** Etapa raíz que provoca esta repetición cuando es por dependencia («depende de X, que cambió»), vía cualquier cadena transitiva. */
+  origin?: string;
+};
 export type ResumePlan = { decisions: StageDecision[]; reuse: string[]; repeat: string[]; wait: string[]; collect: string[]; blocked: string[] };
 export type ResumeOptions = {
   askEngine?: (promptId: string) => Promise<EngineState>;
@@ -40,13 +44,19 @@ export async function planResume(
     const depKeys = stage.dependsOn.map((dep) => keys.get(dep) as string);
     const key = idempotencyKey(jobId, stage.stageId, paramsHash, depKeys);
     keys.set(stage.stageId, key);
-    const decide = (action: StageAction, reason: string) => decisions.set(stage.stageId, { stageId: stage.stageId, action, key, reason });
+    const decide = (action: StageAction, reason: string, origin?: string) => decisions.set(stage.stageId, { stageId: stage.stageId, action, key, reason, ...(origin ? { origin } : {}) });
 
     const blocking = stage.dependsOn.find((dep) => decisions.get(dep)?.action !== "reuse");
     if (blocking) {
       const accion = decisions.get(blocking)?.action;
       if (accion === "wait" || accion === "collect" || accion === "blocked") decide("blocked", `Espera a la etapa ${blocking}, que aún no tiene salida.`);
-      else decide("repeat", `Depende de la etapa ${blocking}, que se rehace.`);
+      else {
+        // Invalidación selectiva: solo las etapas que dependen (transitivamente) de una que se rehace; se registra la raíz y su motivo.
+        const previa = decisions.get(blocking) as StageDecision;
+        const origen = previa.origin ?? blocking;
+        const motivoRaiz = (decisions.get(origen) as StageDecision).reason;
+        decide("repeat", `Depende de «${blocking}», que cambió${origen !== blocking ? ` (origen: «${origen}»)` : ""}: ${motivoRaiz}`, origen);
+      }
       continue;
     }
 

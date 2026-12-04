@@ -361,3 +361,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (más ffmpeg, disco y FIFO reales).
 - **Commit:** ver `git log --grep "hallazgos de la revisión"`.
 - **Siguiente tarea exacta:** cierre de la fase de la nube: actualizar `docs/continuidad/RELEVO.md` (estado global) y `docs/lab/PLAN_MAESTRO_NUBE.md` con el resumen T6–T16 y la lista exacta de validaciones que solo pueden hacerse en el PC (GPU, ComfyUI, LightX2V, Ollama, D:\, Windows); después, lo que indique el usuario.
+
+### T17 · 2026-12-04 · «Reintentar» frente a «Reiniciar desde cero» e invalidación selectiva de etapas (encargo final de la nube, punto 1)
+- **Objetivo:** conservar «Reintentar» desde la última etapa válida, añadir «Reiniciar desde cero» y, si cambia una etapa anterior, invalidar solo sus dependientes con el motivo registrado.
+- **Archivos creados:** `test/lab/reintentos-reiniciar.test.ts` (5), `test/lab/etapas-invalidacion.test.ts` (7). **Archivos modificados:** `lib/lab/app/nucleo/trabajos.ts` (`reiniciar`), `lib/lab/app/paginas/cola.ts` (botón y `POST /cola/:id/reiniciar`), `lib/lab/etapas/reanudar.ts` (`StageDecision.origin`, motivo con la raíz), `lib/lab/etapas/ejecutar.ts` (`InformeEtapa.invalidacion`), `docs/lab/arquitectura/CONEXIONES.md`.
+- **Funciones y responsabilidades:** `reiniciar(actor, id)` (mismos permisos que `reintentar`: dueño o administración; estados fallido, cancelado, pendiente-validacion; borra la carpeta sin seguir enlaces y reencola con contadores a cero); `planResume` ya comparaba `paramsHash`, dependencias, sha256 y versión del motor: se añade `origin` transitivo y el motivo legible; `estado-etapas.json` guarda `invalidacion {motivo, origen}`.
+- **Conexiones entre módulos:** cola → `trabajos.reiniciar` → limpieza + reencolado → `prepararCarpetaTrabajo` (sin manifiesto, empieza limpio); `reanudar.ts` → `ejecutar.ts` → `estado-etapas.json`.
+- **Dependencias:** ninguna nueva.
+- **Decisiones técnicas:** «Reiniciar» no se ofrece en «completado» (sus salidas pueden estar en «Mis generaciones»; para cambiarlo se lanza un trabajo nuevo); la administración puede reiniciar trabajos ajenos como ya podía reintentarlos; botón con confirmación y estilo de peligro.
+- **Errores encontrados:** aserción de 404 donde la app responde 303; tipo `null`/`undefined` del almacén en pruebas. **Soluciones aplicadas:** aserciones ajustadas comprobando que no se borra ni ejecuta nada.
+- **Pruebas:** agente: `npm test` 388/388, `tsc` limpio, suites nuevas 12/12 (ffmpeg real en etapas 1 y 6); batería completa con otros agentes trabajando a la vez: fallos solo de áreas ajenas en curso (pasan aisladas). Coordinador: `reintentos-reiniciar`, `etapas*`, `cableado-*`, `cola*`, `revision-hallazgos*` → 73/73.
+- **Limitaciones:** la tarjeta de la cola aún no muestra el motivo de invalidación; `engineVersion` solo invalida si el ejecutor lo pasa (hoy no lo pasa); etapas 2–5 y 7–15 sin manejador (GPU).
+- **Estado real:** verificado en la nube (ffmpeg, disco y servidor HTTP reales; manejadores de etapas simulados) · requiere GPU/ComfyUI: comprobar que «Reintentar» con parámetros editados repite solo lo debido en etapas con motor real.
+- **Commit:** ver `git log --grep "Reiniciar desde cero"`.
+- **Siguiente tarea exacta:** mostrar `invalidacion` en la tarjeta de etapas; pasar `engineVersion` real desde `ejecutores/video.ts`; en el PC, manejadores de las etapas con GPU.

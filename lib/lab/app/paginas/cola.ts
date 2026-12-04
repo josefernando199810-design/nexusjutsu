@@ -85,7 +85,8 @@ function filaTrabajo(t: TrabajoFila, extra: { v: Parameters<typeof botonAccion>[
   }).join("<br>");
   const acciones = [
     ["en-cola", "ejecutando", "pendiente-validacion"].includes(t.estado) ? botonAccion(v, `/cola/${encodeURIComponent(t.id)}/cancelar`, "Cancelar", { clase: "nx-boton--pequeno", confirmar: "¿Cancelar este trabajo?" }) : "",
-    ["fallido", "cancelado", "pendiente-validacion"].includes(t.estado) ? botonAccion(v, `/cola/${encodeURIComponent(t.id)}/reintentar`, "Reintentar", { clase: "nx-boton--pequeno" }) : "",
+    ["fallido", "cancelado", "pendiente-validacion"].includes(t.estado) ? botonAccion(v, `/cola/${encodeURIComponent(t.id)}/reintentar`, "Reintentar (continúa desde la última etapa válida)", { clase: "nx-boton--pequeno" }) : "",
+    ["fallido", "cancelado", "pendiente-validacion"].includes(t.estado) ? botonAccion(v, `/cola/${encodeURIComponent(t.id)}/reiniciar`, "Reiniciar desde cero (borra el progreso guardado)", { clase: "nx-boton--pequeno nx-boton--peligro", confirmar: "¿Reiniciar desde cero? Se borra todo el progreso guardado de este trabajo (etapas e intermedios) y se repite entero." }) : "",
     t.estado !== "ejecutando" ? botonAccion(v, `/cola/${encodeURIComponent(t.id)}/eliminar`, "Eliminar", { clase: "nx-boton--pequeno nx-boton--peligro", confirmar: "¿Eliminar este trabajo y sus archivos de salida? Si ya está en «Mis generaciones», sus archivos dejarán de verse." }) : "",
     t.elementoId ? `<a class="nx-boton nx-boton--pequeno nx-boton--fantasma" href="/biblioteca/${encodeURIComponent(t.elementoId)}">Ver en Mis generaciones</a>` : "",
   ].filter(Boolean).join(" ");
@@ -135,13 +136,14 @@ ${aviso}${lista.length ? `<div class="cola-lista">${lista.map((t) => filaTrabajo
     return pagina(c.v, { titulo: "Cola de generación", activa: "cola", cuerpo, acciones: interruptor });
   });
 
-  const accion = (nombre: "cancelar" | "reintentar" | "eliminar", ok: string) =>
+  const accion = (nombre: "cancelar" | "reintentar" | "reiniciar" | "eliminar", ok: string) =>
     r.post(`/cola/:id/${nombre}`, async (p, c) => {
       await c.s.trabajos[nombre](actores(c.v.usuario!).trabajos, p.params.id);
       return volver("/cola", "ok", ok);
     });
   accion("cancelar", "Trabajo cancelado.");
   accion("reintentar", "El trabajo volvió a la cola.");
+  accion("reiniciar", "El trabajo se reinició desde cero y volvió a la cola.");
   accion("eliminar", "Trabajo eliminado.");
 
   // API (el orden importa: «eventos» antes de «:id»).

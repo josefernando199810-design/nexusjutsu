@@ -754,6 +754,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/edicion-video.test.ts` | Archivo de ts |
 | `test/lab/eliminar-usuario-motion.test.ts` | Baja de usuario y Motion Graphics: no quedan flujos ni biblioteca de motion del usuario eliminado; los de otros siguen. |
 | `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
+| `test/lab/etapas-invalidacion.test.ts` | Invalidación selectiva de etapas al reanudar (lib/lab/etapas/reanudar.ts + ejecutar.ts). |
 | `test/lab/etapas.test.ts` | Pruebas simuladas (directorio temporal, motor doble) de la recuperación de etapas. No usan GPU ni ComfyUI. |
 | `test/lab/genjutsu-esqueletos.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/esqueletos.ts (puro; sin modelos de pose). |
 | `test/lab/genjutsu-etapas.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/etapas.ts (grafo de 16 etapas, claves e invalidación). No se ejecuta ningún motor. |
@@ -794,6 +795,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/recursos-recuperacion.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/recuperacion.ts (motores, memoria y reloj de espera inventados; sin GPU ni procesos reales). |
 | `test/lab/recursos-reservas.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/reservas.ts (mediciones inventadas; no miden el equipo real). |
 | `test/lab/recursos.test.ts` | Pruebas SIMULADAS de lib/lab/recursos (datos inventados; no miden GPU ni Windows reales). |
+| `test/lab/reintentos-reiniciar.test.ts` | «Reintentar» (continúa desde la última etapa válida) vs «Reiniciar desde cero» (borra el progreso guardado). |
 | `test/lab/revision-hallazgos-2.test.ts` | Hallazgos de la revisión independiente corregidos por el coordinador (T15): P4 (límite de renders de Automatización |
 | `test/lab/revision-hallazgos.test.ts` | Correcciones de la revisión independiente (M2, B3, B4, P1, P2, P3). M1 está en cola-motor-liberacion.test.ts. |
 | `test/lab/seguridad-host.test.ts` | Pruebas REALES (servidor HTTP en 127.0.0.1) de la protección contra DNS rebinding de lib/lab/app/servidor.ts (hallazgo X1). |

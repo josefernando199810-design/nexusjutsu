@@ -51,7 +51,10 @@ export type Manejador = (ctx: ContextoEtapa) => Promise<ResultadoManejador>;
 export type InformeEtapa = {
   stageId: string; numero?: number; titulo?: string; estado: EstadoEtapa; motivo?: string;
   /** true si no se ejecutó porque su artefacto previo sigue íntegro. */
-  reutilizada?: boolean; archivos: ManifestFile[]; intentos: number;
+  reutilizada?: boolean;
+  /** Si tenía un resultado previo que dejó de valer: por qué se repite («depende de X, que cambió»); `origen` = etapa raíz del cambio. Persiste en estado-etapas.json aunque la canalización se detenga antes. */
+  invalidacion?: { motivo: string; origen?: string };
+  archivos: ManifestFile[]; intentos: number;
 };
 export type ResultadoEtapas = {
   estado: "completada" | "bloqueada" | "fallida" | "cancelada";
@@ -90,6 +93,10 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
   for (const s of plan) claves.set(s.stageId, decisiones.get(s.stageId)!.key);
 
   const informes: InformeEtapa[] = plan.map((s) => ({ stageId: s.stageId, numero: s.numero, titulo: s.titulo, estado: "pendiente", archivos: [], intentos: manifest.entries[s.stageId]?.attempts ?? 0 }));
+  for (const inf of informes) {
+    const d = decisiones.get(inf.stageId)!;
+    if (d.action === "repeat" && manifest.entries[inf.stageId]) inf.invalidacion = { motivo: d.reason, ...(d.origin ? { origen: d.origin } : {}) };
+  }
   const informe = (id: string) => informes.find((i) => i.stageId === id)!;
   const publicar = async () => {
     o.alCambiar?.(informes);
