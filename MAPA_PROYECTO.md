@@ -124,3 +124,5 @@ Punto de entrada para cualquier IA que continúe el trabajo de la nube. Todo viv
 
 ## Más información
 [README](README.md) · [Escritorio](docs/ESCRITORIO.md) · [Seguridad](docs/SEGURIDAD.md) · [Limitaciones](docs/LIMITACIONES.md) · [Informe de auditoría](docs/auditoria/INFORME_AUDITORIA.md) (antecedentes y propuesta original)
+
+- **2026-12-04 · T62–T64:** `scripts/auditoria/interfaz.ts` + `test/lab/auditoria-interfaz.test.ts` (auditoría de toda la interfaz con Chromium; informe `docs/lab/cierre/AUDITORIA_INTERFAZ.md`); `scripts/demo/{recorrido,documento}.ts` (demo en PC/tablet/teléfono; genera `docs/lab/demo/DEMO.md`). Batería final: `test/lab` 1623/1627, `npm test` 409/409, build 0.
