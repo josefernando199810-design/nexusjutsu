@@ -55,14 +55,16 @@ test("un destino cuadrúpedo nunca sale como exacta", () => {
   assert.notEqual(j.transferencias[0].modo, "exacta");
 });
 
-test("anatomía sin mapa de esqueleto (ave, serpentiforme, otro) -> etapas.json con error, sin excepción", async () => {
+test("ave, serpentiforme y otro -> etapas.json PLANIFICADO con método «flujo» (ajustado: antes era un error)", async () => {
+  // Con soporte anatómico no es un error: el plan se escribe con transferencia «flujo» y nunca se usa el esqueleto humano.
   for (const a of ["ave", "serpentiforme", "otro"]) {
     const dir = await mkdtemp(join(tmpdir(), "nx-gje-"));
     const s = await planEtapasGenjutsu(dir, trabajo(swap(1, { id1: a })), "intercambio_movimiento", medios);
     assert.equal(s.nombre, "etapas.json");
     const j = await leer(dir);
-    assert.match(j.error, /esqueleto humano|mapa de transferencia/);
-    assert.equal(j.plan, undefined); assert.notEqual(j.estado, "planificado");
+    assert.equal(j.error, undefined, a);
+    assert.equal(j.estado, "planificado");
+    assert.deepEqual(j.transferencias.map((t: { modo: string }) => t.modo), ["flujo"]);
   }
 });
 

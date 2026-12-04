@@ -55,11 +55,16 @@ test("prohibido forzar el esqueleto humano sobre un cuadrúpedo", () => {
   assert.equal(d.ok, false);
 });
 
-test("sin mapa adaptado: ave, serpentiforme, otro y cuadrúpedo -> humano dan error explicado", () => {
+test("sin mapa adaptado: cuadrúpedo -> humano da error; ave, serpentiforme y otro ya NO son error: plan «flujo» sin esqueleto (ajustado por soporte anatómico)", () => {
+  // Antes ave/serpentiforme/otro daban error explícito. Ahora hay soporte (lib/lab/genjutsu/anatomia/): el plan por defecto
+  // es el método sin esqueleto (máscaras + flujo); el esqueleto humano sigue sin aplicarse nunca.
   for (const a of ["ave", "serpentiforme", "otro"] as const) {
     const r = planearTransferencia("dwpose133", a);
-    assert.equal(r.ok, false, a);
-    if (!r.ok) assert.match(r.error, new RegExp(`"${a}"`));
+    assert.equal(r.ok, true, a);
+    if (r.ok) {
+      assert.equal(r.plan.modo, "flujo"); assert.equal(r.plan.destino, "sin_esqueleto"); assert.deepEqual(r.plan.pares, []);
+      assert.match(r.plan.avisos.join(" "), new RegExp(`"${a}".*no se aplica el esqueleto humano`));
+    }
   }
   const inverso = planearTransferencia("ap10k17", "humanoide");
   assert.equal(inverso.ok, false);
