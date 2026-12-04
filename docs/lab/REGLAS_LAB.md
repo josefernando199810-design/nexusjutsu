@@ -1,5 +1,7 @@
 # Reglas del laboratorio en la nube (rama local `lab/nube-fases-5-17`)
 
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (cabecera añadida tras recuperar el ZIP 65766f9) · Tipo: normativo
+
 Esta rama parte de `f3896ce` (388 pruebas), **no** de la versión actual de Codex en el PC (`integracion/claude-cloud-fase5-20261203`, commit `72deb3b`, 613 pruebas). Por eso aquí solo se hacen **contratos, investigación y componentes aislados integrables**. Nada de lo hecho aquí está integrado en la aplicación.
 
 ## Reglas para todo agente

@@ -2,6 +2,7 @@
 name: documentacion-relevo
 description: Mantener la documentación de relevo para que cualquier IA o persona continúe el trabajo: Mapa del Proyecto, RELEVO (estado, decisiones, siguiente paso), planes por fases, informes de pruebas y changelog. Úsala al empezar una sesión (leer), al terminar cada tarea relevante y al cerrar una fase (escribir), o cuando se acaban los créditos.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Documentación y relevo
 

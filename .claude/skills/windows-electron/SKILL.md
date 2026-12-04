@@ -2,6 +2,7 @@
 name: windows-electron
 description: Aplicaciones de escritorio Windows con Electron y electron-builder: empaquetado, instalador NSIS y versión portable, actualizaciones automáticas (electron-updater), recuperación ante fallos, firma de ejecutables, almacenamiento de datos independiente de la instalación y compilación/prueba en GitHub Actions windows-latest. Úsala al tocar electron/, build/, electron-builder.yml o los workflows de Windows.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Windows y Electron
 

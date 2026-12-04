@@ -16,3 +16,6 @@ build/server
 build/app
 __pycache__/
 *.pyc
+
+# Respaldos locales descargables (scripts/continuidad/respaldo.mjs)
+.respaldos/

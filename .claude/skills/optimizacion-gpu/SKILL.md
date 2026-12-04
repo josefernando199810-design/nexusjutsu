@@ -2,6 +2,7 @@
 name: optimizacion-gpu
 description: Optimización de GPU y memoria para inferencia local con CUDA y PyTorch: VRAM, RAM, offloading, caché, procesamiento secuencial, cuantización y recuperación ante falta de memoria (OOM). Úsala al diagnosticar errores de memoria, lentitud, al ajustar perfiles por hardware o al diseñar colas que comparten una GPU.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Optimización GPU
 

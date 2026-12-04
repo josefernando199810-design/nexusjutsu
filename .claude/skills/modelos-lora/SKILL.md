@@ -2,6 +2,7 @@
 name: modelos-lora
 description: Investigación y verificación de modelos y LoRA en Hugging Face, Civitai, GitHub y ComfyUI Registry antes de recomendarlos o descargarlos: compatibilidad de arquitectura, licencia (incluidas restricciones regionales), dependencias, tamaño, hash y si ya existen en el equipo. Úsala siempre que vayas a proponer, catalogar o descargar un modelo, LoRA o nodo personalizado.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Modelos y LoRA
 

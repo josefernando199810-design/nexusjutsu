@@ -2,6 +2,7 @@
 name: arquitectura-software
 description: Arquitectura modular para aplicaciones Next.js + TypeScript + Electron con API, servicios y almacenamiento local. Úsala al diseñar módulos nuevos, contratos de datos, rutas API, capas de servicio o persistencia, al decidir dónde va un código o al reorganizar responsabilidades.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Arquitectura de software
 

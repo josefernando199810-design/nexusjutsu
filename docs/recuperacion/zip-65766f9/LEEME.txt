@@ -1,0 +1,46 @@
+Nexusjutsu-Codigo-Completo — código fuente completo y original (2026-12-04)
+==========================================================================
+
+Qué es: el código COMPLETO de Nexusjutsu tal como está en la rama estable `lab/nube-fases-5-17`
+(commit 65766f9cf3c9b87ca25ba046caa488ba3e92e013), con la estructura original de carpetas. Ningún
+archivo está resumido ni sustituido por explicaciones.
+
+Contenido:
+  estable/                  Código estable completo (aplicación original + laboratorio de la nube).
+                            Aquí están las 17 pantallas (lib/lab/app/paginas), todos los módulos
+                            del laboratorio (lib/lab/*), las pruebas (test/, test/lab), los workflows
+                            JSON (workflows/), las skills y agentes (.claude/), los mapas
+                            (MAPA_PROYECTO.md, docs/lab/MAPA_TRABAJO_NUBE.md), el plan maestro
+                            (docs/lab/PLAN_MAESTRO_NUBE.md), el relevo (docs/lab/RELEVO_NUBE.md, RELEVO.md),
+                            las investigaciones (docs/lab/investigacion/), la configuración
+                            (package.json, package-lock.json, tsconfig.json, next.config.ts,
+                            electron-builder.yml, .env.example, .github/workflows) y las instrucciones de
+                            integración con Codex (docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md).
+  wip-genjutsu-anatomia/    Cambios INCOMPLETOS (no compilan), separados del código estable: ver su LEEME.
+  INDICE.txt                Estructura completa y función de cada archivo.
+  PENDIENTES.txt            Dónde continuar exactamente.
+  MANIFIESTO.sha256         SHA-256 de cada archivo (comprobar con: sha256sum -c MANIFIESTO.sha256).
+
+Excluido a propósito (y nada más):
+  - node_modules, cachés y compilados (no están en el repositorio).
+  - Pesos de modelos y credenciales: no existe ninguno en el proyecto (comprobado en todo el historial).
+  - Vídeos: docs/media/openjutsu_demo.mp4 (9,5 MB, demo de Openjutsu) y
+    docs/pruebas/generacion-real-cpu/rife-4.26-resultado.mp4 (8 KB, resultado de prueba).
+    Los documentos que los citan conservan el enlace; están en el respaldo completo (.tar.gz) y en GitHub.
+  - Las imágenes que quedan son capturas de la propia aplicación y fotos de stock con créditos
+    (public/demo/CREDITOS.md); no hay imágenes personales.
+
+Cómo usarlo (Node 22 o superior; ffmpeg en el PATH para las pruebas reales):
+  cd estable
+  npm ci
+  npm test                                                     -> 388 pruebas originales
+  node --test --experimental-strip-types test/lab/*.test.ts    -> 779 pruebas del laboratorio
+  npx tsc --noEmit                                             -> 0 errores
+  node --experimental-strip-types lib/lab/app/iniciar.ts --datos .nexus-lab-datos --puerto 4600
+  (aplicación de laboratorio en http://127.0.0.1:4600; el primer arranque pide crear la cuenta de administración)
+
+Orden de lectura para una IA que continúe: estable/MAPA_PROYECTO.md -> estable/docs/lab/RELEVO_NUBE.md ->
+estable/docs/lab/PLAN_MAESTRO_NUBE.md -> estable/docs/lab/arquitectura/CONEXIONES.md -> estable/docs/lab/REGLAS_LAB.md
+-> PENDIENTES.txt.
+
+Nota: este ZIP no lleva el historial Git (está en Nexusjutsu-Respaldo-Completo.tar.gz, historial/nexusjutsu.bundle).

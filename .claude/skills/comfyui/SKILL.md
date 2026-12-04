@@ -2,6 +2,7 @@
 name: comfyui
 description: ComfyUI: API HTTP/WebSocket, nodos, workflows JSON (formato UI y formato API), modelos y LoRA, nodos personalizados y sus dependencias, compatibilidad de versiones, ejecución de grafos y gestión de memoria. Úsala al crear, convertir, validar o depurar grafos, integrar ComfyUI en una app o diagnosticar errores de ejecución.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # ComfyUI
 

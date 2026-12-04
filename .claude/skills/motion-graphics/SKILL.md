@@ -2,6 +2,7 @@
 name: motion-graphics
 description: Motion graphics y vídeo generado por código: Remotion, Three.js, Blender (Python/bpy), Manim, FFmpeg, animaciones, narración (TTS) y composición multimedia. Úsala para crear vídeos explicativos, demos, intros, composiciones o postproceso de vídeo y audio.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Motion Graphics
 

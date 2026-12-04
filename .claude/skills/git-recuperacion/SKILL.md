@@ -2,6 +2,7 @@
 name: git-recuperacion
 description: Git seguro y recuperación: puntos de recuperación, ramas, commits pequeños, integración de ramas y worktrees de subagentes, y prevención de pérdida de código. Úsala al cerrar una tarea o fase, antes de operaciones arriesgadas, al integrar trabajo de varios agentes o al recuperar algo perdido.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Git y recuperación
 

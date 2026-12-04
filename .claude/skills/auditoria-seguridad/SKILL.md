@@ -2,6 +2,7 @@
 name: auditoria-seguridad
 description: Auditoría de seguridad de aplicaciones locales con acceso remoto y varios usuarios: permisos, autenticación, sesiones, aislamiento entre usuarios, privacidad, dependencias y cadena de suministro, exposición de red y seguridad de archivos. Úsala al revisar cambios que toquen auth, rutas API, archivos, red, Electron o dependencias. Complementa al comando integrado /security-review (que revisa el diff); esta skill da la lista de comprobación del dominio.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Auditoría y seguridad
 

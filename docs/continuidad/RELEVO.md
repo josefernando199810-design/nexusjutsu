@@ -2,42 +2,45 @@
 
 > Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: vivo
 
-Las secciones 1–4 se **reescriben** en cada relevo (estado vivo). La sección 5 es
-**histórica**: solo se añaden entradas al final.
+Las secciones 1–4 se **reescriben** en cada relevo (estado vivo). La sección 5 es **histórica**: solo se añaden
+entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NUBE.md` → «Registro de tareas».
 
 ## 1. Estado actual
 
-- **Fase:** CONTINUIDAD (reforzar documentación, Orquestar, agentes, mapa y relevo).
-  Desarrollo de funciones **en pausa** por orden del usuario.
-- **Rama de trabajo:** `ccr-121d3786-khqmzu` (no fusionar en `main` sin autorización).
-- **Código:** idéntico a Openjutsu `7fe118b` (50 commits heredados). Ningún archivo de
-  `app/`, `components/`, `lib/`, `test/` ni `workflows/` se ha modificado en esta fase.
-- **Laboratorio (93 commits, 17 pantallas, 779 pruebas):** NO está en este repositorio.
-  Llegará en un ZIP.
+- **Fase:** DESARROLLO AUTÓNOMO según el encargo de 2026-12-04 (prioridades 0–10,
+  `docs/continuidad/provisionales/PLAN_MAESTRO.md`).
+- **Rama de trabajo:** `ccr-121d3786-khqmzu` (local). Historial real: `59fdd33` (remoto) → `7b95f9d` (laboratorio
+  recuperado del ZIP, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (sistema de continuidad) → commits de esta sesión.
+- **Rama separada:** `wip/genjutsu-anatomia` (GENJUTSU, anatomía por identidad) hasta revisión e integración.
+- **Origin PÚBLICO:** sin push del laboratorio. Lo único subido de esta sesión son los dos commits de continuidad
+  iniciales (`901ba94`, `f46021a`: documentación sobre la base Openjutsu, sin código del laboratorio).
+- **Pruebas tras la recuperación:** `npm test` 388/388 (incluye `tsc`), `test/lab` 779/779.
+- **Prioridad 1 (seguridad):** auditoría independiente en curso por un agente revisor.
 
 ## 2. Siguiente paso
 
-1. Esperar el ZIP del usuario.
-2. Al recibirlo: ejecutar `docs/continuidad/PROTOCOLO_RECUPERACION_ZIP.md` fase por fase,
-   empezando por el punto de restauración (Fase 0).
-3. Tras la conciliación, informar y **esperar orden** antes de retomar el desarrollo.
+1. Revisar e integrar la auditoría de seguridad (Prioridad 1) con sus pruebas de regresión.
+2. Revisar e integrar `wip/genjutsu-anatomia` (Prioridad 2) cuando compile y pase las pruebas.
+3. Generar respaldo verificado (`node scripts/continuidad/respaldo.mjs --pruebas`) y entregarlo al usuario.
+4. Continuar con Prioridad 3 (árbitro + recuperación OOM en la cola, `lib/lab/app/nucleo/trabajos.ts`).
 
 ## 3. Bloqueos y riesgos
 
-- Sin el ZIP no se puede verificar nada del laboratorio; las cifras son declaradas.
-- Causa probable de la pérdida anterior: el `.gitignore` heredado excluía `CLAUDE.md` y
-  `AGENTS.md`, así que la documentación de continuidad nunca llegaba a git. **Corregido.**
-- Las sesiones en la nube son efímeras: lo que no se sube con `git push` se pierde.
-- `npm run build` compila y genera todas las rutas pero termina con código 1 por el aviso
-  de vulnerabilidad de Next.js 16.4.2 (consulta al registro de npm). Ocurre igual en el
-  commit heredado `7fe118b`; no es de esta fase. Revisar al retomar el desarrollo (CI lo
-  marcará en rojo).
+- Sin GPU, Windows, modelos, Ollama, Tailscale ni discos `D:` en la nube: lo que dependa de ellos queda
+  «implementado sin validación real» o «bloqueado».
+- `origin` es público: el respaldo permanente depende de que el usuario descargue los paquetes o cree un
+  repositorio privado y autorice la sincronización.
+- `npm run build` sobre la base Openjutsu terminaba con código 1 por el aviso de vulnerabilidad de Next.js 16.4.2;
+  el laboratorio usa Next.js ^16.4.6: revisar al tocar el build.
+- Ramas de sesiones anteriores ya publicadas en `origin` antes de la orden de no publicar
+  (`ccr-113075ca-qxrbvu`, `claude/audit-local-ai-windows-qbo0fb`, `claude/ecstatic-mendel-dfpbrm`): no se borran
+  sin autorización del usuario.
 
 ## 4. Decisiones pendientes
 
-- Nombre del producto en código (`openjutsu`) vs. Nexusjutsu: se mantiene `openjutsu`
-  hasta que el usuario decida.
-- Destino final del trabajo (¿`main`?, ¿PR?): pendiente de autorización.
+- Repositorio privado («Nexusjutsu-Privado») y autorización de sincronización: decide el usuario.
+- Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
+- Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
 
 ## 5. Bitácora de relevos (histórico — solo añadir al final)
 
@@ -61,3 +64,14 @@ Las secciones 1–4 se **reescriben** en cada relevo (estado vivo). La sección 
   directorio falso: clasifica archivos, compara fechas de cabecera y avisa de symlinks.
 - **Corrección:** el mapa decía 155 pruebas (conteo por grep); la cifra verificada es 131.
 - **Siguiente:** recuperación del ZIP según protocolo.
+
+### 2026-12-04 · session_01FUpGGhSkAnKqtjV7rikVBa · Fase DESARROLLO AUTÓNOMO (recuperación)
+- **Encargo:** recuperar el ZIP del laboratorio, reforzar reglas permanentes, validación y respaldos; después
+  prioridades 1–10 de forma autónoma.
+- **Hecho:** ZIP verificado (SHA-256 y 789/789 del manifiesto) e importado sobre el historial real `59fdd33`
+  (commit `7b95f9d`); rama WIP separada; sistema de continuidad fusionado (`c2767e9`); validador ampliado,
+  registro de 799 archivos, provisionales de los documentos del PC, script de respaldos. Fichas T0 y T1 en
+  `docs/lab/RELEVO_NUBE.md`.
+- **Evidencia:** `npm test` 388/388, `test/lab` 779/779 tras importar.
+- **Decisión:** el repositorio `origin` es público → no se sube el laboratorio; respaldos descargables.
+- **Siguiente:** seguridad (Prioridad 1) y GENJUTSU (Prioridad 2), después respaldo.

@@ -4,6 +4,7 @@ description: Escribe y ejecuta pruebas (unitarias, API, regresión, navegador co
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 Aplica la skill `pruebas-automatizadas` (y `diseno-ui-ux` para comprobaciones visuales). Solo puedes crear o modificar archivos en `test/`, `docs/capturas/` y el scratchpad.
 
 Nunca desactives ni saltes pruebas. Si una prueba existente es incorrecta, explícalo en vez de cambiarla. Chromium y Playwright están preinstalados: no ejecutes `playwright install`.

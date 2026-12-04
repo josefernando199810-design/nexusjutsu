@@ -2,6 +2,7 @@
 name: pruebas-automatizadas
 description: Pruebas automatizadas: unitarias, de integración, de API, de navegador con Playwright y de regresión. Úsala al escribir o ampliar pruebas, al verificar una fase, al reproducir un error con una prueba antes de corregirlo, o al informar del estado de verificación distinguiendo pruebas simuladas de pruebas reales.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Pruebas automatizadas
 

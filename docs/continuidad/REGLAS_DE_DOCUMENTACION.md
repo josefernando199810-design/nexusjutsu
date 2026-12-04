@@ -1,11 +1,12 @@
 # Reglas de documentación
 
-> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (R8–R9 añadidas tras recuperar el ZIP) · Tipo: normativo
 
 ## R1. Cabecera fechada obligatoria
 
-Todo documento de `docs/continuidad/`, `CLAUDE.md`, `AGENTS.md` y los `SKILL.md`/agentes de
-`.claude/` lleva, en sus primeras líneas:
+Todo documento de `docs/continuidad/`, `CLAUDE.md`, `AGENTS.md`, `MAPA_PROYECTO.md`, `RELEVO.md`, los
+documentos maestros de `docs/lab/` y los `SKILL.md`/agentes de `.claude/` lleva (también se acepta
+`**Actualizado:** AAAA-MM-DD`, el formato del laboratorio), en sus primeras líneas:
 
 ```
 > Última actualización: AAAA-MM-DD · Sesión: <id o nombre> · Tipo: <normativo|vivo|histórico>
@@ -45,9 +46,12 @@ Todo documento de `docs/continuidad/`, `CLAUDE.md`, `AGENTS.md` y los `SKILL.md`
 
 ## R5. Mapa siempre al día
 
-- Crear, mover o borrar un archivo de código, prueba, workflow, script o configuración de
-  `.claude/` obliga a actualizar `MAPA_DEL_PROYECTO.md` en el mismo commit.
-- `verificar.mjs` falla si un archivo rastreado de esas carpetas no aparece en el mapa.
+- Crear, mover o borrar cualquier archivo versionado obliga a actualizar `REGISTRO_ARCHIVOS.md` en el mismo
+  commit (`registro.mjs --actualizar` y descripción real), y el mapa de carpetas (`MAPA_PROYECTO.md` o
+  `docs/lab/MAPA_TRABAJO_NUBE.md`) si cambia la estructura.
+- Todo módulo `lib/lab/<x>/` aparece en `docs/lab/arquitectura/CONEXIONES.md` con sus entradas, salidas y estado.
+- `verificar.mjs` falla si un archivo no está registrado, si una ruta registrada no existe o si un módulo no
+  tiene conexiones documentadas; avisa de rutas inexistentes en los mapas.
 
 ## R6. Idioma y estilo
 
@@ -65,3 +69,35 @@ Todo documento de `docs/continuidad/`, `CLAUDE.md`, `AGENTS.md` y los `SKILL.md`
 | Qué hace cada archivo | `MAPA_DEL_PROYECTO.md` |
 | Documentación de uso para usuarios finales | `README.md` (no se toca en fase de continuidad) |
 | Notas temporales de trabajo | scratchpad de la sesión, **nunca** el repo |
+
+## R8. Ficha obligatoria por tarea importante
+
+Se añade al final de `docs/lab/RELEVO_NUBE.md` → «## Registro de tareas» (sección histórica: solo se añade)
+al terminar cada tarea importante, **antes** del commit de esa tarea (el commit se anota en la ficha siguiente o
+con `git log`; si se conoce, se pone su hash corto):
+
+```
+### T<n> · AAAA-MM-DD · <título>
+- **Objetivo:** …
+- **Archivos creados:** `ruta` … · **Archivos modificados:** `ruta` …
+- **Funciones y responsabilidades:** `funcion()` en `ruta` — qué hace …
+- **Conexiones entre módulos:** quién llama a quién (y fila actualizada en `docs/lab/arquitectura/CONEXIONES.md`)
+- **Dependencias:** paquetes, binarios, modelos, GPU …
+- **Decisiones técnicas:** decisión — motivo
+- **Errores encontrados:** … · **Soluciones aplicadas:** …
+- **Pruebas:** comando → resultado numérico real (p. ej. `npm test` → 388/388)
+- **Limitaciones:** …
+- **Estado real:** verificado realmente | verificado mediante simulación | implementado sin validación real | pendiente | bloqueado (motivo)
+- **Commit:** <hash corto o «ver siguiente ficha»>
+- **Siguiente tarea exacta:** …
+```
+
+`verificar.mjs` marca como error una ficha cuyo **Estado real** diga «verificado realmente», «terminado» o
+«completado» sin comando o cifras en **Pruebas:**, y avisa si falta **Commit:**.
+
+## R9. Respaldos
+
+Tras cada bloque importante: `node scripts/continuidad/respaldo.mjs`. Genera en `.respaldos/` (excluida de git)
+el ZIP acumulado `Nexusjutsu-Codigo-Completo-Actualizado.zip`, el `Nexusjutsu-Respaldo-Completo.tar.gz` (bundle
+con el historial completo) y un paquete incremental, todos con manifiesto SHA-256, y comprueba la restauración en
+otra carpeta. Los archivos se entregan al usuario como descargas: el contenedor es efímero.

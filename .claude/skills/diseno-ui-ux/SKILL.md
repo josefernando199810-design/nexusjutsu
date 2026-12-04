@@ -2,6 +2,7 @@
 name: diseno-ui-ux
 description: Diseño de interfaces profesionales para aplicaciones web y de escritorio: maquetación, navegación, diseño adaptable (escritorio, tablet, móvil), accesibilidad y experiencia de usuario. Úsala al crear o cambiar pantallas, componentes, estilos o flujos, y para verificarlos visualmente en un navegador real.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # Diseño UI/UX
 

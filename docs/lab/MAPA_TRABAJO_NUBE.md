@@ -1,5 +1,7 @@
 # Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17)
 
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (cabecera añadida tras recuperar el ZIP 65766f9) · Tipo: vivo
+
 **Rama local:** `lab/nube-fases-5-17` (reconstruida, sin push) · **Base del incremental:** etiqueta local `base-relevo-32`
 **Estado de Codex al empezar:** 614 pruebas originales + 247 del laboratorio, cero fallos; fases 5 y 6 parcialmente integradas; 7 a 17 aisladas.
 

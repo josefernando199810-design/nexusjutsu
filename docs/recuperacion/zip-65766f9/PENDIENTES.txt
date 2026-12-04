@@ -1,0 +1,47 @@
+PENDIENTES — dónde continuar exactamente (estado al 2026-12-04, rama lab/nube-fases-5-17, commit 65766f9)
+=========================================================================================================
+Estado verificado: laboratorio 779/779 pruebas, originales 388/388, tsc 0 errores (también en una restauración en limpio).
+Reglas: estable/docs/lab/REGLAS_LAB.md — documentar y hacer commit tras CADA tarea; nada aislado; no publicar sin permiso.
+
+EN LA NUBE / CUALQUIER IA (en este orden)
+1. Revisión de seguridad independiente (se cortó por límite de uso; no hay resultado).
+   Revisar: lib/lab/motores/lightx2v-cliente.ts (loopback: IPv4-mapped, 127.1, 0.0.0.0, decimal; rutas UNC \\servidor\,
+   «C:foo», campos anidados; redirecciones; puerto de métricas de LightX2V en 0.0.0.0), lib/lab/modelos/ y lib/lab/importador/
+   (cabeceras maliciosas, enlaces simbólicos/junctions, TOCTOU), lib/lab/recursos/{arbitro,admision,recuperacion,monitor}.ts
+   (carreras, concesiones no liberadas), lib/lab/app/nucleo/recursos.ts + nucleo/trabajos.ts (cancelar/apagar durante la
+   espera), lib/lab/app/ejecutores/calidad.ts, lib/lab/app/paginas/sistema.ts (¿debe un invitado ver los procesos de la GPU?).
+2. Terminar wip-genjutsu-anatomia/ (ver su LEEME.txt): crear lib/lab/app/ejecutores/genjutsu-etapas.ts + pruebas.
+3. Conectar en la cola de la app el árbitro entre motores y la recuperación tras OOM:
+   lib/lab/recursos/arbitro.ts (Arbitro, 1 pesado) y lib/lab/recursos/recuperacion.ts (ejecutarConRecuperacion) desde
+   lib/lab/app/nucleo/trabajos.ts (hoy la cola ya es secuencial y ya consulta la admisión: nucleo/recursos.ts).
+4. Reintento selectivo por calidad: lib/lab/calidad/reintentos.ts (decidirReintento, mejorIntento) usando el
+   informe-calidad.json que ya escribe lib/lab/app/ejecutores/calidad.ts; regenerar solo los tramos afectados (requiere GPU).
+5. Canalización multimotor con ejecutores reales: lib/lab/motores/canalizacion.ts (ejecutarCanalizacion) con
+   ComfyUI (lib/lab/app/ejecutores/comfy.ts), ffmpeg y el cliente LightX2V (crearClienteLightX2V + argumentosServidor).
+6. Varias carpetas de modelos (D:\lora, D:\text_encoders, ComfyUI, Pinokio, Forge-Neo) en la pantalla Modelos:
+   lib/lab/modelos/inventario.ts (escanearInventario, solo «registrar en sitio») + carpetas-conocidas.ts; hoy la app escanea
+   una sola carpeta (lib/lab/app/paginas/modelos.ts).
+7. Regenerar capturas tras los cambios de pantallas: NX_CAPTURAS=1 node --test --experimental-strip-types test/lab/app-navegador.test.ts
+8. Documentar cada paso en docs/lab/RELEVO_NUBE.md, MAPA_TRABAJO_NUBE.md, PLAN_MAESTRO_NUBE.md, arquitectura/CONEXIONES.md y MAPA_PROYECTO.md.
+
+EN EL PC DEL USUARIO (Codex; necesita Windows, la RTX 5070 Ti o los discos D:)
+9.  Integrar en la base de Codex (D:\claude\nexusjutsu, rama integracion/claude-cloud-fase5-20261203, commit 72deb3b):
+    ver estable/docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md (apartado 4). PLAN_MAESTRO.md, AGENTS.md, CLAUDE.md y
+    docs/REGLAS_AGENTES.md solo existen en el PC: fusionar con docs/lab/PLAN_MAESTRO_NUBE.md.
+10. Integrar la app de laboratorio en la aplicación definitiva: almacén <-> lib/store, sesiones <-> lib/auth, cola <-> lib/queue,
+    motor <-> lib/engine (hoy lib/lab/app NO está dentro del instalador de Windows).
+11. Pruebas reales: ComfyUI con GPU (crear imagen/vídeo, IP-Adapter, plantilla de vídeo con marcadores), chat local
+    (Ollama qwen3.5:9b, keep_alive 0 antes de trabajos pesados), nvidia-smi real, calibrar reservas (calibrarReservas) y
+    perfiles, matriz de benchmark (lib/lab/benchmark/plan.ts generarPlan), LightX2V (servidor solo en 127.0.0.1; sus kernels
+    no tienen build oficial para Windows).
+12. Modelos: revisar D:\descargas_nexusjutsu con docs/lab/investigacion/PLAN_DESCARGAS.md (32 GB RAM -> GGUF Q4/Q5;
+    fp8/INT8 al pasar a 64 GB). No mover ni borrar nada; solo registrar en sitio.
+13. Acceso móvil, instalador (npm run build:next -> build:electron -> dist:win) y repositorio privado en GitHub
+    (pendiente de que el usuario cree «Nexusjutsu-Privado»; la integración de esta sesión no puede crear repositorios).
+
+PARCIALES / LIMITACIONES CONOCIDAS
+- Todo lo de GPU/Windows/modelos está probado solo con simulaciones; cifras de VRAM/RAM, umbrales de calidad y
+  penalizaciones del selector son ESTIMACIONES sin medir.
+- Detectores de caras, extremidades, identidad y sincronía labial: no evaluados (requieren modelos).
+- Firmas del clasificador de modelos: heurísticas probadas con cabeceras sintéticas, no con archivos reales.
+- LightX2V: DELETE de una tarea no detiene la GPU (hay que parar el proceso); escucha en 0.0.0.0 si no se fuerza --host.

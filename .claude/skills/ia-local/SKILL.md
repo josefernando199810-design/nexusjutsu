@@ -2,6 +2,7 @@
 name: ia-local
 description: IA ejecutada en local: modelos de lenguaje, visión, generación de imágenes, vídeo y audio, cuantización (GGUF, fp8, int8, NF4) y procesamiento sin nube. Úsala para elegir modelos y formatos según el hardware, estimar memoria y tiempos, integrar runtimes locales o diagnosticar calidad y rendimiento.
 ---
+<!-- Última actualización: 2026-12-04 · Sesión: recuperación ZIP 65766f9 (cabecera añadida; contenido original del laboratorio) · Tipo: normativo -->
 
 # IA local
 

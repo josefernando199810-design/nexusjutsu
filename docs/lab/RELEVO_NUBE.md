@@ -119,3 +119,35 @@ Leyenda: **C** = componente aislado con pruebas · **S** = pruebas simuladas · 
 3. Integrar por orden de valor, leyendo la cabecera «Integración» de cada módulo: 5.4 etapas (con el plan común de Nexus AI Engine) → 5.1/5.3/5.5 recursos → 6 importador y biblioteca (con el inspector por lote) → 7 asistente → 14 permisos → resto.
 4. Pruebas en GPU: calibrar perfiles en la RTX 5070 Ti, OOM real, fragmentos con un modelo de vídeo, chat local real (FASE_7.md).
 5. Decidir qué hacer con el commit de skills subido a `origin/claude/ecstatic-mendel-dfpbrm` antes de la orden de no publicar.
+
+## Registro de tareas
+
+Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Sección histórica: solo se añaden fichas al final.
+
+### T0 · 2026-12-04 · Recuperación del ZIP del laboratorio (65766f9)
+- **Objetivo:** recuperar el desarrollo de la sesión anterior sin perder funciones ni historial y sin inventar commits.
+- **Archivos creados:** 347 en `lib/lab/`, `test/lab/`, `docs/lab/`; `docs/recuperacion/zip-65766f9/` (LEEME, INDICE, PENDIENTES, MANIFIESTO, LEEME_WIP, README). **Archivos modificados:** `.claude/skills/documentacion-relevo/SKILL.md`, `.claude/skills/orquestar/SKILL.md`, `MAPA_PROYECTO.md` (versiones del ZIP).
+- **Funciones y responsabilidades:** sin cambios de código; se restituye el laboratorio tal cual (17 pantallas en `lib/lab/app/paginas/`).
+- **Conexiones entre módulos:** las de `docs/lab/arquitectura/CONEXIONES.md` (completadas con 16 módulos que faltaban).
+- **Dependencias:** las del `package.json` del ZIP (Electron con `ELECTRON_SKIP_BINARY_DOWNLOAD=1` en la nube).
+- **Decisiones técnicas:** partir del historial real `59fdd33` (rama remota `claude/ecstatic-mendel-dfpbrm`, base `f3896ce`) y añadir el laboratorio en un único commit con su procedencia; no simular los 93 commits. WIP en rama local separada `wip/genjutsu-anatomia` (parche `0001` aplicado con `git am`). Clon convertido a completo (`git fetch --unshallow`).
+- **Errores encontrados:** el `.gitignore` excluía `CLAUDE.md`/`AGENTS.md` (causa de pérdida de continuidad); el repositorio `origin` es público. **Soluciones aplicadas:** se versionan ambos archivos; prohibido el push del laboratorio, respaldos descargables.
+- **Pruebas:** `sha256sum` del ZIP = `f2b15200…31ed4` ✔; `sha256sum -c MANIFIESTO.sha256` → 789/789 ✔; `npm test` → 388/388 (incluye `tsc --noEmit`); `node --test --experimental-strip-types test/lab/*.test.ts` → 779/779.
+- **Limitaciones:** sin el bundle de la sesión anterior no hay commits individuales del laboratorio; capturas no regeneradas.
+- **Estado real:** verificado realmente (integridad, importación y pruebas).
+- **Commit:** `7b95f9d` (etiqueta local `lab-65766f9-recuperado`), fusión de continuidad `c2767e9`.
+- **Siguiente tarea exacta:** T1 sistema de validación y respaldos.
+
+### T1 · 2026-12-04 · Reglas permanentes, validación automática y respaldos
+- **Objetivo:** que el proyecto no dependa de ninguna sesión: reglas, mapas, relevo, validación y respaldos verificados.
+- **Archivos creados:** `scripts/continuidad/registro.mjs`, `scripts/continuidad/respaldo.mjs`, `docs/continuidad/REGISTRO_ARCHIVOS.md`, `docs/continuidad/provisionales/PLAN_MAESTRO.md`, `docs/continuidad/provisionales/REGLAS_AGENTES.md`. **Archivos modificados:** `scripts/continuidad/verificar.mjs`, `CLAUDE.md`, `AGENTS.md`, `docs/continuidad/*.md`, `docs/lab/arquitectura/CONEXIONES.md`, cabeceras de `.claude/agents/*.md`, `.claude/skills/*/SKILL.md`, `MAPA_PROYECTO.md`, `docs/lab/MAPA_TRABAJO_NUBE.md`, `docs/lab/REGLAS_LAB.md`, `docs/lab/paquete/RESTAURAR.md`, `.gitignore`.
+- **Funciones y responsabilidades:** `verificar.mjs` detecta archivos sin registrar, rutas registradas/documentadas inexistentes, módulos sin conexiones, tareas «verificadas» sin evidencia, fechas que retroceden, bitácoras alteradas, documentación desactualizada, cambios sin guardar, ramas/worktrees sin integrar y respaldos atrasados. `registro.mjs` mantiene el registro de archivos. `respaldo.mjs` genera ZIP acumulado, `.tar.gz` completo (reutiliza `docs/lab/paquete/crear-respaldo-completo.sh`) e incremental, con SHA-256, y verifica la restauración en otra carpeta.
+- **Conexiones entre módulos:** `inicio.mjs` (hook SessionStart) → `verificar.mjs`; CI (`.github/workflows/ci.yml`) → `verificar.mjs`; `respaldo.mjs` → `crear-respaldo-completo.sh` y `.respaldos/registro.jsonl` ← `verificar.mjs`.
+- **Dependencias:** Node ≥ 22, git, zip/unzip, tar, sha256sum.
+- **Decisiones técnicas:** el registro se generó del `INDICE.txt` del ZIP (799 archivos con descripción); las rutas ignoradas por git no cuentan como inexistentes; los documentos maestros del PC tienen provisionales marcados, no copias inventadas.
+- **Errores encontrados:** 16 módulos de `lib/lab/` sin conexiones documentadas y documentos sin cabecera fechada. **Soluciones aplicadas:** filas nuevas en `CONEXIONES.md` (estado según imports reales: `worker/` y `acceso/` aislados; `etapas/` parcial) y cabeceras añadidas sin tocar contenido.
+- **Pruebas:** pruebas negativas de `verificar.mjs` (fecha que retrocede, bitácora alterada, archivo sin mapear) → detectadas; resto en la ficha del primer respaldo.
+- **Limitaciones:** los respaldos viven en el contenedor hasta que se descargan; la subida a un repositorio privado requiere que el usuario lo cree y lo autorice.
+- **Estado real:** implementado sin validación real (pendiente del primer respaldo verificado).
+- **Commit:** ver siguiente ficha.
+- **Siguiente tarea exacta:** integrar la auditoría de seguridad (Prioridad 1) y la rama GENJUTSU (Prioridad 2) tras revisión; primer respaldo.

@@ -1,5 +1,7 @@
 # MAPA DEL PROYECTO — Nexusjutsu
 
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (cabecera añadida tras recuperar el ZIP 65766f9) · Tipo: vivo
+
 Estudio local de imagen y vídeo con IA para Windows. Aplicación de escritorio (Electron) que lanza un servidor Next.js local y gestiona un ComfyUI propio. Código MIT, derivado de Openjutsu (D3voz). Estado y decisiones: [RELEVO.md](RELEVO.md). Contrato de datos y rutas: [docs/arquitectura/CONTRATO.md](docs/arquitectura/CONTRATO.md).
 
 ## Estructura
@@ -20,7 +22,7 @@ Estudio local de imagen y vídeo con IA para Windows. Aplicación de escritorio 
 | `lib/store/`, `lib/library/`, `lib/system/` | Datos JSON atómicos; generaciones, proyectos, vigilante de trabajos y servido de archivos; hardware y uso de recursos reales |
 | `lib/settings.ts`, `lib/characters.ts`, `lib/licensing.ts` | Ajustes, personajes y bloqueo por región/licencia |
 | `lib/http.ts`, `proxy.ts` | Seguridad de la API (token de sesión, contraseña opcional, CSRF) y control de acceso de todas las páginas |
-| `lib/comfy.ts`, `lib/simple|advanced|object|montage|face|color|picture|model.ts`, `lib/setup.ts` | **Heredados** (Openjutsu): cliente @comfyorg/sdk vía proxy y poda/configuración de cada workflow de H3 |
+| `lib/comfy.ts`, `lib/simple.ts`, `lib/advanced.ts`, `lib/object.ts`, `lib/montage.ts`, `lib/face.ts`, `lib/color.ts`, `lib/picture.ts`, `lib/model.ts`, `lib/setup.ts` | **Heredados** (Openjutsu): cliente @comfyorg/sdk vía proxy y poda/configuración de cada workflow de H3 |
 | `workflows/` | Grafos heredados (`*.api.json`, `picture/`, `build/`) y `workflows/tools/` (15 plantillas oficiales convertidas; `VALIDACION.md`) |
 | `tools/` | `diagnostico/` (diagnóstico de PC de solo lectura), `workflows/` (conversor UI→API, validadores, instalación de nodos, pruebas con CPU), `catalog/` (generador del catálogo) |
 | `patch_proxy.py`, `start_nexusjutsu.bat` | Parche del proxy `comfy-api-proxy` 0.1.6 y arranque manual heredado (sin Electron) |

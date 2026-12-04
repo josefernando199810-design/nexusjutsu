@@ -1,0 +1,24 @@
+Rama wip/genjutsu-anatomia — commit 0fa2159 — INCOMPLETA (NO COMPILA)
+=====================================================================
+Objetivo: en «Intercambio de movimiento» (GENJUTSU CONTROL), elegir por cada identidad la anatomía del sustituto
+(humanoide, cuadrúpedo, ave, serpentiforme, otro) para que el plan de 16 etapas use transferencia exacta o adaptada
+(p. ej. tres bailarinas -> tres gatos cuadrúpedos, sin forzar esqueletos humanos), y escribir etapas.json junto al vídeo.
+
+Archivos (versiones COMPLETAS de la rama WIP; sustituyen a los de estable/ con la misma ruta):
+  archivos/lib/lab/app/paginas/genjutsu.ts   selector «El sustituto es» por identidad; campo Flujo.anatomias;
+                                               la petición incluye { anatomias }.
+  archivos/lib/lab/app/ejecutores/video.ts   tras el informe de calidad, llama a planEtapasGenjutsu(...) y añade
+                                               etapas.json a las salidas.
+  0001-WIP-....patch                          el mismo cambio como parche (git am / git apply sobre estable/).
+
+Estos dos archivos no cambiaron en la rama estable después de la base de la WIP, así que se pueden copiar tal cual.
+
+Lo que falta para que compile (ver PENDIENTES.txt, tarea 2):
+  Crear lib/lab/app/ejecutores/genjutsu-etapas.ts exportando
+    planEtapasGenjutsu(dir: string, t: TrabajoFila, herramienta: "video_con_referencia" | "intercambio_movimiento",
+                       medios: { duracion: number; fps: number; audio: boolean }): Promise<ArchivoSalida>
+  que construya OpcionesGenjutsu (lib/lab/genjutsu/etapas.ts) a partir de t.parametros.peticion
+  (assignments[].identityId/referenceId + anatomias[identityId]), llame a construirPlanDetallado(), y escriba
+  dir/etapas.json con { plan, omitidas, transferencias, claves: clavesDePlan(plan, t.id) } — o, si el plan es
+  inválido (p. ej. anatomía sin mapa de esqueleto), un etapas.json con el error en español, SIN romper el trabajo.
+  Añadir prueba en test/lab/app-genjutsu-etapas.test.ts y ampliar la de paginas/genjutsu (selector de anatomía).
