@@ -4,9 +4,10 @@
 // orden original (restoreQueueOrder de etapas/cola.ts). Un tipo cuyo ejecutor no está disponible (sin GPU, sin ComfyUI,
 // sin modelo) NO se simula: queda «pendiente de validación» con el motivo, y se puede reintentar cuando el motor exista.
 // Al integrarse en Codex: lib/queue/ ya tiene cola; este módulo aporta ejecutores y la reanudación (ver RELEVO).
-import { mkdir, rm } from "node:fs/promises";
+import { lstat, mkdir, readdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { restoreQueueOrder } from "../../etapas/cola.ts";
+import { MANIFEST_FILE, readManifest } from "../../etapas/manifiesto.ts";
 import type { Almacen } from "./almacen.ts";
 import type { ClaseTrabajo } from "../../recursos/admision.ts";
 import type { Arbitro, Concesion } from "../../recursos/arbitro.ts";
@@ -62,6 +63,44 @@ const dormir = (ms: number, senal?: AbortSignal) => new Promise<void>((res) => {
 });
 const TERMINADOS: EstadoTrabajo[] = ["completado", "fallido", "cancelado"];
 
+/** Ruta relativa «a/b» segura (sin «..», «.», vacíos, barras invertidas, unidades ni absolutas); null si no lo es. */
+function relativaSegura(p: unknown): string | null {
+  if (typeof p !== "string" || !p || p.includes("\\") || p.includes("\0") || /^[A-Za-z]:/.test(p)) return null;
+  const partes = p.split("/");
+  return partes.every((x) => x !== "" && x !== "." && x !== "..") ? partes.join("/") : null;
+}
+/** Borra de `dir/rel` todo lo que no esté en `conservar`. No sigue enlaces (los quita como enlace) y nunca sale de `dir`: solo usa nombres de readdir. */
+async function limpiarSalvo(dir: string, rel: string, conservar: Set<string>): Promise<void> {
+  for (const e of await readdir(rel ? join(dir, rel) : dir, { withFileTypes: true })) {
+    const r = rel ? `${rel}/${e.name}` : e.name;
+    const abs = join(dir, r);
+    if (e.isSymbolicLink() || (!e.isDirectory() && !conservar.has(r))) { await rm(abs, { force: true }); continue; } // enlace o fichero ajeno al manifiesto
+    if (!e.isDirectory()) continue; // fichero respaldado por el manifiesto
+    if ([...conservar].some((c) => c.startsWith(`${r}/`))) await limpiarSalvo(dir, r, conservar);
+    else await rm(abs, { recursive: true, force: true });
+  }
+}
+/**
+ * Prepara la carpeta de un trabajo antes de ejecutarlo (cola y «Reintentar» pasan por aquí).
+ * - Sin `manifiesto.json` válido (de ESTE trabajo y dueño): carpeta nueva y vacía, como siempre (un intento interrumpido no deja restos).
+ * - Con manifiesto válido (reanudación tras reiniciar la app, o reintento de un trabajo por etapas): se conserva el manifiesto y los archivos que
+ *   respalda, y se borra el resto (salidas sueltas de un intento anterior, enlaces, etc.). El ejecutor decide por sha256 qué etapas reutiliza.
+ * `reanuda` indica cuál de los dos casos fue.
+ */
+export async function prepararCarpetaTrabajo(dir: string, t: { id: string; ownerId: string }): Promise<{ reanuda: boolean }> {
+  const empezarLimpio = async () => { await rm(dir, { recursive: true, force: true }); await mkdir(dir, { recursive: true }); return { reanuda: false }; };
+  const st = await lstat(dir).catch(() => null);
+  if (!st || !st.isDirectory()) return empezarLimpio(); // inexistente o un enlace/archivo en su lugar: rm quita el enlace, no su destino
+  const mf = await lstat(join(dir, MANIFEST_FILE)).catch(() => null);
+  if (!mf?.isFile()) return empezarLimpio();
+  const m = await readManifest(dir).catch(() => undefined);
+  if (!m || m.jobId !== t.id || m.ownerId !== t.ownerId) return empezarLimpio();
+  const conservar = new Set<string>([MANIFEST_FILE]);
+  for (const e of Object.values(m.entries)) for (const f of e.files) { const r = relativaSegura(f.path); if (r) conservar.add(r); }
+  await limpiarSalvo(dir, "", conservar);
+  return { reanuda: true };
+}
+
 export function crearTrabajos(deps: {
   almacen: Almacen<TrabajoFila>;
   dirSalidas: string;
@@ -80,7 +119,7 @@ export function crearTrabajos(deps: {
   recuperacion?: {
     perfil(): Promise<ProfileName>; medir(): Promise<MemorySnapshot>; liberarMotor(): Promise<void>;
     esperar?(ms: number, senal?: AbortSignal): Promise<void>; intervaloMs?: number; maxEsperas?: number; umbral?: UmbralMemoria;
-    /** Punto de enchufe del manifiesto de etapas (lib/lab/etapas/manifiesto.ts): hoy ningún ejecutor lo usa, por eso es opcional. */
+    /** Punto de enchufe del manifiesto de etapas (lib/lab/etapas/manifiesto.ts): lo escribe `registrarPuntoProgreso` (servicios.ts) y lo usan los ejecutores por etapas (GENJUTSU); opcional. */
     guardarProgreso?(p: PuntoProgreso): Promise<void>;
   };
   /** Reloj en ms para el ETA (inyectable en pruebas). */
@@ -187,8 +226,7 @@ export function crearTrabajos(deps: {
     let salidas: ArchivoSalida[] | null = null;
     let reintentos = 0;
     try {
-      await rm(dir, { recursive: true, force: true }); // un intento anterior interrumpido no deja restos mezclados
-      await mkdir(dir, { recursive: true });
+      await prepararCarpetaTrabajo(dir, trabajo); // sin manifiesto válido: carpeta limpia (un intento interrumpido no deja restos); con él: se reanuda
       const info = deps.clasificar?.(trabajo.tipo) ?? { clase: "pesado" as ClaseTrabajo }; // sin clasificador: todo serializado (lo seguro)
       const motor = deps.motorDe?.(trabajo.tipo) ?? (info.clase === "pesado" ? "comfyui" : "local");
       const arbitro = deps.arbitro;
@@ -310,7 +348,7 @@ export function crearTrabajos(deps: {
       if (c) { c.abort(); return; }
       await actualizar(id, { estado: "cancelado", terminadoEn: ahora(), mensaje: "Cancelado por el usuario.", progreso: null });
     },
-    /** Vuelve a poner en cola un trabajo fallido, cancelado o pendiente de validación. */
+    /** Vuelve a poner en cola un trabajo fallido, cancelado o pendiente de validación. Empieza limpio, SALVO que la carpeta tenga un manifiesto de etapas válido (ver `prepararCarpetaTrabajo`): entonces las etapas íntegras no se repiten. */
     async reintentar(actor: Actor, id: string) {
       const t = await propio(actor, id);
       if (!["fallido", "cancelado", "pendiente-validacion"].includes(t.estado)) throw new ErrorTrabajo("estado", "Solo se pueden reintentar trabajos fallidos, cancelados o pendientes.");

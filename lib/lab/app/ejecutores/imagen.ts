@@ -24,6 +24,7 @@ import { aplicarReferencias, catalogoDesdeEsquema } from "./tecnicas.ts";
 import { planificarSeleccion, type PlanSeleccion } from "../../seleccion/planificador.ts";
 import { clienteComfy, type ClienteComfy } from "./comfy.ts";
 import type { ContextoEjecutores } from "./index.ts";
+import { recolectorEstrategia } from "./video.ts";
 
 export const DIR_EDICION = "imagen-edicion";
 export const MAX_LADO = 16384;
@@ -377,6 +378,7 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
       const arq: Arquitectura | null = normalizarArquitectura(modelo.architecture);
       const negativo = arq && !PERFILES[arq].usaNegativo ? "" : p.negativo || (arq ? PERFILES[arq].negativoPorDefecto : "");
       const salidas: ArchivoSalida[] = [];
+      const memoria = recolectorEstrategia(ctx); // estrategia de memoria del reintento tras OOM (solo si la hubo)
       const api = cliente(a.comfyUrl);
       // Referencias @n: técnica según lo que ComfyUI tiene REALMENTE instalado (esquema /object_info); lo que no, se informa.
       const entradas: { nombre: string; ruta: string }[] = [];
@@ -407,7 +409,7 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
       for (const [i, semilla] of p.semillas.entries()) {
         if (ctx.senal.aborted) throw new Error("cancelado");
         const grafo = construirGrafoImagen({ modo: "texto", checkpoint: nombreComfy(modelo), loras, prompt, negativo, semilla, pasos: p.pasos, cfg: p.cfg, denoise: 1, ancho, alto, prefijo: `nexus-lab/variante-${i + 1}`, referencias });
-        const res = await api.ejecutar(grafo, { senal: ctx.senal, entradas, progreso: (f, etapa) => ctx.progreso(f === null ? null : (i + f) / p.semillas.length, etapa ? `Variante ${i + 1}/${p.semillas.length}: ${etapa}` : `Variante ${i + 1}/${p.semillas.length}`) });
+        const res = await api.ejecutar(grafo, memoria.opciones({ senal: ctx.senal, entradas, progreso: (f, etapa) => ctx.progreso(f === null ? null : (i + f) / p.semillas.length, etapa ? `Variante ${i + 1}/${p.semillas.length}: ${etapa}` : `Variante ${i + 1}/${p.semillas.length}`) }));
         const imagenes = res.filter((r) => r.mime.startsWith("image/"));
         if (!imagenes.length) throw new Error("ComfyUI no devolvió ninguna imagen.");
         for (const [k, im] of imagenes.entries()) {
@@ -422,6 +424,7 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
         await writeFile(join(ctx.dir, nombre), texto);
         salidas.push({ nombre, mime: "text/plain", bytes: Buffer.byteLength(texto) });
       }
+      salidas.push(...(await memoria.salidas(ctx.dir)));
       ctx.progreso(1, "Terminado");
       return salidas;
     },
@@ -457,10 +460,11 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
       const arq = normalizarArquitectura(modelo.architecture);
       const negativo = arq && !PERFILES[arq].usaNegativo ? "" : p.negativo || (arq ? PERFILES[arq].negativoPorDefecto : "");
       const grafo = construirGrafoImagen({ modo: "inpaint", checkpoint: nombreComfy(modelo), loras, prompt: p.prompt, negativo, semilla: p.semilla, pasos: p.pasos, cfg: p.cfg, denoise: p.fuerza, ancho: dl.w, alto: dl.h, imagen: "entrada.png", mascara: "mascara.png", prefijo: `nexus-lab/${p.modo}` });
-      const res = await cliente(a.comfyUrl).ejecutar(grafo, {
+      const memoria = recolectorEstrategia(ctx);
+      const res = await cliente(a.comfyUrl).ejecutar(grafo, memoria.opciones({
         senal: ctx.senal, progreso: (f, etapa) => ctx.progreso(f === null ? null : 0.1 + f * 0.8, etapa),
         entradas: [{ nombre: "entrada.png", ruta: lienzo }, { nombre: "mascara.png", ruta: mascara }],
-      });
+      }));
       const im = res.find((r) => r.mime.startsWith("image/"));
       if (!im) throw new Error("ComfyUI no devolvió ninguna imagen.");
       const bruto = join(ctx.dir, `ia-bruto.${extMime(im.mime)}`);
@@ -470,7 +474,7 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
       const fc = `[0:v]format=gbrp[o];[1:v]scale=${dl.w}:${dl.h}:flags=lanczos,format=gbrp[e];[2:v]scale=${dl.w}:${dl.h},format=gray,gblur=sigma=3,format=gbrp[m];[o][e][m]maskedmerge,format=rgb24[out]`;
       await ffmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", `file:${lienzo}`, "-i", `file:${bruto}`, "-i", `file:${mascara}`, "-filter_complex", fc, "-map", "[out]", "-frames:v", "1", `file:${salida}`], ctx.senal);
       ctx.progreso(1, "Terminado");
-      return [{ nombre: "resultado.png", mime: "image/png", bytes: (await stat(salida)).size }];
+      return [{ nombre: "resultado.png", mime: "image/png", bytes: (await stat(salida)).size }, ...(await memoria.salidas(ctx.dir))];
     },
   };
 

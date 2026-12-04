@@ -704,6 +704,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |
 | `test/lab/biblioteca.test.ts` | Pruebas simuladas (datos en memoria, sin GPU ni disco real) de la biblioteca central de recursos. |
+| `test/lab/cableado-estrategia.test.ts` | Cableado final de la estrategia de memoria (Prioridad 4): ejecutores de vídeo e imagen -> clienteComfy -> estrategia-memoria.json. |
+| `test/lab/cableado-etapas.test.ts` | Cableado final de las etapas de GENJUTSU y de la carpeta del trabajo (Prioridad 4): ejecutores/video.ts -> ejecutarEtapasGenjutsu, |
 | `test/lab/calidad-evaluar.test.ts` | Pruebas SIMULADAS: métricas construidas a mano; umbrales iniciales sin calibrar. |
 | `test/lab/calidad-ffmpeg-real.test.ts` | Prueba de integración REAL con ffmpeg (se salta si no está instalado). Cubre negro y congelado. |
 | `test/lab/calidad-metricas.test.ts` | Pruebas SIMULADAS: textos de ejemplo de la salida de ffmpeg; no ejecutan ffmpeg (salvo calidad-ffmpeg-real). |

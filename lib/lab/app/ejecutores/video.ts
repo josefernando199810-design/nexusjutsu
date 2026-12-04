@@ -10,10 +10,11 @@ import { execFile } from "node:child_process";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import type { ArchivoSalida, Ejecutor, TrabajoFila } from "../nucleo/trabajos.ts";
+import type { MemoryStrategy } from "../../recursos/perfiles.ts";
 import type { ContextoEjecutores } from "./index.ts";
-import { clienteComfy } from "./comfy.ts";
+import { clienteComfy, conEstrategia, escribirInformeEstrategia, type InformeEstrategia, type OpcionesComfy } from "./comfy.ts";
 import { informeCalidadVideo } from "./calidad.ts";
-import { planEtapasGenjutsu } from "./genjutsu-etapas.ts";
+import { ejecutarEtapasGenjutsu, planEtapasGenjutsu } from "./genjutsu-etapas.ts";
 import { rellenarPlantilla, sinPlantilla, type HerramientaPlantilla, type Valores } from "./plantillas.ts";
 import { masksAtTime } from "../../edicion/regiones.ts";
 import { union } from "../../edicion/mascaras.ts";
@@ -328,6 +329,28 @@ async function ejecutarEditar(t: TrabajoFila, dir: string, senal: AbortSignal, p
   return [await resumenSalida(dir, "salida.mp4", "video/mp4")];
 }
 
+// ---------- estrategia de memoria (reintento tras falta de memoria) ----------
+type ConEstrategia = { estrategia?: MemoryStrategy; intento?: number };
+/**
+ * Pasa `ctx.estrategia`/`ctx.intento` a cada llamada a ComfyUI (`conEstrategia`) y recoge lo aplicado / no aplicado. `salidas()` devuelve
+ * `estrategia-memoria.json` SOLO si hubo estrategia (intento > 1 o estrategia no nativa: nivel > 0, VAE por teselas, otra precisión o
+ * descarga entre etapas); en el primer intento sin estrategia no añade nada y el comportamiento y las salidas no cambian.
+ */
+export function recolectorEstrategia(x: ConEstrategia) {
+  const informes: InformeEstrategia[] = [];
+  const e = x.estrategia;
+  const hubo = (x.intento ?? 1) > 1 || (!!e && (e.level > 0 || e.perJobLevers.vaeTiling || e.perJobLevers.unloadBetweenStages || e.perJobLevers.weightsPrecision !== "native"));
+  return {
+    opciones: (o: OpcionesComfy): OpcionesComfy => conEstrategia(x, o, (i) => { informes.push(i); }),
+    async salidas(dir: string): Promise<ArchivoSalida[]> {
+      if (!hubo || !informes.length) return [];
+      const unico = (f: (i: InformeEstrategia) => string[]) => [...new Set(informes.flatMap(f))];
+      const junto: InformeEstrategia = { nivel: informes[0].nivel, intento: informes[0].intento, aplicado: unico((i) => i.aplicado), noAplicado: unico((i) => i.noAplicado), requiereReinicio: unico((i) => i.requiereReinicio) };
+      return [await escribirInformeEstrategia(dir, junto)];
+    },
+  };
+}
+
 // ---------- crear-video (IA) ----------
 export const ESTILOS = ["Auto", "Live Action", "Anime 2.5D", "Animación 3D"] as const;
 export const CALIDADES_CREAR = [360, 480, 720, 1080] as const;
@@ -391,8 +414,9 @@ export function grafoFragmento(o: { unet: string; clip: string; vae: string; pro
   return g;
 }
 
-async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores): Promise<ArchivoSalida[]> {
+async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores, est: ConEstrategia = {}): Promise<ArchivoSalida[]> {
   const p = validarCrear(t.parametros);
+  const memoria = recolectorEstrategia(est);
   const r = await recursosDeVideo(c.datos);
   if (!r.modelo || !r.codificador || !r.vae) throw new Error("Faltan recursos de vídeo en «Recursos».");
   const { plan, contratos } = planCrear(p, { nombre: String(r.modelo.name ?? "modelo") });
@@ -415,7 +439,7 @@ async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, pr
       entradas = [{ nombre: imagenInicial, ruta: png }];
     }
     const grafo = grafoFragmento({ unet: nombreArchivo(r.modelo), clip: nombreArchivo(r.codificador), vae: nombreArchivo(r.vae), prompt: `${p.estilo !== "Auto" ? `${p.estilo}. ` : ""}${k.prompt}`, negativo: p.negativo, ancho, alto, frames: f.frames, fps: p.fps, semilla: k.semilla ?? Math.floor(Math.random() * 2 ** 31), imagenInicial });
-    const sal = await cli.ejecutar(grafo, { senal, entradas, progreso: (fr, e) => progreso(fr === null ? null : base + parte * fr, e ?? `Fragmento ${i + 1}`) });
+    const sal = await cli.ejecutar(grafo, memoria.opciones({ senal, entradas, progreso: (fr, e) => progreso(fr === null ? null : base + parte * fr, e ?? `Fragmento ${i + 1}`) }));
     const video = sal.find((s) => s.mime.startsWith("video/"));
     if (!video) throw new Error("ComfyUI no devolvió un vídeo para el fragmento " + (i + 1) + ".");
     const ruta = join(dir, `${f.id}.mp4`);
@@ -437,8 +461,10 @@ async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, pr
   let acumulado = 0;
   for (const parte of partes.slice(0, -1)) { acumulado += parte.usefulFrames ?? parte.frames; cortes.push(acumulado / p.fps); }
   progreso(0.98, "Comprobando la calidad");
+  // Sin gancho `reintentar` a propósito (T9): regenerar UN tramo exige sustituir un fragmento y rehacer la continuidad de los siguientes
+  // (cada uno arranca del último fotograma del anterior) y la unión; eso no existe todavía. Queda «reintento propuesto, pendiente de motor».
   const calidad = await informeCalidadVideo(dir, "salida.mp4", { cortesEsperados: cortes });
-  return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await resumenSalida(dir, "plan.json", "application/json"), calidad.salida];
+  return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await resumenSalida(dir, "plan.json", "application/json"), calidad.salida, ...(await memoria.salidas(dir))];
 }
 
 // ---------- plantillas de la Biblioteca (editar-video-ia, genjutsu) ----------
@@ -448,7 +474,7 @@ function semillaEstable(clave: string): number {
   for (const ch of clave) { h ^= ch.codePointAt(0)!; h = Math.imul(h, 16777619) >>> 0; }
   return h & 0x7fffffff;
 }
-async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortSignal; progreso: (f: number | null, e?: string) => void }, c: ContextoEjecutores,
+async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortSignal; progreso: (f: number | null, e?: string) => void } & ConEstrategia, c: ContextoEjecutores,
   herramienta: HerramientaPlantilla, preparar: (entrada: string, info: ProbeInfo) => Promise<{ valores: Valores; entradas: { nombre: string; ruta: string }[] }>): Promise<ArchivoSalida[]> {
   const pl = c.plantilla ? await c.plantilla(t.ownerId, herramienta) : null;
   if (!pl) throw new Error(sinPlantilla(herramienta));
@@ -465,17 +491,31 @@ async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortS
   const nombreVideo = `${t.id}_entrada.mp4`;
   const grafo = rellenarPlantilla(pl, herramienta, { video: nombreVideo, inicio: ini, fin, fps: info.fps, semilla: semillaEstable(String(p.flujo ?? t.id)), ...valores });
   x.progreso(0.1, `Ejecutando «${pl.nombre}» (v${pl.version})`);
-  const sal = await clienteComfy((await c.ajustes()).comfyUrl).ejecutar(grafo, { senal: x.senal, entradas: [{ nombre: nombreVideo, ruta: tramo }, ...entradas], progreso: (f, e) => x.progreso(f === null ? null : 0.1 + f * 0.85, e) });
+  const memoria = recolectorEstrategia(x);
+  const sal = await clienteComfy((await c.ajustes()).comfyUrl).ejecutar(grafo, memoria.opciones({ senal: x.senal, entradas: [{ nombre: nombreVideo, ruta: tramo }, ...entradas], progreso: (f, e) => x.progreso(f === null ? null : 0.1 + f * 0.85, e) }));
   const video = sal.find((s) => s.mime.startsWith("video/"));
   if (!video) throw new Error(`El workflow «${pl.nombre}» no devolvió ningún vídeo.`);
   await writeFile(join(x.dir, "salida.mp4"), video.datos);
   await writeFile(join(x.dir, "plantilla.json"), JSON.stringify({ workflow: pl.id, nombre: pl.nombre, version: pl.version, herramienta, tramo: { inicio: ini, fin } }, null, 1));
   x.progreso(0.98, "Comprobando la calidad");
+  // Sin gancho `reintentar` a propósito (T9): el workflow de la plantilla renderiza el clip ENTERO de una vez; {{inicio}}/{{fin}} son solo
+  // informativos y no hay entradas para pedirle un tramo suelto ni forma de sustituirlo en salida.mp4. Queda «reintento propuesto, pendiente de motor».
   const calidad = await informeCalidadVideo(x.dir, "salida.mp4");
   const extra: ArchivoSalida[] = [];
-  if (herramienta.startsWith("genjutsu-")) extra.push(await planEtapasGenjutsu(x.dir, t, herramienta === "genjutsu-intercambio-movimiento" ? "intercambio_movimiento" : "video_con_referencia", { duracion: fin - ini, fps: info.fps, audio: info.hasAudio }));
+  if (herramienta.startsWith("genjutsu-")) {
+    const tool = herramienta === "genjutsu-intercambio-movimiento" ? "intercambio_movimiento" : "video_con_referencia";
+    const medios = { duracion: fin - ini, fps: info.fps, audio: info.hasAudio };
+    extra.push(await planEtapasGenjutsu(x.dir, t, tool, medios));
+    // Las etapas son información/artefactos ADICIONALES: las de ffmpeg (1, 6, 16) se ejecutan de verdad; las que necesitan GPU quedan
+    // «bloqueada» (no se simulan) y eso NO hace fallar el trabajo, que ya ejecutó su plantilla de ComfyUI. Reanuda con manifiesto.json.
+    x.progreso(0.99, "Ejecutando las etapas de GENJUTSU que no necesitan GPU");
+    try {
+      const r = await ejecutarEtapasGenjutsu(x.dir, t, tool, medios, { video: tramo, senal: x.senal, continuarIndependientes: true });
+      extra.push(...r.salidas);
+    } catch { if (x.senal.aborted) throw new Error("cancelado"); /* informativo: un fallo aquí no tumba el vídeo ya generado */ }
+  }
   x.progreso(1, "Terminado");
-  return [await resumenSalida(x.dir, "salida.mp4", video.mime), await resumenSalida(x.dir, "plantilla.json", "application/json"), calidad.salida, ...extra];
+  return [await resumenSalida(x.dir, "salida.mp4", video.mime), await resumenSalida(x.dir, "plantilla.json", "application/json"), calidad.salida, ...extra, ...(await memoria.salidas(x.dir))];
 }
 
 /** Referencias (imágenes subidas) de una petición GENJUTSU → {{ref1}}… */
@@ -505,7 +545,7 @@ export function ejecutoresVideo(c: ContextoEjecutores): Record<string, Ejecutor>
     "crear-video": {
       disponible: () => motivoSinIA(c),
       validar: validarCrear,
-      ejecutar: (t, x) => ejecutarCrear(t, x.dir, x.senal, x.progreso, c),
+      ejecutar: (t, x) => ejecutarCrear(t, x.dir, x.senal, x.progreso, c, x),
     },
     "editar-video-ia": {
       disponible: () => motivoSinIA(c),

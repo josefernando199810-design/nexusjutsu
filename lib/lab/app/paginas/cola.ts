@@ -10,6 +10,7 @@ import type { EventoTrabajo, EstadoTrabajo, TrabajoFila } from "../nucleo/trabaj
 import { actores, volver, type Rutas } from "../servidor.ts";
 import { servirArchivo } from "../nucleo/archivo.ts";
 import { ARCHIVO_INFORME, cargarVistaCalidad, type VistaCalidad } from "../ejecutores/calidad.ts";
+import { cargarVistaEtapas, type VistaEtapas } from "../ejecutores/genjutsu-etapas.ts";
 export { servirArchivo };
 
 export const ESTADO_TEXTO: Record<EstadoTrabajo, string> = {
@@ -66,7 +67,14 @@ function tarjetaCalidad(q: VistaCalidad): string {
   return `<div class="cola-calidad nx-pendiente" role="status" data-calidad="${esc(q.accion)}"><strong>Calidad: ${esc(DECISION_TEXTO[q.accion])}.</strong> ${esc(q.motivo)}${mejor}${no}</div>`;
 }
 
-function filaTrabajo(t: TrabajoFila, extra: { v: Parameters<typeof botonAccion>[0]; mostrarDueno: string | null; calidad?: VistaCalidad | null }): string {
+const ARCHIVO_ETAPAS = "estado-etapas.json";
+/** Resumen de las etapas de GENJUTSU (solo para su dueño; sin rutas internas: la vista ya viene acotada). Las bloqueadas NO son un fallo del trabajo. */
+function tarjetaEtapas(q: VistaEtapas): string {
+  const motivo = q.motivoBloqueo ? `<p class="nx-pequeno">Primera etapa bloqueada: ${esc(q.motivoBloqueo)}</p>` : "";
+  return `<div class="cola-etapas nx-pendiente" role="status" data-etapas="${q.bloqueadas ? "bloqueadas" : q.fallidas ? "fallidas" : "completas"}"><strong>Etapas de GENJUTSU: ${q.completadas} completada(s), ${q.bloqueadas} bloqueada(s)${q.fallidas ? `, ${q.fallidas} fallida(s)` : ""}${q.sinEjecutar ? `, ${q.sinEjecutar} sin ejecutar` : ""} de ${q.total}.</strong> El vídeo ya está generado con tu flujo de ComfyUI; estas etapas son información adicional y las bloqueadas necesitan un motor que aún no está disponible (no se simulan).${motivo}</div>`;
+}
+
+function filaTrabajo(t: TrabajoFila, extra: { v: Parameters<typeof botonAccion>[0]; mostrarDueno: string | null; calidad?: VistaCalidad | null; etapas?: VistaEtapas | null }): string {
   const { v } = extra;
   const vivo = !TERMINADOS.includes(t.estado);
   const pct = t.progreso === null ? 0 : Math.round(t.progreso * 100);
@@ -90,6 +98,7 @@ ${t.estado === "ejecutando" && t.eta ? `<p class="nx-pequeno nx-texto-2" data-et
 ${t.estado === "pendiente-validacion" && t.decision ? `<div class="nx-pendiente" role="status"><strong>Requiere tu decisión.</strong> ${esc(t.decision.motivo)}<ul>${t.decision.opciones.map((o) => `<li>${esc(o.label)}</li>`).join("")}</ul><p class="nx-pequeno">El trabajo no se reintenta solo ni baja la calidad sin que tú lo confirmes. Cierra otras aplicaciones y pulsa «Reintentar», o cancélalo.</p></div>`
       : t.estado === "pendiente-validacion" ? pendiente(t.mensaje ?? "El ejecutor de este tipo de trabajo no está disponible.", "El trabajo se conserva; reinténtalo cuando el motor esté listo.") : ""}
 ${extra.calidad ? tarjetaCalidad(extra.calidad) : ""}
+${extra.etapas ? tarjetaEtapas(extra.etapas) : ""}
 ${salidas ? `<p class="cola-salidas">${salidas}</p>` : ""}
 <div class="nx-acciones">${acciones}</div></article>`;
 }
@@ -113,8 +122,14 @@ export function registrar(r: Rutas) {
       const q = await c.s.trabajos.rutaSalida(actores(u).trabajos, t.id, ARCHIVO_INFORME).then((r) => cargarVistaCalidad(r.ruta), () => null);
       if (q) calidades.set(t.id, q);
     }
+    const etapas = new Map<string, VistaEtapas>();
+    for (const t of lista) {
+      if (t.ownerId !== u.id || t.tipo !== "genjutsu" || t.estado !== "completado" || !t.salidas.some((s) => s.nombre === ARCHIVO_ETAPAS)) continue;
+      const q = await c.s.trabajos.rutaSalida(actores(u).trabajos, t.id, ARCHIVO_ETAPAS).then((r) => cargarVistaEtapas(r.ruta), () => null);
+      if (q) etapas.set(t.id, q);
+    }
     const cuerpo = `<link rel="stylesheet" href="/estatico/cola.css"><script src="/estatico/cola.js" defer></script>
-${aviso}${lista.length ? `<div class="cola-lista">${lista.map((t) => filaTrabajo(t, { v: c.v, mostrarDueno: todos && t.ownerId !== u.id ? nombres.get(t.ownerId) ?? t.ownerId : null, calidad: calidades.get(t.id) ?? null })).join("")}</div>`
+${aviso}${lista.length ? `<div class="cola-lista">${lista.map((t) => filaTrabajo(t, { v: c.v, mostrarDueno: todos && t.ownerId !== u.id ? nombres.get(t.ownerId) ?? t.ownerId : null, calidad: calidades.get(t.id) ?? null, etapas: etapas.get(t.id) ?? null })).join("")}</div>`
       : `<div class="nx-vacio-grande"><p>No hay trabajos en la cola.</p><p class="nx-pequeno nx-texto-2">Los trabajos que lances desde Imagen, Vídeo, Genjutsu o Motion aparecerán aquí.</p></div>`}`;
     return pagina(c.v, { titulo: "Cola de generación", activa: "cola", cuerpo, acciones: interruptor });
   });

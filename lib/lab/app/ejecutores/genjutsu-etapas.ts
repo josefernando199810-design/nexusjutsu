@@ -11,10 +11,10 @@
 // ../nucleo/trabajos.ts (tipos). Lo llama ejecutores/video.ts tras completar el render de una herramienta «genjutsu-*».
 // `ejecutarEtapasGenjutsu` (Prioridad 4) SÍ recorre las etapas: las de ffmpeg (1 análisis, 6 audio, 16 exportación) se ejecutan de verdad;
 // las que necesitan GPU/modelos quedan «bloqueada: motivo» (salvo que se inyecte su manejador) y la canalización se detiene ahí.
-// Escribe `estado-etapas.json` y `manifiesto.json` (sha256 por intermedio; reanuda sin repetir lo íntegro). Aún NO lo llama
-// ejecutores/video.ts (archivo fuera del encargo): ver CONEXIONES.
+// Escribe `estado-etapas.json` y `manifiesto.json` (sha256 por intermedio; reanuda sin repetir lo íntegro). Lo llama ejecutores/video.ts
+// (con continuarIndependientes) tras el render de la plantilla; `vistaEstadoEtapas` resume estado-etapas.json para la tarjeta de la cola.
 // Sin verificar: motores con GPU (requiere el PC).
-import { stat } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { clavesDePlan, construirPlanDetallado, type AsignacionPlan, type Herramienta, type OpcionesGenjutsu } from "../../genjutsu/etapas.ts";
 import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
@@ -80,7 +80,7 @@ export function contenidoEtapas(t: TrabajoFila, herramienta: Herramienta, medios
     const d = construirPlanDetallado(herramienta, opcionesDePeticion(t, herramienta, medios));
     return {
       estado: "planificado",
-      aviso: "Es un plan: ninguna de las 16 etapas se ha ejecutado. La transferencia adaptada entre anatomías distintas no es exacta.",
+      aviso: "Es un plan: el estado real de cada etapa está en estado-etapas.json (solo las de ffmpeg se ejecutan sin GPU). La transferencia adaptada entre anatomías distintas no es exacta.",
       herramienta, plan: d.plan, omitidas: d.omitidas, transferencias: d.transferencias,
       claves: Object.fromEntries(clavesDePlan(d.plan, t.id)),
     };
@@ -121,4 +121,27 @@ export async function ejecutarEtapasGenjutsu(
     if (s) salidas.push({ nombre, mime: "application/json", bytes: s.size });
   }
   return { estado: resultado.estado, resultado, salidas };
+}
+
+// ---------- vista para la cola (lectura defensiva de estado-etapas.json) ----------
+export type VistaEtapas = { total: number; completadas: number; reutilizadas: number; bloqueadas: number; fallidas: number; sinEjecutar: number; motivoBloqueo: string | null };
+const quitarRutas = (t: string) => t.replace(/(^|[\s("'«])(?:[A-Za-z]:[\\/]|\/)[^\s"'»)]+/g, "$1…");
+/** Resume el texto de estado-etapas.json (acotado; sin rutas internas); null si no es un estado válido. */
+export function vistaEstadoEtapas(texto: string): VistaEtapas | null {
+  let o: unknown;
+  try { o = JSON.parse(texto); } catch { return null; }
+  if (!esObj(o) || !Array.isArray(o.etapas)) return null;
+  const etapas = o.etapas.slice(0, 64).filter(esObj);
+  const cuenta = (e: string) => etapas.filter((x) => x.estado === e).length;
+  const primera = etapas.find((x) => x.estado === "bloqueada" && typeof x.motivo === "string");
+  const titulo = primera && typeof primera.titulo === "string" ? `${primera.titulo}: ` : "";
+  return {
+    total: etapas.length, completadas: cuenta("completada"), reutilizadas: etapas.filter((x) => x.estado === "completada" && x.reutilizada === true).length,
+    bloqueadas: cuenta("bloqueada"), fallidas: cuenta("fallida"), sinEjecutar: etapas.length - cuenta("completada") - cuenta("bloqueada") - cuenta("fallida"),
+    motivoBloqueo: primera ? quitarRutas(`${titulo}${primera.motivo}`.slice(0, 300)) : null,
+  };
+}
+/** Lee estado-etapas.json (≤1 MB). null si falta o no es válido. */
+export async function cargarVistaEtapas(ruta: string): Promise<VistaEtapas | null> {
+  try { if ((await stat(ruta)).size > 1_000_000) return null; return vistaEstadoEtapas(await readFile(ruta, "utf8")); } catch { return null; }
 }
