@@ -8,37 +8,48 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 ## 1. Estado actual
 
 - **Fase:** DESARROLLO AUTÓNOMO según el encargo de 2026-12-04 (prioridades 0–10,
-  `docs/continuidad/provisionales/PLAN_MAESTRO.md`).
-- **Rama de trabajo:** `ccr-121d3786-khqmzu` (local). Historial real: `59fdd33` (remoto) → `7b95f9d` (laboratorio
-  recuperado del ZIP, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (sistema de continuidad) → commits de esta sesión.
-- **Rama separada:** `wip/genjutsu-anatomia` (GENJUTSU, anatomía por identidad) hasta revisión e integración.
-- **Guardado:** desde el 2026-12-04 el usuario autoriza commit **y push** a GitHub tras cada bloque aunque `origin`
-  sea público (regla R9). Rama de trabajo y `wip/genjutsu-anatomia` subidas sin force push. Respaldos ZIP/TAR.GZ
-  solo a petición o si falla el push (primer respaldo `bdb56a4` ya entregado).
-- **Pruebas tras la recuperación:** `npm test` 388/388 (incluye `tsc`), `test/lab` 779/779.
-- **Prioridad 1 (seguridad):** auditoría independiente en curso por un agente revisor.
+  `docs/continuidad/provisionales/PLAN_MAESTRO.md`). **Todas las prioridades 0–10 tienen implementación integrada en la
+  nube**; lo que falta solo puede validarse en el PC (ver §3 y `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC»).
+- **Rama de trabajo:** `ccr-121d3786-khqmzu`, subida a `origin` y al día. Historial real: `59fdd33` → `7b95f9d`
+  (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T16 de esta sesión.
+- **Ramas auxiliares:** `wip/genjutsu-anatomia` (integrada, `a8baa26`); `wip/agentes-en-curso` (instantáneas de agentes
+  en curso; todo su contenido revisado ya está en la rama de trabajo: obsoleta, no se borra sin autorización).
+- **Guardado:** regla R9 (commit y push tras cada bloque; sin force push; respaldos solo a petición o si falla el push).
+- **Pruebas (2026-12-04, tras T15/T16):** `npm test` 388/388 (incluye `tsc`), `test/lab` 971/971, prueba de navegador
+  real (Chromium) de todas las pantallas sin problemas; 70 capturas en `docs/lab/app/capturas/`.
+- **Hecho hoy (fichas en `docs/lab/RELEVO_NUBE.md`):** T0 recuperación · T1 reglas/validación · T2 GENJUTSU anatomías ·
+  T3 auditoría de seguridad · T4 Motion flujos · T5 guía Codex · T6 edición inteligente · T7 árbitro + OOM · T8 biblioteca
+  multicarpeta · T9 calidad y reintentos · T10 canalización y etapas · T11 cableado · T12 asistente Ollama · T13
+  motion-flujo y pantallas · T14 revisión independiente · T15 correcciones · T16 pantalla del asistente.
 
 ## 2. Siguiente paso
 
-1. Revisar e integrar la auditoría de seguridad (Prioridad 1) con sus pruebas de regresión.
-2. Revisar e integrar `wip/genjutsu-anatomia` (Prioridad 2) cuando compile y pase las pruebas.
+1. Esperar indicaciones del usuario. En la nube no queda trabajo del plan que pueda validarse sin el PC.
+2. En el PC (Codex o una sesión local): seguir `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC» y
+   `docs/lab/integracion/INTEGRACION_CODEX.md`.
 3. Commit y push tras cada bloque; comprobar `git status -sb`.
-4. Continuar con Prioridad 3 (árbitro + recuperación OOM en la cola, `lib/lab/app/nucleo/trabajos.ts`).
 
 ## 3. Bloqueos y riesgos
 
-- Sin GPU, Windows, modelos, Ollama, Tailscale ni discos `D:` en la nube: lo que dependa de ellos queda
-  «implementado sin validación real» o «bloqueado».
-- `npm run build` sobre la base Openjutsu terminaba con código 1 por el aviso de vulnerabilidad de Next.js 16.4.2;
-  el laboratorio usa Next.js ^16.4.6: revisar al tocar el build.
-- Ramas de sesiones anteriores ya publicadas en `origin` antes de la orden de no publicar
-  (`ccr-113075ca-qxrbvu`, `claude/audit-local-ai-windows-qbo0fb`, `claude/ecstatic-mendel-dfpbrm`): no se borran
-  sin autorización del usuario.
+- Sin GPU, Windows, modelos, ComfyUI, LightX2V, Ollama, Tailscale ni discos `D:` en la nube: todo lo que depende de
+  ellos está «verificado mediante simulación» o «implementado sin validación real» (nombres de nodos RIFE/FILM/SeedVR2,
+  flags de arranque de ComfyUI, firmas de familias de modelos, `qwen3.5:9b`, `keep_alive: 0`).
+- Bloqueado por falta de modelo: transcripción y muletillas (Whisper local), seguimiento de personajes (detector),
+  etapas GENJUTSU 2–5 y 7–15 (motores de GPU), regeneración por tramo de la calidad.
+- Seguridad pendiente de `docs/SEGURIDAD.md`: L8 (puerto de métricas de LightX2V), X2/X3 (TOCTOU, baja), X4 (URLs
+  loopback en `image_path`); comportamiento real de junctions NTFS y FIFO en Windows.
+- Dos pruebas REAL con ffmpeg (`app-motion`, `motion-flujo-ejecutor`) pueden agotar el tiempo bajo carga alta (pasan
+  solas y al repetir).
+- `npm run build` terminaba con código 1 por el aviso de vulnerabilidad de Next.js: revisar al tocar el build.
+- Ramas de sesiones anteriores en `origin` (`ccr-113075ca-qxrbvu`, `claude/audit-local-ai-windows-qbo0fb`,
+  `claude/ecstatic-mendel-dfpbrm`) y `wip/agentes-en-curso`: no se borran sin autorización.
 
 ## 4. Decisiones pendientes
 
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
 - Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
+- «Reintentar» reanuda desde el manifiesto si existe (T11); confirmar con el usuario si prefiere empezar siempre limpio.
+- Autorizar o no el borrado de `wip/agentes-en-curso` y de las ramas antiguas de `origin`.
 
 ## 5. Bitácora de relevos (histórico — solo añadir al final)
 
@@ -85,3 +96,12 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Evidencia:** `git push` sin errores; `git status -sb` sin «ahead»; revisión de credenciales con `git grep` sin
   coincidencias (solo `.env.example`, plantilla sin valores).
 - **Siguiente:** integrar seguridad (P1), edición inteligente (P8), flujos de Motion (P9) y guía Codex (P10) al terminar sus agentes.
+
+### 2026-12-04 · session_01FUpGGhSkAnKqtjV7rikVBa · Cierre del desarrollo autónomo en la nube (T6–T16)
+- **Hecho:** prioridades 3–10 integradas (edición inteligente, árbitro + OOM, biblioteca multicarpeta, calidad y
+  reintentos, canalización y etapas, asistente Ollama, motion-flujo, pantallas); revisión independiente (T14) sin
+  hallazgos críticos ni altos y sus 11 hallazgos corregidos (T15) con pruebas que fallan sin la corrección; cuelgue del
+  motor con un chat que no responde corregido (T16).
+- **Evidencia:** `test/lab` 971/971, `npm test` 388/388, `verificar.mjs` sin errores, rama al día con `origin`.
+- **No verificado:** todo lo que requiere GPU, Windows, modelos reales, Ollama o los discos `D:`.
+- **Siguiente:** validaciones en el PC (`docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC»).

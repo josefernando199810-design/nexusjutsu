@@ -27,5 +27,17 @@ Etiquetas de estado: Implementado · Integrado · Probado automáticamente · Pr
 | 14 | Orquestación | En curso | — | — |
 | 15 | Documentación y respaldo para Codex | Respaldo completo generado y restaurado en limpio | `docs/lab/paquete/crear-respaldo-completo.sh`, `docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md` | Subir a repositorio PRIVADO cuando se autorice |
 
+## Validaciones en el PC (2026-12-04, cierre de la fase de la nube)
+Orden sugerido; cada punto indica la ficha de `RELEVO_NUBE.md` con el detalle. Nada de esto se ha validado en la nube.
+1. **Seguridad en Windows** (T3): junctions NTFS y rutas `D:\` en `importador/rutas.ts` y raíces de modelos; L8 (regla de cortafuegos para el puerto de métricas de LightX2V).
+2. **Biblioteca** (T8): «Volver a escanear» sobre `D:\lora`, `D:\text_encoders`, `D:\descargas_nexusjutsu`, `ComfyUI\models` (sin mover nada); verificar firmas con un archivo real por familia (empezar por VACE y Animate) y marcar `verificado: true` con `sha256Prueba`.
+3. **ComfyUI real** (T10/T11): `/object_info` de `VAEDecodeTiled`; flags `--reserve-vram`/`--cache-none`; nombres de nodo RIFE/FILM/SeedVR2; reintento tras OOM en la RTX 5070 Ti 16 GB.
+4. **Recursos** (T7): calibrar reservas y necesidades por tipo (hoy ESTIMADAS) con mediciones reales; `nvidia-smi` real.
+5. **Etapas GENJUTSU** (T10/T11): manejadores con GPU para 2–5 y 7–15, empezando por `union` (13) con `continuidad/union.ts`.
+6. **Calidad** (T9): gancho `reintentar` por fragmento en `crear-video` y calibración de `UMBRALES_INICIALES`.
+7. **Asistente** (T12/T16): `ollama pull qwen3.5:9b`, `llmUrl=http://127.0.0.1:11434`, medir VRAM antes/después de `keep_alive: 0`, calidad del español.
+8. **Edición inteligente** (T6): voz real, ruido de fondo, fps variable, vídeos > 1 h; Whisper local para subtítulos y muletillas.
+9. **Integración Codex** (T5): `docs/lab/integracion/INTEGRACION_CODEX.md` (almacén, sesiones, cola con árbitro común `Symbol.for("nexusjutsu.arbitro")`, motores, hardware, instalador, `D:\Nexusjutsu`/`D:\NexusjutsuData`).
+
 ## Pasos para Codex en el PC (cuando se entregue el paquete)
 1. Verificar archivos (sha256 del paquete y del bundle). 2. Integrar el paquete (bundle → rama `integracion/lab-nube`, cherry-pick sobre la base de Codex). 3. Instalar dependencias autorizadas (ninguna nueva en npm; Python de LightX2V solo con autorización). 4. Configurar rutas reales (`D:\Nexusjutsu` app, `D:\NexusjutsuData` datos). 5. Detectar modelos descargados (`lib/lab/modelos/inventario.ts`, solo registrar en sitio). 6. Validar Windows y la GPU (nvidia-smi, ComfyUI). 7. Pruebas reales de calidad y rendimiento (`benchmark/plan.ts`). 8. Ajustar estrategias de memoria (`calibrarReservas`, perfiles). 9. Validar el acceso móvil. 10. Construir el instalador.
