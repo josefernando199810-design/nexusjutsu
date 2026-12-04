@@ -479,6 +479,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/edicion/regiones.ts` | Fase 10 (prioridad 6) — Regiones independientes: cada región numerada lleva su propio prompt, prompt negativo, fuerza, referencias con papel (identidad/estilo/objeto), ventana temporal y máscara por fotogramas clave. Val |
 | `lib/lab/edicion/video.ts` | Fase 10 — Edición de vídeo por regiones numeradas: contratos, validación y planificador PURO. Depende al integrarse de: lib/lab/video/fragmentos.ts (ejecución por segmentos), lib/lab/etapas/manifiesto.ts (intermedios), m |
 | `lib/lab/etapas/cola.ts` | Orden de la cola tras un reinicio: función pura. Ordena los encolados por queuedAt y luego id, y separa los que estaban en ejecución para reconciliarlos con el motor (ver planResume). Ignora los terminados. Al integrarse |
+| `lib/lab/etapas/ejecutar.ts` | Ejecutor de etapas con manifiesto (Prioridad 4): recorre un plan de etapas (p. ej. las 16 de GENJUTSU) de verdad. |
+| `lib/lab/etapas/manejadores-ffmpeg.ts` | Manejadores REALES (ffmpeg/ffprobe) de las etapas de GENJUTSU que no necesitan GPU: 1 análisis de escena, 6 audio y 16 exportación. |
 | `lib/lab/etapas/manifiesto.ts` | Manifiesto de intermedios de un trabajo por etapas (Fase 5.4). Qué hace: describe cada intermedio (etapa, parámetros canónicos, dependencias, archivos con sha256, estado), escribe el manifiesto y los archivos de forma at |
 | `lib/lab/etapas/prompts-aux.ts` | Recuperación de prompts auxiliares (traducción/expansión de prompt, descripción de imagen) como intermedios de texto. Clave = sha256(tipo + modelo + sha256(prompt de entrada)). Si el archivo existe y su hash coincide se |
 | `lib/lab/etapas/reanudar.ts` | Reanudación de trabajos por etapas (Fase 5.4). Qué hace: dado el plan común y el manifiesto, decide por etapa reusar / repetir / esperar / recoger salidas. Solo propaga la invalidación hacia las dependientes; nunca repit |
@@ -523,6 +525,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motion/herramientas/texto.ts` | Fase 13 (herramientas): estimación del ancho de texto y ajuste (salto de línea + tamaño) para que ningún texto se salga de la zona segura. Qué hace: `anchoTexto` suma anchos por carácter (tabla en em de DejaVu Sans Bold, |
 | `lib/lab/motion/render.ts` | Fase 13: animación programada con ffmpeg (SIN difusión, sin GPU). Qué hace: por escena, fondo de color o degradado vertical (geq), título con `drawtext` animado (aparición + desplazamiento con expresiones de `t`) y subtí |
 | `lib/lab/motion/subtitulos.ts` | Fase 13: subtítulos SRT y ASS sincronizados con los tiempos de diálogo. Qué hace: formatea tiempos (SRT HH:MM:SS,mmm; ASS H:MM:SS.cc), escapa el texto y genera archivos SRT y ASS. El ASS admite dos estilos animados simpl |
+| `lib/lab/motores/adaptadores/comfyui.ts` | Adaptador de ComfyUI (y de RIFE / FILM / SeedVR2 como pasos de ComfyUI) para la canalización. |
+| `lib/lab/motores/adaptadores/comun.ts` | Utilidades comunes de los adaptadores de motores (lib/lab/motores/adaptadores/). |
+| `lib/lab/motores/adaptadores/ffmpeg.ts` | Adaptador REAL de ffmpeg para la canalización (lib/lab/motores/canalizacion.ts). |
+| `lib/lab/motores/adaptadores/index.ts` | Punto de ensamblaje de los adaptadores de motores (lib/lab/motores/adaptadores/). |
+| `lib/lab/motores/adaptadores/lightx2v.ts` | Adaptador de LightX2V para la canalización (usa el cliente ya endurecido: lib/lab/motores/lightx2v-cliente.ts, sin tocarlo). |
 | `lib/lab/motores/canalizacion.ts` | Canalizaciones secuenciales multimotor. Qué hace: planificarCanalizacion() asigna motor a cada paso con elegirMotor(), ordena por artefactos (sin ciclos), inserta carga/descarga entre motores pesados distintos (nunca dos |
 | `lib/lab/motores/catalogo.ts` | Catálogo de serie de motores de Nexus AI Engine. Qué hace: declara comfyui, lightx2v, ffmpeg, rife, film y seedvr2. ComfyUI y LightX2V son ALIADOS (no se sustituyen). Todos los requisitos de VRAM/RAM son ESTIMACIONES (es |
 | `lib/lab/motores/declaracion.ts` | Declaración de motores de "Nexus AI Engine" (multimotor). Qué hace: define el tipo DeclaracionMotor (qué sabe hacer un motor, con qué pesos, qué necesita y cuánta validación real tiene) y validarDeclaracion(). ComfyUI y |
@@ -703,7 +710,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/calidad-reintentos-decision.test.ts` | [real: ffmpeg] Informe de calidad con decisión, criterios, intentos y reintento selectivo (Prioridad 6). |
 | `test/lab/calidad-reintentos-pantalla.test.ts` | [real: ffmpeg + servidor HTTP en 127.0.0.1] La tarjeta de la cola muestra decisión, criterios no evaluados y mejor intento, |
 | `test/lab/calidad-reintentos.test.ts` | Pruebas SIMULADAS de la política de reintentos (pura). |
+| `test/lab/canalizacion-real.test.ts` | Canalización con adaptadores reales. Etiquetas: REAL = ffmpeg/ffprobe de verdad sobre un clip sintético; SIMULADO = servidor HTTP FALSO |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
+| `test/lab/comfy-estrategia.test.ts` | Estrategia de memoria aplicada al grafo de ComfyUI. SIMULADO: servidor HTTP FALSO en 127.0.0.1 (no hay ComfyUI real aquí). |
 | `test/lab/compartir-biblioteca.test.ts` | Pruebas SIMULADAS (almacenes en memoria) del servicio de biblioteca compartida (Fase 14b): flujos, fugas y cortes de persistencia. |
 | `test/lab/compartir-permisos.test.ts` | Archivo de ts |
 | `test/lab/continuidad.test.ts` | Pruebas de continuidad entre fragmentos: unitarias puras (simuladas) y REALES con ffmpeg en CPU sobre vídeos sintéticos (testsrc2 + salto de brillo artificial). NO prueban calidad con modelos reales. |
@@ -720,6 +729,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/edicion-mascaras.test.ts` | Archivo de ts |
 | `test/lab/edicion-regiones.test.ts` | Archivo de ts |
 | `test/lab/edicion-video.test.ts` | Archivo de ts |
+| `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
 | `test/lab/etapas.test.ts` | Pruebas simuladas (directorio temporal, motor doble) de la recuperación de etapas. No usan GPU ni ComfyUI. |
 | `test/lab/genjutsu-esqueletos.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/esqueletos.ts (puro; sin modelos de pose). |
 | `test/lab/genjutsu-etapas.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/etapas.ts (grafo de 16 etapas, claves e invalidación). No se ejecuta ningún motor. |
