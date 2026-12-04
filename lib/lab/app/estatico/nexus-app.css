@@ -71,6 +71,7 @@ fieldset { border: 1px solid var(--nx-linea); border-radius: 12px; padding: 12px
 legend { padding: 0 6px; font-weight: 600; }
 .nx-fila { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; }
 .nx-fila > * { flex: 1 1 180px; min-width: 0; }
+.nx-fila > .nx-casilla, .nx-fila > .nx-acciones { flex: 0 0 auto; align-self: center; }
 .nx-acciones { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
 /* Botones (amplía .nx-boton de nexus-lab.css) */
@@ -97,6 +98,8 @@ legend { padding: 0 6px; font-weight: 600; }
 
 /* Tablas: en pantallas estrechas se desplazan dentro de su contenedor, nunca la página */
 .nx-tabla-envoltura { overflow-x: auto; border: 1px solid var(--nx-linea); border-radius: 12px; }
+.nx-tabla caption { text-align: left; padding: 8px 12px 0; }
+.nx-tabla-envoltura + .nx-acciones, .nx-tabla-envoltura + form { margin-top: 14px; }
 table.nx-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
 .nx-tabla th, .nx-tabla td { padding: 9px 12px; text-align: left; border-bottom: 1px solid var(--nx-linea); vertical-align: top; }
 .nx-tabla th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--nx-texto-2); background: rgb(17 22 43 / .7); }
