@@ -11,7 +11,9 @@
  *   Publicidad: líneas «marca: …», «producto: …», «precio: …», «cta: …» (+ eslogan, oferta, moneda, precio anterior);
  *   Creativa: el texto es la frase. «Estilo» elige plantilla/preset (y paleta en Creativa); «Animación 2D» aporta formato y
  *   calidad; «Exportación» sustituye la calidad; «Efectos» la transición; «Subtítulos» el estilo (solo Historias);
- *   «Música» el id de una subida de audio del dueño. «Segundos por escena» y el volumen de «Música» no se aplican (se avisa).
+ *   «Música» el id de una subida de audio del dueño.
+ *   Nodos «Archivo de entrada: vídeo/imagen/audio» (entrada de una carpeta vigilada): se traducen a `usosEntrada` (los procesa el ejecutor con ffmpeg sobre el archivo
+ *   REAL del trabajo); si el tipo del archivo no coincide con el del nodo, el nodo queda «omitido» con el motivo; el audio de entrada suena como música del render. «Segundos por escena» y el volumen de «Música» no se aplican (se avisa).
  * Sin verificar: calidad del resultado con guiones muy largos o ambiguos; con varias «Animación 2D» solo se renderiza la primera.
  */
 import { PALETAS, PLANTILLAS_HISTORIA, PLANTILLAS_PUBLICIDAD, PRESETS_CREATIVA, TRANSICIONES } from "../herramientas/index.ts";
@@ -27,8 +29,22 @@ export interface RenderFlujo {
   parametros: { entrada: Record<string, unknown>; calidad: "borrador" | "final"; formato?: string; musicaId?: string };
 }
 export interface MetadatosFlujo { guion: string; titulo?: string; canal?: string; red: RedDestino }
+export type MedioEntrada = "video" | "imagen" | "audio";
+/** Qué archivo trae el trabajo (lo decide el ejecutor a partir de `entrada`); sin él, los nodos «Archivo de entrada» no se ejecutan. */
+export interface ContextoEntrada { tipo: MedioEntrada | null; subidaId?: string; nombre?: string }
+/** Un nodo «Archivo de entrada» que SÍ debe procesar el archivo real (ffmpeg, en el ejecutor). */
+export interface UsoEntrada { nodoId: string; tipo: MedioEntrada; formato: string; inicio: number; fin: number; salida: string }
+export const NODO_ENTRADA: Readonly<Record<string, MedioEntrada>> = { "entrada-video": "video", "entrada-imagen": "imagen", "entrada-audio": "audio" };
+const ETIQUETA_MEDIO: Record<MedioEntrada, string> = { video: "un vídeo", imagen: "una imagen", audio: "un audio" };
+const EXT_SALIDA: Record<MedioEntrada, string> = { video: "mp4", imagen: "png", audio: "m4a" };
 export interface TraduccionFlujo {
   herramienta?: HerramientaFlujo;
+  /** Nodos «Archivo de entrada» listos (de cualquier tipo): si hay alguno, el trabajo DEBE traer un archivo. */
+  entradasEsperadas: MedioEntrada[];
+  /** Hay algún nodo «Archivo de entrada» en el flujo (aunque esté bloqueado). */
+  tieneNodoEntrada: boolean;
+  /** Los nodos que procesan el archivo recibido (su tipo coincide con el del archivo). */
+  usosEntrada: UsoEntrada[];
   render: RenderFlujo | null;
   /** Por qué no hay render (nodo ausente o bloqueado). */
   motivoSinRender: string | null;
@@ -37,6 +53,8 @@ export interface TraduccionFlujo {
   avisos: string[];
   /** Datos que faltan para renderizar (p. ej. «precio» en Publicidad); si hay alguno, el ejecutor no renderiza y falla con ellos. */
   problemas: string[];
+  /** Errores de los nodos «Archivo de entrada» (p. ej. recorte con el fin antes del inicio); impiden ejecutar aunque no haya render. */
+  problemasEntrada: string[];
 }
 
 const sinAcentos = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "");
@@ -123,7 +141,7 @@ export function parsearGuionPublicidad(texto: string): { entrada: Record<string,
   return { entrada: e, faltan };
 }
 
-export function traducirFlujo(f: Flujo, plan: PlanFlujo = planificar(f)): TraduccionFlujo {
+export function traducirFlujo(f: Flujo, plan: PlanFlujo = planificar(f), opciones: { entrada?: ContextoEntrada } = {}): TraduccionFlujo {
   const estado = new Map(plan.nodos.map((n) => [n.id, n]));
   const nodo = (id: string) => f.nodos.find((n) => n.id === id);
   const listo = (n?: NodoFlujo) => !!n && estado.get(n.id)?.estado === "listo";
@@ -148,6 +166,26 @@ export function traducirFlujo(f: Flujo, plan: PlanFlujo = planificar(f)): Traduc
   const herramienta = f.herramienta;
   const proyecto = listos("proyecto")[0];
   const tituloProyecto = str(proyecto, "nombre");
+
+  /* ---------- archivo de entrada (carpeta vigilada): el ejecutor lo procesa con ffmpeg ---------- */
+  const entradasEsperadas: MedioEntrada[] = [];
+  const usosEntrada: UsoEntrada[] = [];
+  const problemasEntrada: string[] = [];
+  const tieneNodoEntrada = f.nodos.some((n) => n.tipo in NODO_ENTRADA);
+  const ce = opciones.entrada;
+  for (const n of f.nodos) {
+    const tipo = NODO_ENTRADA[n.tipo];
+    if (!tipo || !listo(n)) continue;
+    entradasEsperadas.push(tipo);
+    if (!ce) { marcar(n, "omitido", "Necesita el archivo que entrega una carpeta vigilada; este trabajo no trae ninguno."); continue; }
+    if (ce.tipo !== tipo) { marcar(n, "omitido", `Espera ${ETIQUETA_MEDIO[tipo]}, pero el archivo recibido es ${ce.tipo ? ETIQUETA_MEDIO[ce.tipo] : "de otro tipo"}: no se usa en este nodo.`); continue; }
+    const num = (k: string) => (typeof n.parametros[k] === "number" ? (n.parametros[k] as number) : 0);
+    const formato = typeof n.parametros.formato === "string" ? n.parametros.formato : "original";
+    const salida = `${n.tipo}${usosEntrada.some((u) => u.tipo === tipo) ? `-${n.id}` : ""}.${EXT_SALIDA[tipo]}`;
+    if (tipo !== "imagen" && num("fin") > 0 && num("fin") <= num("inicio")) { problemasEntrada.push(`En «${n.id}» el fin del recorte debe ser posterior al inicio.`); }
+    usosEntrada.push({ nodoId: n.id, tipo, formato, inicio: num("inicio"), fin: num("fin"), salida });
+    marcar(n, "ejecutado", `Procesa el archivo real recibido (${ce.nombre ?? "carpeta vigilada"}) con ffmpeg y lo guarda como «${salida}».`);
+  }
 
   /* ---------- metadatos (texto local; no se publica nada) ---------- */
   let metadatos: MetadatosFlujo | null = null;
@@ -185,7 +223,9 @@ export function traducirFlujo(f: Flujo, plan: PlanFlujo = planificar(f)): Traduc
     const transicion = str(efectos, "transicion");
     const subs = listos("subtitulos")[0];
     const musica = listos("musica")[0];
-    const musicaId = str(musica, "archivo");
+    const usoAudio = usosEntrada.find((u) => u.tipo === "audio");
+    const musicaId = str(musica, "archivo") ?? (usoAudio ? ce?.subidaId : undefined);
+    if (usoAudio && !ce?.subidaId && !str(musica, "archivo")) avisos.push("El audio de entrada no suena como música del render (no quedó registrado como subida: supera el límite automático).");
     const plantilla = str(estiloN, "plantilla");
     const paleta = str(estiloN, "paleta");
     const dur = escenasN && typeof escenasN.parametros.duracionEscena === "number" ? escenasN.parametros.duracionEscena : undefined;
@@ -240,6 +280,6 @@ export function traducirFlujo(f: Flujo, plan: PlanFlujo = planificar(f)): Traduc
     render = { herramienta, parametros: { entrada, calidad, ...(herramienta === "publicidad" ? { formato } : {}), ...(musicaId ? { musicaId } : {}) } };
   }
   if (!render) problemas.length = 0;
-  return { herramienta, render, motivoSinRender, metadatos, pasos: plan.nodos.map((n) => pasos.get(n.id)!), avisos: [...new Set(avisos)], problemas };
+  return { herramienta, entradasEsperadas, tieneNodoEntrada, usosEntrada, render, motivoSinRender, metadatos, pasos: plan.nodos.map((n) => pasos.get(n.id)!), avisos: [...new Set(avisos)], problemas, problemasEntrada };
 }
 

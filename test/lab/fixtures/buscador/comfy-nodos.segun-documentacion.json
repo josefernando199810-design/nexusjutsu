@@ -1,0 +1,23 @@
+{
+  "total": 2,
+  "page": 1,
+  "limit": 10,
+  "totalPages": 1,
+  "nodes": [
+    {
+      "id": "comfyui-ejemplo",
+      "name": "Ejemplo",
+      "category": "image",
+      "description": "Nodos de ejemplo",
+      "author": "yo",
+      "license": "LICENSE",
+      "repository": "https://github.com/ejemplo/nodos",
+      "tags": ["image"],
+      "downloads": 10,
+      "rating": 4.5,
+      "status": "NodeStatusActive",
+      "latest_version": { "id": "v1", "version": "1.2.0", "dependencies": ["numpy>=1.0"], "downloadUrl": "https://cdn.example.invalid/ejemplo-1.2.0.zip", "status": "NodeVersionStatusActive" }
+    },
+    { "id": "comfyui-baneado", "name": "Baneado", "status": "NodeStatusBanned", "latest_version": { "version": "0.1.0", "downloadUrl": "https://cdn.example.invalid/b.zip" } }
+  ]
+}

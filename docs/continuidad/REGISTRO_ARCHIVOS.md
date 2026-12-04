@@ -284,6 +284,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/workflows-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/workflows-820.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
+| `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
 | `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
@@ -844,6 +845,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/genjutsu-plan-largo.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/plan-largo.ts: aritmética de planificación y estado; no se genera vídeo. |
 | `test/lab/genjutsu-seguimiento.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/seguimiento.ts: detecciones sintéticas (no hay detector ni SAM 2 aquí). |
 | `test/lab/importador.test.ts` | Pruebas del importador (Fase 6.1-6.3). Archivos SINTÉTICOS en directorios temporales: las cabeceras imitan claves representativas, no son modelos reales (resultados simulados). |
+| `test/lab/integracion-funciones.test.ts` | Integración de funciones conectadas en servicios.ts: buscador de recursos → gestor de descargas, menú (Buscar recursos / Carpetas |
 | `test/lab/interfaz-menu.test.ts` | Archivo de ts |
 | `test/lab/largos.test.ts` | Fase 12. Pruebas puras/simuladas de planificación, calidades y reanudación + una prueba REAL con ffmpeg en CPU (12 s sintéticos). Los 5 minutos NO están verificados. |
 | `test/lab/modelos-ayuda.ts` | Ayudas SINTÉTICAS para las pruebas de lib/lab/modelos: crean archivos pequeños (o dispersos) en un directorio temporal. |

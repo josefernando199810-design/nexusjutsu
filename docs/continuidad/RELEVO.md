@@ -8,23 +8,27 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 ## 1. Estado actual
 
 - **Fase:** DESARROLLO AUTÓNOMO según el encargo de 2026-12-04 (prioridades 0–10,
-  `docs/continuidad/provisionales/PLAN_MAESTRO.md`). **Las prioridades 0–10 tienen implementación integrada en la nube salvo
-  las «No implementadas» de `docs/lab/cierre/COBERTURA_PLAN.md`** (p. ej. regeneración real por tramo, etapa 13 «unión»,
-  esqueletos de ave/serpentiforme, lienzo visual de nodos, gestor de descargas con red); el resto solo puede validarse en el PC (ver §3 y `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC»).
+  `docs/continuidad/provisionales/PLAN_MAESTRO.md`). Encargo «Completar funciones pendientes» (2026-12-04) **implementado en
+  la nube** (T28–T37): buscador de recursos, anatomías de ave/serpentiforme/otro, Remotion junto a FFmpeg, desinstalación
+  conservadora + `D:\descargas_nexusjutsu` + multidisco verificado de extremo a extremo, gestor de descargas, editor visual de
+  nodos, carpetas vigiladas, regeneración selectiva + etapa 13 «unión» + 5–12 escenas, e integración. Lo que sigue sin
+  implementar o solo puede validarse en el PC: `docs/lab/cierre/COBERTURA_PLAN.md` §3 y `docs/lab/PLAN_MAESTRO_NUBE.md`.
 - **Rama de trabajo:** `ccr-121d3786-khqmzu`, subida a `origin` y al día. Historial real: `59fdd33` → `7b95f9d`
-  (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T27 de esta sesión.
+  (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T37 de esta sesión.
 - **Ramas auxiliares:** `wip/genjutsu-anatomia` (integrada, `a8baa26`); `wip/agentes-en-curso` (instantáneas de agentes
   en curso; todo su contenido revisado ya está en la rama de trabajo: obsoleta, no se borra sin autorización).
 - **Guardado:** regla R9 (commit y push tras cada bloque; sin force push; respaldos solo a petición o si falla el push).
-- **Pruebas (2026-12-04, cierre definitivo T27):** `npm test` 390/390 (incluye `tsc`), `test/lab` 1062/1062; antes,
-  1007/1007 tres veces seguidas (T19); navegador real (Chromium); 70 capturas; `controles-conectados`: 0 destinos rotos.
+- **Pruebas (2026-12-04, tras T37):** `npm test` 402/402 (incluye `tsc --noEmit`), `test/lab` 1251/1251 en una pasada
+  completa; antes 1062/1062 (T27) y 1007/1007 tres veces seguidas (T19); navegador real (Chromium) también para el editor de nodos.
 - **Hecho hoy (fichas en `docs/lab/RELEVO_NUBE.md`):** T0 recuperación · T1 reglas/validación · T2 GENJUTSU anatomías ·
   T3 auditoría de seguridad · T4 Motion flujos · T5 guía Codex · T6 edición inteligente · T7 árbitro + OOM · T8 biblioteca
   multicarpeta · T9 calidad y reintentos · T10 canalización y etapas · T11 cableado · T12 asistente Ollama · T13
   motion-flujo y pantallas · T14 revisión independiente · T15 correcciones · T16 pantalla del asistente · T17
   reintentos y «Reiniciar desde cero» · T18 almacenamiento multidisco · T19 pruebas ffmpeg estables bajo carga · T20
   instalador y recuperación · T21 pantallas y controles · T22 cobertura del plan · T23 inventario de integración · T24
-  selección sin degradar · T25 pruebas locales del PC · T26 perfil automático sin bajar precisión · T27 seguridad T16–T19.
+  selección sin degradar · T25 pruebas locales del PC · T26 perfil automático sin bajar precisión · T27 seguridad T16–T19 · T28 buscador · T29 anatomías · T30 Remotion · T31 desinstalación y multidisco e2e · T32 gestor
+  de descargas · T33 editor de nodos · T34 carpetas vigiladas · T35 regeneración, unión y escenas · T36 anatomía en etapas
+  y D1/D2 · T37 integración.
 
 ## 2. Siguiente paso
 
@@ -32,9 +36,11 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
    ffmpeg → T19 (causa real en `detener()`, corregida con prueba); (4) mapa, plan, relevo e instrucciones para Codex al
    día; ninguna rama borrada; sin ZIP. Qué está verificado en la nube y qué requiere Windows, GPU o modelos reales:
    `docs/lab/PLAN_MAESTRO_NUBE.md` → «Verificado en la nube frente a lo que requiere el PC».
-1. **Cierre definitivo de la nube (2026-12-04): COMPLETADO** (puntos 1–10 del encargo; T20–T27). En la nube no queda
+1. **«Completar funciones pendientes» (2026-12-04): COMPLETADO en la nube** (T28–T37). Lo que debe validar Codex: pasos
+   14–21 de `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`.
+1b. **Cierre definitivo de la nube (2026-12-04): COMPLETADO** (puntos 1–10 del encargo; T20–T27). En la nube no queda
    trabajo útil que pueda validarse sin Windows, GPU o modelos reales.
-2. **En el PC (Codex): empezar por `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`** (orden exacto de integración en 13 pasos,
+2. **En el PC (Codex): empezar por `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`** (orden exacto de integración en 21 pasos,
    pruebas, errores conocidos, dependencias, criterios de aceptación). Primer comando:
    `scripts\pruebas-pc\Ejecutar-PruebasPC.ps1 -Fases entorno,gpu,motores,benchmark`.
 3. Commit y push tras cada bloque; comprobar `git status -sb`.
@@ -62,6 +68,25 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   ampliable a 12; Remotion y FFmpeg complementarios según la operación; `D:\descargas_nexusjutsu` entre las ubicaciones
   conocidas de modelos; la desinstalación conserva por defecto modelos, LoRA, proyectos y datos personales (borrarlos
   exige una confirmación independiente y explícita); no se elimina ninguna rama antigua.
+- **Decididas por el usuario (2026-12-04, encargo «Últimos ajustes de integración»):** (1) un **único gestor de descargas**
+  centralizado para toda la aplicación que reúna `DownloadManager` (original) y el gestor del laboratorio sin duplicar
+  descargas, colas, registros, archivos ni recursos; (2) anatomías: sin mapeo compatible se conserva el modo de máscaras y
+  movimiento, informando claramente de sus limitaciones; nunca esqueleto humano para animales ni bajada silenciosa de calidad;
+  (3) el archivo de una carpeta vigilada debe ser entrada real de los nodos (vídeo, imagen, audio, automatizaciones) y nunca
+  se procesa mientras se copia o descarga; (4) editor de nodos con rehacer, zoom con dos dedos, desplazamiento táctil,
+  selección múltiple, duplicar nodos, guardado automático seguro y adaptación a PC, tablet y teléfono; (5) manejadores de las
+  etapas 10 y 11 preparados sin GPU, con la ejecución real pendiente para Codex; (6) buscador: contratos de API verificados
+  con la documentación oficial o, si no es posible, pruebas preparadas y lista exacta para Codex; (7) confirmadas: una sola
+  aplicación Nexusjutsu, 5 escenas por defecto ampliables a 12, Remotion y FFmpeg complementarios, desinstalación
+  conservadora, almacenamiento multidisco nativo, **conservar todas las ramas antiguas** y **conservar todos los LoRA de
+  imágenes** (ninguna operación automática los borra, mueve ni sustituye).
+- **Encargo del usuario (2026-12-04, «Asistente IA completo y flotante»):** un solo asistente con dos modalidades — chat
+  completo (se conserva en el menú con todas sus funciones) y chat flotante en la esquina inferior derecha de todas las
+  pantallas — con el mismo motor, historial y conversaciones; adjuntos múltiples de todos los formatos; análisis solo con
+  herramientas locales detectadas (sin simular); conexión con la pantalla y el proyecto activos; confirmación antes de
+  modificar nada; procesamiento local, historial por usuario y coordinación con el gestor de recursos sin interrumpir
+  generaciones. Contrato: `docs/lab/asistente/CONTRATO_CHAT.md`.
+- **Resueltas:** fusión de gestores de descargas (→ único gestor) y «ave sin mapeo» (→ máscaras y movimiento con aviso).
 
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
 - Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
@@ -144,3 +169,10 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Ramas:** ninguna borrada. Sin ZIP.
 - **No verificado:** Windows, GPU, modelos reales, ComfyUI/LightX2V/Ollama/Forge Neo reales, Tailscale real.
 - **Siguiente:** `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` en el PC.
+
+### 2026-12-04 · «Completar funciones pendientes» (T28–T37) · session_01FUpGGhSkAnKqtjV7rikVBa
+- Ocho funciones implementadas con agentes en paralelo (archivos disjuntos) e integradas por el coordinador; decisiones del
+  usuario aplicadas (5 escenas por defecto hasta 12; Remotion y FFmpeg complementarios; `D:\descargas_nexusjutsu`;
+  desinstalación que conserva datos salvo confirmación explícita; ninguna rama borrada).
+- Multidisco: comprobado que está implementado, con prueba de extremo a extremo por HTTP (T31).
+- Pruebas: `npm test` 402/402, `test/lab` 1251/1251, `tsc` limpio. Sin GPU, Windows ni modelos reales: nada de eso se declara verificado.

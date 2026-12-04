@@ -45,6 +45,12 @@ export type ContextoEtapa = {
   /** Ruta absoluta de un archivo de una etapa de la que depende. */
   rutaDe(stageId: string, nombre: string): Promise<string>;
   progreso(texto: string): void;
+  /**
+   * Recuperación a mitad de etapa: anota en el manifiesto (con sha256, atómico) los archivos de ESTA etapa ya hechos (p. ej. los
+   * fragmentos terminados). Si la etapa falla, se bloquea o se cancela, quedan anotados (la carpeta del trabajo los conserva al
+   * reanudar) y el manejador puede reutilizarlos tras comprobar su sha256. Cada llamada sustituye la lista anterior.
+   */
+  conservar(nombres: string[]): Promise<void>;
 };
 export type Manejador = (ctx: ContextoEtapa) => Promise<ResultadoManejador>;
 
@@ -141,6 +147,7 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
       stageId: etapa.stageId, index, ownerId: o.ownerId, jobId: o.jobId, schemaVersion: MANIFEST_SCHEMA_VERSION, engineVersion: o.engineVersion ?? "sin-definir",
       paramsHash: hashParams(etapa.params), dependencies: etapa.dependsOn.map((d) => ({ stageId: d, key: claves.get(d) as string })), attempts: intento, createdAt: entradaPrevia?.createdAt ?? ahora(),
     };
+    let parciales: ManifestFile[] = [];
     inf.estado = "en-curso"; inf.motivo = decision.action === "reuse" ? undefined : decision.reason; inf.intentos = intento; inf.archivos = [];
     await guardar({ ...base, files: [], status: "running", updatedAt: ahora() });
     await publicar();
@@ -151,6 +158,17 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
         archivosDe: (id) => (manifest.entries[id]?.files ?? []),
         rutaDe: (id, nombre) => resolveInsideReal(o.dir, filePathFor(id, nombre)),
         progreso: () => undefined,
+        conservar: async (nombres) => {
+          const lista: ManifestFile[] = [];
+          for (const nombre of nombres) {
+            const rel = filePathFor(etapa.stageId, assertFileName(nombre));
+            const sha = await hashFile(o.dir, rel);
+            const st = await stat(await resolveInsideReal(o.dir, rel)).catch(() => null);
+            if (sha && st) lista.push({ path: rel, sha256: sha, bytes: st.size });
+          }
+          parciales = lista;
+          await guardar({ ...base, files: parciales, status: "running", updatedAt: ahora() });
+        },
       };
       const r = await manejador(ctx);
       if (senal.aborted) throw new Error("cancelada");
@@ -173,15 +191,15 @@ export async function ejecutarEtapas(o: OpcionesEtapas): Promise<ResultadoEtapas
     } catch (e) {
       const mensaje = e instanceof Error ? e.message : String(e);
       if (senal.aborted) {
-        await guardar({ ...base, files: [], status: "failed", error: "cancelada", updatedAt: ahora() });
+        await guardar({ ...base, files: parciales, status: "failed", error: "cancelada", updatedAt: ahora() });
         inf.estado = "cancelada"; inf.motivo = "Cancelada por el usuario; se repetirá al reanudar.";
         parar(etapa.stageId, "cancelada", inf.motivo);
       } else if (esBloqueada(e)) {
-        await guardar({ ...base, files: [], status: "failed", error: `bloqueada: ${mensaje}`.slice(0, 500), updatedAt: ahora() });
+        await guardar({ ...base, files: parciales, status: "failed", error: `bloqueada: ${mensaje}`.slice(0, 500), updatedAt: ahora() });
         inf.estado = "bloqueada"; inf.motivo = mensaje;
         parar(etapa.stageId, "bloqueada", mensaje);
       } else {
-        await guardar({ ...base, files: [], status: "failed", error: mensaje.slice(0, 500), updatedAt: ahora() });
+        await guardar({ ...base, files: parciales, status: "failed", error: mensaje.slice(0, 500), updatedAt: ahora() });
         inf.estado = "fallida"; inf.motivo = mensaje;
         parar(etapa.stageId, "fallida", mensaje);
       }

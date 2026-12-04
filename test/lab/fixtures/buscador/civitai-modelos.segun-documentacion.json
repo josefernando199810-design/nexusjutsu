@@ -1,0 +1,35 @@
+{
+  "items": [
+    {
+      "id": 4242,
+      "name": "Modelo Ejemplo",
+      "type": "LORA",
+      "nsfw": false,
+      "allowCommercialUse": ["Image", "RentCivit"],
+      "creator": { "username": "autor1", "image": "https://example.invalid/avatar.png" },
+      "tags": ["style"],
+      "modelVersions": [
+        {
+          "id": 9,
+          "name": "v1.0",
+          "baseModel": "SDXL 1.0",
+          "downloadUrl": "https://civitai.com/api/download/models/9",
+          "files": [
+            {
+              "id": 100, "name": "ejemplo.safetensors", "type": "Model", "sizeKB": 2048.5, "primary": true,
+              "metadata": { "format": "SafeTensor", "fp": "fp16", "size": "pruned" },
+              "hashes": { "AutoV2": "ABCDEF0123", "SHA256": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA" },
+              "downloadUrl": "https://civitai.com/api/download/models/9"
+            },
+            {
+              "id": 101, "name": "ejemplo.pt", "type": "Pruned Model", "sizeKB": 10,
+              "metadata": { "format": "PickleTensor" }, "hashes": {},
+              "downloadUrl": "https://civitai.com/api/download/models/9?type=Pruned%20Model&format=PickleTensor"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": { "nextCursor": "1", "nextPage": "https://civitai.com/api/v1/models?limit=1&cursor=1" }
+}
