@@ -4,6 +4,8 @@
 // Honestidad: la detección REAL de identidades necesita un modelo (pendiente): aquí las identidades se asignan A MANO sobre un
 // fotograma; el clip de prueba y el render son trabajos de IA que quedan «pendientes de validación» sin ComfyUI y modelo.
 // Estado propio: tabla «genjutsu-flujos» (persistida; sobrevive a reinicios). Lo ajeno = no encontrado (también para administración).
+import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
+const ANATOMIA_ES: Record<Anatomia, string> = { humanoide: "humanoide (persona o personaje bípedo)", cuadrupedo: "cuadrúpedo (gato, perro, caballo…)", ave: "ave", serpentiforme: "serpentiforme", otro: "otro" };
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { binario, esc, ErrorHttp } from "../nucleo/http.ts";
@@ -37,6 +39,8 @@ type Flujo = {
   consentimientos: ConsentRecord[];
   testClipId?: string; aprobacion?: Approval; plan?: GenjutsuPlan; historial: { from: FlowState; to: FlowState }[];
   pruebaTrabajoId: string | null; renderTrabajoId: string | null; creadoEn: string; actualizadoEn: string;
+  /** Solo «intercambio-movimiento»: anatomía del destino por identidad (lib/lab/genjutsu: transferencia exacta o adaptada). */
+  anatomias?: Record<string, Anatomia>;
 };
 const tablas = new WeakMap<Servicios, Almacen<Flujo>>();
 const tabla = (s: Servicios) => { let t = tablas.get(s); if (!t) { t = crearAlmacenArchivo<Flujo>(join(s.datos, "tablas"), "genjutsu-flujos"); tablas.set(s, t); } return t; };
@@ -77,7 +81,7 @@ const resultado = <T,>(r: { ok: true; value: T } | { ok: false; errors: string[]
 
 /** Petición validable (genjutsu.ts) de un flujo, según su modo. */
 function peticion(f: Flujo) {
-  if (f.modo === "intercambio-movimiento") return panelToRequest(f.panel!);
+  if (f.modo === "intercambio-movimiento") return { ...panelToRequest(f.panel!), anatomias: f.anatomias ?? {} };
   const r = f.refVideo!;
   return { tool: "video-referencia", videoId: f.videoId, duration: f.duracion, prompt: r.prompt, referenceIds: r.referencias, preserve: r.preserve } as VideoReferenceRequest;
 }
@@ -175,6 +179,7 @@ ${panel!.identities.length ? `<ul class="nx-lista-ident">${panel!.identities.map
       const usos = new Map<string, number>(); for (const x of panel!.controls) if (x.referenceId) usos.set(x.referenceId, (usos.get(x.referenceId) ?? 0) + 1);
       campos += panel!.controls.map((x) => `<fieldset class="nx-identidad"><legend><img class="nx-miniatura" src="/genjutsu-control/miniatura/${esc(f.id)}/${esc(x.identityId)}" alt="" width="48" height="48"> Identidad ${x.number}</legend>
 <label>Referencia <select name="ref_${esc(x.identityId)}">${opcRef(x.referenceId)}</select></label>
+<label>El sustituto es <select name="anat_${esc(x.identityId)}">${ANATOMIAS.map((a) => `<option value="${a}"${(f.anatomias?.[x.identityId] ?? "humanoide") === a ? " selected" : ""}>${esc(ANATOMIA_ES[a])}</option>`).join("")}</select></label>
 <label>Intensidad del cambio (0 a 1) <input type="number" name="int_${esc(x.identityId)}" min="0" max="1" step="0.05" value="${x.intensity}"></label>
 ${x.referenceId && (usos.get(x.referenceId) ?? 0) > 1 ? `<label class="nx-check"><input type="checkbox" name="compartir" value="${esc(x.referenceId)}"${panel!.allowShared.includes(x.referenceId) ? " checked" : ""}> Permitir que esta referencia se use en varias identidades (a propósito)</label>` : ""}</fieldset>`).join("");
       campos += `<p class="nx-pequeno">${insignia("Bloqueo anti-mezcla activo", "ok")} Cada identidad lleva una sola referencia y una referencia no se reparte entre identidades salvo que lo permitas.</p>`;
@@ -316,7 +321,13 @@ export function registrar(r: Rutas) {
     const nuevo = panelDeFormulario(f, form);
     if (f.modo === "intercambio-movimiento") {
       const s = resultado(updatePanel(sesionDe(f), nuevo.panel!));
-      f = volcar(f, s);
+      const anatomias: Record<string, Anatomia> = {};
+      for (const x of nuevo.panel!.controls) {
+        const a = form.get(`anat_${x.identityId}`) ?? "humanoide";
+        if (!ANATOMIAS.includes(a as Anatomia)) throw new ErrorHttp(400, "Anatomía no válida.");
+        anatomias[x.identityId] = a as Anatomia;
+      }
+      f = { ...volcar(f, s), anatomias };
     } else {
       const refresh = ["probar", "aprobar"].includes(f.estado);
       f = refresh ? mover({ ...f, refVideo: nuevo.refVideo }, "asignar", { testClipId: undefined, aprobacion: undefined, plan: undefined }) : { ...f, refVideo: nuevo.refVideo };

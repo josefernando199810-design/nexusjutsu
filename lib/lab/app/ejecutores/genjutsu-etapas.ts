@@ -1,0 +1,90 @@
+// Aplicación de laboratorio — plan de etapas de GENJUTSU (etapas.json).
+// Qué hace: a partir de la petición de un trabajo «genjutsu» (identidades, referencias y anatomía del sustituto por
+// identidad) construye el plan de las 16 etapas con lib/lab/genjutsu/etapas.ts (construirPlanDetallado + clavesDePlan) y
+// lo escribe como `etapas.json` en la carpeta del trabajo.
+// IMPORTANTE: etapas.json es un PLAN (`estado: "planificado"`), NO la ejecución de las 16 etapas. Ninguna etapa se ha
+// ejecutado (no hay GPU ni modelos aquí); los modelos sugeridos van siempre «sin verificar». La transferencia de pose
+// entre anatomías distintas (p. ej. humano -> gato) sale como «adaptada», nunca «exacta», y no se fuerza el esqueleto humano.
+// Si el plan no es válido (anatomía sin mapa, entrada malformada…) se escribe `{ error }` en español y NO se lanza: el
+// trabajo de vídeo no se rompe por un plan informativo.
+// Depende de: ../../genjutsu/etapas.ts, ../../genjutsu/personajes.ts (ANATOMIAS), ../nucleo/almacen.ts (escribirAtomico),
+// ../nucleo/trabajos.ts (tipos). Lo llama ejecutores/video.ts tras completar el render de una herramienta «genjutsu-*».
+// Sin verificar: integración con la ejecución real etapa a etapa (pendiente, requiere motores en el PC con GPU).
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+import { clavesDePlan, construirPlanDetallado, type AsignacionPlan, type Herramienta, type OpcionesGenjutsu } from "../../genjutsu/etapas.ts";
+import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
+import { escribirAtomico } from "../nucleo/almacen.ts";
+import type { ArchivoSalida, TrabajoFila } from "../nucleo/trabajos.ts";
+
+/** Máximo de identidades por plan (la petición viene del usuario: no se confía en su tamaño). */
+export const MAX_IDENTIDADES_PLAN = 16;
+const ID = /^[\w-]{1,64}$/;
+
+const esObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+
+function identificador(v: unknown, que: string): string {
+  if (typeof v !== "string" || !ID.test(v)) throw new Error(`${que} no es un identificador válido.`);
+  return v;
+}
+
+/** Valida la petición y construye las opciones del plan. Lanza Error en español si algo no es válido. */
+export function opcionesDePeticion(t: TrabajoFila, herramienta: Herramienta, medios: { duracion: number; fps: number; audio: boolean }): OpcionesGenjutsu {
+  const p = esObj(t.parametros) ? t.parametros : {};
+  const q = esObj(p.peticion) ? p.peticion : null;
+  if (!q) throw new Error("La petición del trabajo no es válida: falta el objeto «peticion».");
+  const videoId = identificador(q.videoId ?? p.entrada, "El identificador del vídeo");
+  if (!Number.isFinite(medios.duracion) || medios.duracion <= 0 || !Number.isFinite(medios.fps) || medios.fps <= 0) throw new Error("Los datos del vídeo (duración y fotogramas por segundo) no son válidos.");
+
+  const pres = esObj(q.preserve) ? q.preserve : {};
+  const flag = (k: string, defecto: boolean) => (typeof pres[k] === "boolean" ? (pres[k] as boolean) : defecto);
+  const preservar = { movimiento: flag("ritmo", true) && flag("gestos", true), labios: flag("labios", false), audio: flag("audio", true), camara: flag("camara", true) };
+
+  const asignaciones: AsignacionPlan[] = [];
+  if (herramienta === "intercambio_movimiento") {
+    if (!Array.isArray(q.assignments)) throw new Error("La petición no incluye asignaciones de identidad a referencia.");
+    if (q.assignments.length > MAX_IDENTIDADES_PLAN) throw new Error(`Hay demasiadas identidades (${q.assignments.length}): el máximo es ${MAX_IDENTIDADES_PLAN}.`);
+    const anat = q.anatomias === undefined ? {} : q.anatomias;
+    if (!esObj(anat)) throw new Error("Las anatomías de la petición no son válidas.");
+    for (const a of q.assignments) {
+      if (!esObj(a)) throw new Error("Una asignación de la petición no es válida.");
+      const identidad = identificador(a.identityId, "El identificador de una identidad");
+      const referencia = identificador(a.referenceId, `La referencia de la identidad ${identidad}`);
+      const valor = Object.hasOwn(anat, identidad) ? anat[identidad] : "humanoide";
+      if (typeof valor !== "string" || !ANATOMIAS.includes(valor as Anatomia)) throw new Error(`Anatomía desconocida para la identidad ${identidad}. Opciones: ${ANATOMIAS.join(", ")}.`);
+      asignaciones.push({ origenId: identidad, destinoId: `destino-${identidad}`, referencias: [referencia], anatomia: valor as Anatomia });
+    }
+  } else {
+    // «Video con referencia» no tiene identidades: un único sujeto «video» -> «resultado» con las referencias del prompt.
+    const refs = Array.isArray(q.referenceIds) ? q.referenceIds : [];
+    if (refs.length > MAX_IDENTIDADES_PLAN) throw new Error(`Hay demasiadas referencias (${refs.length}): el máximo es ${MAX_IDENTIDADES_PLAN}.`);
+    asignaciones.push({ origenId: "video", destinoId: "resultado", referencias: refs.map((r) => identificador(r, "Una referencia")), anatomia: "humanoide" });
+  }
+  return {
+    videoId, duracionSeg: medios.duracion, fps: medios.fps,
+    instruccion: typeof q.prompt === "string" ? q.prompt.slice(0, 2000) : "",
+    asignaciones, tieneAudio: medios.audio, tieneLabios: preservar.labios, preservar,
+  };
+}
+
+/** Contenido de etapas.json (separado de la escritura para poder probarlo). */
+export function contenidoEtapas(t: TrabajoFila, herramienta: Herramienta, medios: { duracion: number; fps: number; audio: boolean }): Record<string, unknown> {
+  try {
+    const d = construirPlanDetallado(herramienta, opcionesDePeticion(t, herramienta, medios));
+    return {
+      estado: "planificado",
+      aviso: "Es un plan: ninguna de las 16 etapas se ha ejecutado. La transferencia adaptada entre anatomías distintas no es exacta.",
+      herramienta, plan: d.plan, omitidas: d.omitidas, transferencias: d.transferencias,
+      claves: Object.fromEntries(clavesDePlan(d.plan, t.id)),
+    };
+  } catch (e) {
+    return { estado: "no_planificado", error: e instanceof Error && e.message ? e.message : "No se pudo construir el plan de etapas." };
+  }
+}
+
+/** Escribe `etapas.json` (atómico) en `dir` y devuelve su resumen de salida. Nunca lanza por un plan inválido. */
+export async function planEtapasGenjutsu(dir: string, t: TrabajoFila, herramienta: Herramienta, medios: { duracion: number; fps: number; audio: boolean }): Promise<ArchivoSalida> {
+  const ruta = join(dir, "etapas.json");
+  await escribirAtomico(ruta, JSON.stringify(contenidoEtapas(t, herramienta, medios), null, 1));
+  return { nombre: "etapas.json", mime: "application/json", bytes: (await stat(ruta)).size };
+}
