@@ -4,8 +4,9 @@
  * Qué hace: dada una tarea, los motores declarados y el contexto medido
  * (VRAM/RAM libres, SO, GPU, disponibilidad real), filtra por operación,
  * modelo, LoRA, formato, recursos y disponibilidad, y ordena por
- * estabilidad > nivel de validación > calidad efectiva y SOLO al final
- * velocidad. Reglas duras: nunca elige por velocidad; "Experimental" no
+ * calidad efectiva > estabilidad del historial > nivel de validación y SOLO al
+ * final velocidad; si la mejor configuración alcanzable en el equipo no cabe
+ * ahora en la memoria libre, elegir otra peor exige confirmación. Reglas duras: nunca elige por velocidad; "Experimental" no
  * desplaza a un motor validado salvo petición explícita; si nada cabe devuelve
  * "esperar" o "no-disponible" con motivo y remedio; nunca baja la calidad en
  * silencio (devuelve "propuesta-confirmacion").
@@ -61,6 +62,8 @@ export type Candidato = {
   calidadEfectiva: number;
   velocidad: number;
   estabilidad: number;
+  /** Duración media MEDIDA en el historial (ms); null = sin datos (no se inventa). */
+  duracionMediaMs?: number | null;
   validacion: NivelValidacion;
   estimado: boolean;
 };
@@ -91,7 +94,9 @@ export const RANGO_VALIDACION: Record<NivelValidacion, number> = {
 };
 
 const PENALIZACION_FORMATO: Record<FormatoPesos, number> = { bf16: 0, fp16: 0, fp8: 3, int8: 5, gguf: 5, nvfp4: 5 };
-const PENALIZACION_OPT: Partial<Record<Optimizacion, number>> = { teacache: 2, magcache: 2, "pocos-pasos": 3 };
+// Toda optimización que cambia el resultado (cachés de pasos, pasos reducidos, VAE ligero, cuantización) resta calidad;
+// las que solo cambian CÓMO se ejecuta (offload, tiling, atenciones) no restan, solo afectan a la velocidad.
+const PENALIZACION_OPT: Partial<Record<Optimizacion, number>> = { teacache: 2, magcache: 2, "pocos-pasos": 3, lightvae: 2, lighttae: 2, cuantizacion: 3 };
 
 function calidadEfectiva(m: DeclaracionMotor, r: Requisito): number {
   let q = m.calidadEsperada;
@@ -128,6 +133,8 @@ export function elegirMotor(tarea: TareaMotor, motores: readonly DeclaracionMoto
 
   const viables: Candidato[] = [];
   const esperables: Candidato[] = [];
+  // Techo de calidad alcanzable en ESTE equipo (con toda la memoria, no solo la libre ahora), por motor no experimental.
+  const techos: number[] = [];
 
   for (const m of lista) {
     if (tarea.motorForzado && m.id !== tarea.motorForzado) continue;
@@ -205,6 +212,7 @@ export function elegirMotor(tarea: TareaMotor, motores: readonly DeclaracionMoto
       calidadEfectiva: calidadEfectiva(m, r),
       velocidad: velocidad(m, r),
       estabilidad,
+      duracionMediaMs: hist?.duracionMediaMs ?? null,
       validacion: m.validacion,
       estimado: r.estimado,
     }));
@@ -217,11 +225,12 @@ export function elegirMotor(tarea: TareaMotor, motores: readonly DeclaracionMoto
           ((a.formato ?? "") < (b.formato ?? "") ? -1 : 1),
       )[0];
     const ahora = cands.filter((c) => c.vramMB <= contexto.vramLibreMB && c.ramMB <= contexto.ramLibreMB);
+    const total = cands.filter((c) => c.vramMB <= vramTotal && c.ramMB <= ramTotal);
+    if (total.length > 0 && m.validacion !== "Experimental") techos.push(mejor(total).calidadEfectiva);
     if (ahora.length > 0) {
       viables.push(mejor(ahora));
       continue;
     }
-    const total = cands.filter((c) => c.vramMB <= vramTotal && c.ramMB <= ramTotal);
     if (total.length > 0) {
       const b = mejor(total);
       esperables.push(b);
@@ -277,28 +286,37 @@ export function elegirMotor(tarea: TareaMotor, motores: readonly DeclaracionMoto
     return { ...vacio, estado: "no-disponible", motivo, remedio: remedios[cat] ?? remedios.operacion, explicacion };
   }
 
-  const buenos = viables.filter((c) => c.calidadEfectiva >= solicitada);
-  const ordenar = (arr: Candidato[]) =>
-    [...arr].sort(
+  // Nunca se baja la calidad en silencio: si la mejor configuración alcanzable en este equipo (otra cuantización, sin
+  // pocos pasos, otro motor) no cabe en la memoria libre AHORA, elegir una peor exige confirmación (o esperar).
+  const techo = techos.length > 0 ? Math.max(...techos) : 0;
+  const umbral = tarea.aceptaMenorCalidad ? solicitada : Math.max(solicitada, techo);
+  const buenos = viables.filter((c) => c.calidadEfectiva >= umbral);
+  // Entre compatibles manda la CALIDAD; después estabilidad/validación (historial) y solo al final la velocidad.
+  const ordenar = (arr: Candidato[]) => {
+    // Rendimiento real: solo si TODOS los candidatos tienen duración medida (si no, se usa la velocidad declarada).
+    const usarMedida = arr.length > 1 && arr.every((c) => typeof c.duracionMediaMs === "number");
+    return [...arr].sort(
       (a, b) =>
+        Number(a.validacion === "Experimental") - Number(b.validacion === "Experimental") || // un experimental nunca desplaza a uno validado
+        b.calidadEfectiva - a.calidadEfectiva ||
         b.estabilidad - a.estabilidad ||
         RANGO_VALIDACION[b.validacion] - RANGO_VALIDACION[a.validacion] ||
-        b.calidadEfectiva - a.calidadEfectiva ||
+        (usarMedida ? (a.duracionMediaMs as number) - (b.duracionMediaMs as number) : 0) ||
         b.velocidad - a.velocidad ||
         (a.motorId < b.motorId ? -1 : a.motorId > b.motorId ? 1 : 0) ||
         ((a.formato ?? "") < (b.formato ?? "") ? -1 : 1),
     );
+  };
 
   if (buenos.length === 0) {
-    const ranking = [...viables].sort(
-      (a, b) =>
-        b.calidadEfectiva - a.calidadEfectiva ||
-        b.estabilidad - a.estabilidad ||
-        (a.motorId < b.motorId ? -1 : 1),
-    );
+    const ranking = ordenar(viables);
     const p = ranking[0];
-    const aviso = `La mejor opción viable (${p.motorId}${p.formato ? `, ${p.formato}` : ""}) ofrece calidad ${p.calidadEfectiva}, por debajo de la solicitada (${solicitada}).`;
-    explicacion.push(`Paso 3: ninguna opción alcanza la calidad solicitada. ${aviso}`);
+    const opcion = `${p.motorId}${p.formato ? `, ${p.formato}` : ""}${p.optimizaciones.length ? `, ${p.optimizaciones.join("+")}` : ""}`;
+    const aviso =
+      umbral > solicitada
+        ? `La mejor opción viable ahora (${opcion}) ofrece calidad ${p.calidadEfectiva}, por debajo de la mejor alcanzable en este equipo (${techo}), que ahora no cabe en la memoria libre.`
+        : `La mejor opción viable (${opcion}) ofrece calidad ${p.calidadEfectiva}, por debajo de la solicitada (${solicitada}).`;
+    explicacion.push(`Paso 3: ninguna opción alcanza la calidad exigida. ${aviso}`);
     if (tarea.aceptaMenorCalidad) {
       explicacion.push("Paso 4: el usuario ya aceptó una calidad menor; se usa esa opción.");
       return { estado: "elegido", motorId: p.motorId, formato: p.formato, optimizaciones: p.optimizaciones, calidadEfectiva: p.calidadEfectiva, requiereConfirmacion: false, motivo: aviso, remedio: "", explicacion, ranking };
@@ -312,7 +330,7 @@ export function elegirMotor(tarea: TareaMotor, motores: readonly DeclaracionMoto
       calidadEfectiva: p.calidadEfectiva,
       requiereConfirmacion: true,
       motivo: aviso,
-      remedio: "Confirme la calidad menor, o libere memoria / use otro formato de pesos para alcanzar la calidad pedida.",
+      remedio: "Confirme la calidad menor, o espere / libere memoria / use otro formato de pesos para alcanzar la calidad pedida.",
       explicacion,
       ranking,
     };
@@ -321,7 +339,7 @@ export function elegirMotor(tarea: TareaMotor, motores: readonly DeclaracionMoto
   const ranking = ordenar(buenos);
   const g = ranking[0];
   explicacion.push(`Paso 3: ${buenos.length} opción(es) cumplen la calidad ≥ ${solicitada}.`);
-  explicacion.push("Paso 4: orden por estabilidad del historial, nivel de validación y calidad efectiva; la velocidad solo desempata al final.");
+  explicacion.push("Paso 4: orden por calidad efectiva, luego estabilidad del historial y nivel de validación; la velocidad solo desempata al final.");
   ranking.forEach((c, i) =>
     explicacion.push(
       `  ${i + 1}. ${c.motorId}${c.formato ? ` (${c.formato})` : ""}: estabilidad ${c.estabilidad}, validación "${c.validacion}", calidad ${c.calidadEfectiva}, velocidad ${c.velocidad}${c.estimado ? ", requisitos estimados" : ""}.`,
@@ -335,7 +353,7 @@ export function elegirMotor(tarea: TareaMotor, motores: readonly DeclaracionMoto
     optimizaciones: g.optimizaciones,
     calidadEfectiva: g.calidadEfectiva,
     requiereConfirmacion: false,
-    motivo: `Se elige ${g.motorId} por estabilidad y validación, no por velocidad.`,
+    motivo: `Se elige ${g.motorId} por calidad, estabilidad y validación, no por velocidad.`,
     remedio: "",
     explicacion,
     ranking,

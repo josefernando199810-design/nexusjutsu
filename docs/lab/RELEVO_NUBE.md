@@ -442,3 +442,12 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Limitaciones:** análisis estático; `next build`, Electron y la base de Codex (sus «613» pruebas) sin ver.
 - **Estado real:** verificado por análisis del código; integración pendiente en el PC.
 - **Siguiente tarea exacta:** Codex anota su línea base y ejecuta la fase 1 del inventario.
+
+### T24 · 2026-12-04 · Selección automática de modelos, LoRA, workflows y motores sin degradar (cierre definitivo, punto 5)
+- **Objetivo:** que ComfyUI y LightX2V se elijan por compatibilidad, calidad y rendimiento sin bajar la calidad en silencio.
+- **Archivos creados:** `test/lab/seleccion-sin-degradar.test.ts` (11), `docs/lab/cierre/SELECCION_AUTOMATICA.md` (criterios con archivo:línea). **Modificados:** `lib/lab/motores/selector.ts`, `lib/lab/seleccion/planificador.ts`.
+- **Defectos corregidos (6 de 11 pruebas nuevas fallaban con el código anterior):** (1) si bf16 no cabía ahora, `elegirMotor` elegía fp8 o «pocos pasos» sin preguntar: el umbral es ahora el techo alcanzable del equipo y lo inferior pasa a `propuesta-confirmacion` (solo `aceptaMenorCalidad` lo acepta); (2) el historial ganaba a la calidad: orden calidad → estabilidad → validación → duración medida → velocidad declarada; (3) `lightvae`, `lighttae` y `cuantizacion` no restaban calidad (ahora 2, 2 y 3, ESTIMADAS); (4) la duración medida desempata solo si todos los candidatos la tienen; (5) la descarga parcial restaba calidad en el planificador (ahora solo desempata); (6) un LoRA fijado desactivado o incompatible se aplicaba (ahora bloquea, con motivo); (7) el descarte de un workflow probado va a `avisos`.
+- **Pruebas:** agente: `seleccion-sin-degradar` 11/11, `tsc` limpio, `test/lab` 1021/1022 (el fallo es de `multidisco`, en corrección por otro agente). Coordinador: `motores-*`, `seleccion-*`, `canalizacion*` → 78/78.
+- **Pendiente detectado fuera de alcance:** `lib/lab/recursos/perfiles.ts:64,84-89,128-135`: el perfil «automático» escala a equilibrado/económico y activa fp8/int8 sin decisión del usuario (degradación). Se corrige en el bloque siguiente. Un motor con `modelos: []` acepta cualquier modelo (ninguno generativo del catálogo lo hace hoy): decisión pendiente.
+- **Estado real:** verificado mediante simulación (sin GPU, ComfyUI ni LightX2V reales).
+- **Siguiente tarea exacta:** limitar el perfil automático en `perfiles.ts`.

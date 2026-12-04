@@ -287,6 +287,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
 | `docs/lab/cierre/INVENTARIO_INTEGRACION.md` | Inventario mecánico de integración laboratorio ↔ programa original |
+| `docs/lab/cierre/PRUEBAS_LOCALES_PC.md` | Pruebas locales del PC (punto 4) |
 | `docs/lab/cierre/SELECCION_AUTOMATICA.md` | Selección automática sin degradar (punto 5) |
 | `docs/lab/diseno/captura-1440.png` | Imagen / recurso gráfico |
 | `docs/lab/diseno/captura-390.png` | Imagen / recurso gráfico |
@@ -820,6 +821,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/seguridad-modelos.test.ts` | [sintético] Revisión de seguridad de lectores de cabecera (safetensors/GGUF), hash e inventario: cabeceras maliciosas, |
 | `test/lab/seguridad-paginas.test.ts` | [simulado] Revisión de seguridad de pantallas de sistema/recursos y del informe de calidad: un invitado no ve procesos de |
 | `test/lab/seguridad-recursos.test.ts` | [simulado] Revisión de seguridad de recursos y cola: concesiones que caducan, callbacks que fallan, cancelación durante |
+| `test/lab/seleccion-planificador.test.ts` | Pruebas SIMULADAS (biblioteca y memoria inventadas, sin GPU ni modelos) del planificador conjunto modelo/LoRA/workflow. |
+| `test/lab/seleccion-sin-degradar.test.ts` | Pruebas SIMULADAS (motores, biblioteca y memoria sintéticos, sin GPU): la selección automática no degrada en silencio. |
 | `test/lab/sistema-asistente.test.ts` | Configuración → «Servidor del asistente» (solo administración): selector Ollama / OpenAI compatible / personalizado que fija `llmUrl` |
 | `test/lab/trabajos-detener-escrituras.test.ts` | detener() vacía las escrituras de progreso en vuelo: ninguna aterriza en disco después de parar la cola. |
 | `test/lab/transversal-autorizacion.test.ts` | Pruebas TRANSVERSALES de autorización (prioridad 11): cada operación con un actor ajeno responde como "no encontrado" (igual que si no existiera) y el almacén queda IDÉNTICO después (sin efectos secundarios). También pue |

@@ -113,13 +113,17 @@ export function planificarSeleccion(p: PeticionPlan): PlanSeleccion {
 
   // 1. Workflows utilizables (sus modelos están instalados y el principal cabe).
   const utilizables: Candidato[] = [];
+  // Un workflow privado con ejecuciones correctas que se descarta se AVISA (no solo se anota en el registro).
+  const avisarDescarte = (c: Candidato, motivo: string) => {
+    if (c.workflow.origen === "privado" && c.stats.exitos > 0) avisos.push(`Tu workflow probado «${c.workflow.nombre}» no se puede usar (${motivo}); el plan usa otra opción: revisa el plan antes de ejecutar.`);
+  };
   for (const c of p.workflows) {
     const faltan = c.workflow.modelos.filter((m) => !instaladosPorNombre.has(m.toLowerCase()));
-    if (faltan.length) { registro.push(`Workflow «${c.workflow.nombre}» descartado: usa ${faltan.join(", ")}, que no está instalado.`); continue; }
+    if (faltan.length) { registro.push(`Workflow «${c.workflow.nombre}» descartado: usa ${faltan.join(", ")}, que no está instalado.`); avisarDescarte(c, `usa ${faltan.join(", ")}, que no está instalado`); continue; }
     const principal = c.workflow.modelos.map((m) => instaladosPorNombre.get(m.toLowerCase())!).find((r) => tipos.includes(r.kind));
     if (principal) {
       const e = encaje(effectiveMemoryMB(principal), p.memoria);
-      if (!e.cabe) { registro.push(`Workflow «${c.workflow.nombre}» descartado: su modelo ${principal.name} ${e.texto}.`); continue; }
+      if (!e.cabe) { registro.push(`Workflow «${c.workflow.nombre}» descartado: su modelo ${principal.name} ${e.texto}.`); avisarDescarte(c, `su modelo ${principal.name} ${e.texto}`); continue; }
     }
     utilizables.push(c);
   }
@@ -141,7 +145,10 @@ export function planificarSeleccion(p: PeticionPlan): PlanSeleccion {
     if (delProbado) {
       const ev = evaluarModelo(delProbado, true);
       if (ev.ok) { modelo = { resource: delProbado, modo: ev.modo, motivo: `lo usa tu workflow probado «${probado!.workflow.nombre}»; ${ev.motivo}` }; registro.push(`Modelo ${delProbado.name}: lo usa el workflow probado «${probado!.workflow.nombre}» (${ev.motivo}).`); }
-      else registro.push(`El workflow probado «${probado!.workflow.nombre}» usa ${delProbado.name}, pero ${ev.motivo}; se busca otro modelo.`);
+      else {
+        registro.push(`El workflow probado «${probado!.workflow.nombre}» usa ${delProbado.name}, pero ${ev.motivo}; se busca otro modelo.`);
+        avisos.push(`Tu workflow probado «${probado!.workflow.nombre}» usa ${delProbado.name}, que no se puede usar (${ev.motivo}); se propone otro modelo distinto: revisa el plan antes de ejecutar.`);
+      }
     }
     if (!modelo) {
       type Punt = { r: Resource; s: number; modo: ModoMemoria; motivo: string };
@@ -153,10 +160,10 @@ export function planificarSeleccion(p: PeticionPlan): PlanSeleccion {
         const estilos = rc.filter((c) => c.startsWith("estilo:"));
         if (estiloTag && estilos.length > 0 && !estilos.includes(estiloTag)) { registro.push(`Modelo ${r.name} descartado: es de otro estilo distinto de ${p.tarea.estilo}.`); continue; }
         const aciertos = caps.filter((c) => rc.includes(c)).length;
-        const s = aciertos * 2 + (estiloTag && estilos.includes(estiloTag) ? 1 : 0) + (r.inventory === "verificado" ? 0.5 : 0) + Math.min(evidencia(r), 4) * 0.5 + (r.memory.measuredMB !== null ? 0.25 : 0) - (ev.modo === "descarga-parcial" ? 1.5 : 0);
+        const s = aciertos * 2 + (estiloTag && estilos.includes(estiloTag) ? 1 : 0) + (r.inventory === "verificado" ? 0.5 : 0) + Math.min(evidencia(r), 4) * 0.5 + (r.memory.measuredMB !== null ? 0.25 : 0); // el rendimiento (descarga parcial) NO resta puntos de calidad: solo desempata
         opciones.push({ r, s, modo: ev.modo, motivo: `${aciertos} de ${caps.length} capacidades pedidas, ${evidencia(r)} pruebas bien valoradas; ${ev.motivo}` });
       }
-      opciones.sort((a, b) => b.s - a.s || a.r.id.localeCompare(b.r.id));
+      opciones.sort((a, b) => b.s - a.s || Number(a.modo === "descarga-parcial") - Number(b.modo === "descarga-parcial") || a.r.id.localeCompare(b.r.id));
       if (opciones.length) {
         const o = opciones[0];
         modelo = { resource: o.r, modo: o.modo, motivo: o.motivo };
@@ -179,7 +186,8 @@ export function planificarSeleccion(p: PeticionPlan): PlanSeleccion {
       if (!r) { bloqueos.push(`El LoRA que elegiste (${p.fijado!.loraIds![i]}) ya no está en la biblioteca.`); continue; }
       const c = checkCompatibility(r, { ...objetivo, availableMemoryMB: restante === null ? null : restante - usado });
       if (!instalado(r)) bloqueos.push(`El LoRA que elegiste (${r.name}) no está instalado.`);
-      else if (!c.compatible) bloqueos.push(`El LoRA que elegiste (${r.name}) no es compatible con ${modelo.resource.name}: ${c.explanations.map((e) => e.motivo).join(" ")}`);
+      else if (r.usage === "incompatible" || r.usage === "desactivado") bloqueos.push(`El LoRA que elegiste (${r.name}) está «${r.usage}» y no se aplica. No se sustituye ni se ignora en silencio.`);
+      else if (!c.compatible) bloqueos.push(`El LoRA que elegiste (${r.name}) no es compatible con ${modelo.resource.name}: ${c.explanations.map((e) => e.motivo).join(" ") || c.warnings.join(" ") || "no se pudo verificar su compatibilidad"}`);
       else { usado += effectiveMemoryMB(r) ?? 0; loras.push({ resource: r, weight: 0.8, reason: "lo elegiste tú" }); registro.push(`LoRA ${r.name}: elegido por ti.`); }
     }
     const max = Math.max(0, (p.maxLoras ?? 3) - loras.length);
