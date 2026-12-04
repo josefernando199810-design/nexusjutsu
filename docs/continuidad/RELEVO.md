@@ -24,7 +24,16 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 ## 2. Siguiente paso
 
-1. Esperar indicaciones del usuario. En la nube no queda trabajo del plan que pueda validarse sin el PC.
+0. **Encargo del usuario (2026-12-04, antes de cerrar la nube), en curso con Orquestar:** (1) «Reintentar» desde la
+   última etapa válida + acción independiente «Reiniciar desde cero» + invalidación solo de etapas dependientes;
+   (2) almacenamiento multidisco de modelos (ubicaciones con identificación persistente aunque cambie la letra,
+   conexión/desconexión, estados disponible/desconectado/pendiente/dañado, sin descargas duplicadas, continuidad con
+   modelos internos, recuperación ante desconexión, biblioteca compartida con ComfyUI y Forge Neo sin enlaces
+   simbólicos, conservar todos los LoRA y sus bases, configuración desde «Modelos y LoRA»; distribución provisional:
+   interno 115,01 GiB, SSD externo 233,65 GiB, en evaluación 44,50 GiB); (3) estabilizar las dos pruebas ffmpeg lentas
+   bajo carga sin ocultar errores; (4) **no eliminar ninguna rama antigua todavía**; actualizar mapa, plan, relevo e
+   instrucciones para Codex; pruebas, commit y push; sin ZIP.
+1. Después: esperar indicaciones del usuario. En la nube no queda otro trabajo del plan que pueda validarse sin el PC.
 2. En el PC (Codex o una sesión local): seguir `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC» y
    `docs/lab/integracion/INTEGRACION_CODEX.md`.
 3. Commit y push tras cada bloque; comprobar `git status -sb`.
@@ -48,8 +57,8 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
 - Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
-- «Reintentar» reanuda desde el manifiesto si existe (T11); confirmar con el usuario si prefiere empezar siempre limpio.
-- Autorizar o no el borrado de `wip/agentes-en-curso` y de las ramas antiguas de `origin`.
+- «Reintentar» reanuda desde el manifiesto (decidido por el usuario el 2026-12-04: se conserva y se añade «Reiniciar desde cero»).
+- Borrado de `wip/agentes-en-curso` y de las ramas antiguas de `origin`: el usuario ordena **no eliminarlas todavía** (2026-12-04).
 
 ## 5. Bitácora de relevos (histórico — solo añadir al final)
 
