@@ -402,7 +402,7 @@ ${tarjeta(`Catálogo (${filtradas.length} de ${rows.length})`, `<form method="ge
 <label>Carpeta <select name="raiz"><option value="">Todas</option>${raices.map((r, i) => sel(String(i), raizSel, r.slice(-60))).join("")}</select></label>
 <label>Estado <select name="inv"><option value="">Cualquiera</option>${sel("instalado", inv, "Instalado")}${sel("verificado", inv, "Verificado")}${sel("faltante", inv, "Faltante")}</select></label>
 <label>Tipo (catálogo) <select name="tipo"><option value="">Todos</option>${RESOURCE_KINDS.map((k) => sel(k, tipo, KIND_ES[k])).join("")}</select></label>
-<label><input type="checkbox" name="dup" value="1"${soloDup ? " checked" : ""}> Solo duplicados</label><div><button class="nx-boton" type="submit">Filtrar</button></div></form>
+<label class="nx-casilla"><input type="checkbox" name="dup" value="1"${soloDup ? " checked" : ""}> Solo duplicados</label><div class="nx-acciones"><button class="nx-boton" type="submit">Filtrar</button></div></form>
 ${filtradas.length ? secciones : `<div class="nx-vacio-grande">${rows.length ? "Ningún recurso coincide con el filtro." : "Todavía no hay recursos en el catálogo. Escanea las carpetas de modelos para importarlos."}</div>`}`)}
 ${tarjetaDup}`;
   return pagina(c.v, { titulo: "Modelos y LoRA", activa: "modelos", cuerpo });

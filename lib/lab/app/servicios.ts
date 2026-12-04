@@ -16,6 +16,7 @@ import { clasificarTipo, crearGuardianRecursos, type GuardianRecursos } from "./
 import { Arbitro } from "../recursos/arbitro.ts";
 import { registrarPuntoProgreso } from "../etapas/ejecutar.ts";
 import { inventarioASnapshot } from "../recursos/hardware.ts";
+import { limpiarMotionDeUsuario } from "./ejecutores/motion-limpieza.ts";
 import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
 import type { ContextoEjecutores } from "./ejecutores/index.ts";
 import { crearBuscarPlantilla } from "./ejecutores/plantillas.ts";
@@ -199,8 +200,10 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     }
     let chats = 0;
     for (const c of await almacenes.chats.list()) if (c.ownerId === id) { await conversaciones.remove(actores(admin).chat, c.id).catch(() => {}); chats++; }
+    // Flujos y biblioteca de Motion Graphics: personales, se borran siempre (también con «reasignar»).
+    const motion = await limpiarMotionDeUsuario(datos, id);
     await sesiones.eliminarUsuario(id);
-    return { ...informe, trabajos: suyos.length, chats };
+    return { ...informe, trabajos: suyos.length, chats, flujosMotion: motion.flujos };
   }
 
   let ultimoArranque: { en: string; informe: InformeArranque } | null = null;

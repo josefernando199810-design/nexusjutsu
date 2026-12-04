@@ -3,7 +3,7 @@
 .nx-lienzo { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
 .nx-lienzo:focus-visible { outline: 3px solid #7ae3ff; outline-offset: 2px; }
 .nx-herramientas { border: 0; padding: 0; margin: 0; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-.nx-ref-check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.nx-ref-check, .nx-form label.nx-ref-check { display: flex; flex-direction: row; align-items: center; gap: 8px; margin: 4px 0; }
 .nx-ref-check img { object-fit: cover; border-radius: 4px; }
 .nx-lista-trabajos, .nx-lista-videos, .nx-acciones-regiones { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
 .nx-acciones-regiones { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin: 10px 0; }

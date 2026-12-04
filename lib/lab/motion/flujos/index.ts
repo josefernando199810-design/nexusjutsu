@@ -5,3 +5,4 @@ export * from "./persistencia.ts";
 export * from "./metadatos.ts";
 export * from "./modo-sencillo.ts";
 export * from "./carpetas.ts";
+export * from "./ejecucion.ts";

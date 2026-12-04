@@ -6,12 +6,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { mkdir, mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { crearEjecutores } from "../../lib/lab/app/ejecutores/index.ts";
 import { crearAplicacion } from "../../lib/lab/app/servidor.ts";
 import { crearServicios } from "../../lib/lab/app/servicios.ts";
+import { tablaFlujos } from "../../lib/lab/app/ejecutores/motion-flujo.ts";
+import { guardarFlujo, proponerFlujo } from "../../lib/lab/motion/flujos/index.ts";
 
 const require = createRequire(import.meta.url);
 export const PANTALLAS: { ruta: string; nombre: string; soloAdmin?: boolean }[] = [
@@ -24,6 +26,9 @@ export const PANTALLAS: { ruta: string; nombre: string; soloAdmin?: boolean }[] 
   { ruta: "/genjutsu-control", nombre: "genjutsu-control" },
   { ruta: "/motion-graphics", nombre: "motion-graphics" },
   { ruta: "/motion-graphics/historias", nombre: "motion-historias" },
+  { ruta: "/motion-graphics/publicidad", nombre: "motion-publicidad" },
+  { ruta: "/motion-graphics/creativa", nombre: "motion-creativa" },
+  { ruta: "/motion-graphics/automatizacion", nombre: "motion-automatizacion" },
   { ruta: "/biblioteca", nombre: "mis-generaciones" },
   { ruta: "/personajes", nombre: "mis-personajes" },
   { ruta: "/proyectos", nombre: "mis-proyectos" },
@@ -143,6 +148,31 @@ test("aplicación de laboratorio en Chromium: todas las pantallas en computadora
     await pg.fill('input[name="nombre"]', "invitada");
     await pg.fill('input[name="contrasena"]', "contrasena-invitada");
     await Promise.all([pg.waitForURL(`${base}/`), pg.click('button[type="submit"]')]);
+
+    // Datos de ejemplo para revisar las tarjetas que solo aparecen con datos (flujo guardado, calidad, etapas y decisión de la cola).
+    // Se escriben directamente en la cola persistente: son filas y archivos de prueba, no resultados de ningún motor.
+    const admin = (await s.sesiones.listar()).find((u) => u.nombre === "admin")!;
+    const idFlujo = "f-revision-visual";
+    await tablaFlujos(datos).insert({ id: idFlujo, ownerId: admin.id, nombre: "Flujo de revisión visual", actualizadoEn: new Date().toISOString(),
+      json: guardarFlujo(proponerFlujo({ descripcion: "Un cuento de noche sobre un zorro, vertical, con voz narrada y títulos para redes.", herramienta: "historias", id: idFlujo, creadoEn: new Date().toISOString() }).flujo) });
+    PANTALLAS.push({ ruta: `/motion-graphics/automatizacion/flujo/${idFlujo}`, nombre: "motion-flujo", soloAdmin: true });
+    const sembrar = async (id: string, extra: Record<string, unknown>, archivos: Record<string, unknown> = {}) => {
+      const dir = join(datos, "salidas", admin.id, id);
+      await mkdir(dir, { recursive: true });
+      for (const [n, c] of Object.entries(archivos)) await writeFile(join(dir, n), JSON.stringify(c));
+      const ahora = new Date().toISOString();
+      await s.almacenes.trabajos.insert({ id, ownerId: admin.id, tipo: "crear-video", titulo: "Trabajo de ejemplo", parametros: {}, estado: "completado", progreso: 1, etapa: null, mensaje: null,
+        salidas: Object.keys(archivos).map((nombre) => ({ nombre, mime: "application/json", bytes: 10 })), intentos: 1, queuedAt: ahora, iniciadoEn: ahora, terminadoEn: ahora, elementoId: null, ...extra } as never);
+    };
+    await sembrar("t-calidad", { titulo: "Vídeo con informe de calidad" }, { "informe-calidad.json": {
+      decision: { accion: "revision-usuario", motivo: "La nitidez es baja y no se puede medir la identidad sin un modelo." },
+      criterios: [{ evidencia: "no-evaluado", etiqueta: "Identidad del personaje", detalle: "requiere modelo" }, { evidencia: "medido-ffmpeg", etiqueta: "Nitidez", puntuacion: 58 }],
+      mejorIntento: { numero: 1, puntuacion: 58 }, intentos: [{}], limiteReintentos: 2, estadoReintento: "pendiente" } });
+    await sembrar("t-etapas", { tipo: "genjutsu", titulo: "Genjutsu con etapas" }, { "estado-etapas.json": { trabajo: "t-etapas", etapas: [
+      { stageId: "a", numero: 1, titulo: "Análisis de escena", estado: "completada", archivos: [], intentos: 1 },
+      { stageId: "b", numero: 2, titulo: "Seguimiento de personajes", estado: "bloqueada", motivo: "No hay motor disponible (necesita ComfyUI y GPU); no se simula.", archivos: [], intentos: 0 }] } });
+    await sembrar("t-decision", { titulo: "Esperando decisión", estado: "pendiente-validacion", progreso: null, terminadoEn: null, mensaje: "Falta memoria de vídeo.",
+      decision: { motivo: "La única salida es bajar la calidad.", opciones: [{ id: "bajar", label: "Bajar la resolución a 720p", bajaCalidad: true }, { id: "esperar", label: "Esperar y reintentar luego", bajaCalidad: false }] } });
 
     for (const { ctx, quien } of [{ ctx: ctxAdmin, quien: "admin" }, { ctx: ctxGuest, quien: "invitada" }]) {
       for (const v of ANCHOS) {

@@ -3,14 +3,18 @@
 // como LISTA de nodos con estado (listo / bloqueado y por qué); guardar, ver, duplicar y borrar flujos propios.
 // Almacenamiento: tabla `flujos-motion` (JSON atómico del almacén común) con un registro por flujo y `ownerId`: cada usuario
 // solo ve y toca los suyos (lo ajeno = «no encontrado»). El flujo guardado se vuelve a validar con cargarFlujo al leerlo.
-// Honestidad: NO se ejecuta nada desde aquí (solo propuesta y plan); los nodos de IA/voz/3D salen bloqueados; nada se publica.
+// Ejecución: «Ejecutar flujo» (solo el dueño) encola el trabajo "motion-flujo" (ejecutores/motion-flujo.ts): lanza los nodos «listo»
+// con el render real de ffmpeg; los de IA/voz/3D salen bloqueados con su motivo y NO se simulan; nada se publica.
 // Editor visual (arrastrar nodos): no existe en el laboratorio (sin React); ver docs/lab/investigacion/MOTION_NODOS.md.
-// Sin verificar: uso con navegador real y muchos flujos; el borrado de usuario no limpia esta tabla todavía.
+// El borrado de usuario limpia esta tabla (ejecutores/motion-limpieza.ts, llamado desde paginas/sistema.ts).
+// Sin verificar: muchos flujos a la vez.
 import { join } from "node:path";
 import { esc, ErrorHttp } from "../nucleo/http.ts";
 import { crearAlmacenArchivo } from "../nucleo/almacen.ts";
-import { botonAccion, campoCsrf, insignia, pagina, pendiente, tarjeta } from "../nucleo/plantilla.ts";
-import { volver, type Ctx, type Rutas } from "../servidor.ts";
+import { botonAccion, campoCsrf, insignia, pagina, tarjeta } from "../nucleo/plantilla.ts";
+import { actores, volver, type Ctx, type Rutas } from "../servidor.ts";
+import { TIPO_FLUJO } from "../ejecutores/motion-flujo.ts";
+import { LIMITES } from "../ejecutores/motion.ts";
 import {
   cargarFlujo, duplicarFlujo, guardarFlujo, planificar, proponerFlujo, tipoNodo,
   type Flujo, type HerramientaFlujo, type PlanFlujo,
@@ -36,11 +40,11 @@ function listaNodos(f: Flujo, plan: PlanFlujo): string {
 }
 
 function formProponer(c: Ctx, v: { descripcion?: string; herramienta?: string; nombre?: string } = {}): string {
-  return `<form method="post" action="${BASE}/proponer" class="nx-formulario">${campoCsrf(c.v)}
+  return `<form method="post" action="${BASE}/proponer" class="nx-form">${campoCsrf(c.v)}
 <label for="au-descripcion">Describe el vídeo que quieres<textarea id="au-descripcion" name="descripcion" rows="4" maxlength="2000" required>${esc(v.descripcion ?? "")}</textarea><span class="nx-ayuda">Ejemplo: «Un cuento de noche sobre un zorro y la luna, vertical para TikTok, con música y subtítulos».</span></label>
 <label for="au-herramienta">Herramienta<select id="au-herramienta" name="herramienta">${HERRAMIENTAS.map(([k, e]) => `<option value="${k}"${v.herramienta === k ? " selected" : ""}>${esc(e)}</option>`).join("")}</select></label>
 <label for="au-nombre">Nombre del flujo (opcional)<input id="au-nombre" name="nombre" maxlength="120" value="${esc(v.nombre ?? "")}"></label>
-<div class="nx-acciones"><button type="submit" class="nx-boton">Proponer flujo</button></div></form>`;
+<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Proponer flujo</button></div></form>`;
 }
 
 async function propios(c: Ctx): Promise<FilaFlujo[]> {
@@ -59,10 +63,10 @@ ${botonAccion(c.v, `${BASE}/flujo/${f.id}/duplicar`, "Duplicar")} ${botonAccion(
   return tarjeta("Mis flujos guardados", lista.length ? `<ul class="nx-lista">${filas}</ul>` : `<p class="nx-pequeno">Aún no has guardado ningún flujo.</p>`);
 }
 
-const AVISO = "Esto solo propone y guarda flujos: no ejecuta nada ni publica en redes. Los nodos que necesitan IA, voz o 3D salen bloqueados porque ese motor local no está disponible aquí. No hay editor visual de arrastrar nodos en el laboratorio (ver docs/lab/investigacion/MOTION_NODOS.md).";
+const AVISO = "Aquí solo propones y guardas flujos: no ejecuta nada ni publica en redes (para ejecutar uno guardado, ábrelo y pulsa «Ejecutar flujo»). Los nodos que necesitan IA, voz o 3D salen bloqueados porque ese motor local no está disponible aquí. No hay editor visual de arrastrar nodos en el laboratorio (ver docs/lab/investigacion/MOTION_NODOS.md).";
 
 async function vistaPrincipal(c: Ctx, extra = "", valores: Parameters<typeof formProponer>[1] = {}, estado = 200) {
-  const cuerpo = `<p class="nx-texto-2">Modo sencillo: cuéntanos el vídeo y proponemos un flujo de nodos que puedes revisar, guardar y duplicar.</p>${pendiente(AVISO)}${extra}${tarjeta("Modo sencillo", formProponer(c, valores))}${await panelGuardados(c)}`;
+  const cuerpo = `<p class="nx-texto-2">Modo sencillo: cuéntanos el vídeo y proponemos un flujo de nodos que puedes revisar, guardar y duplicar.</p>${nota(AVISO)}${extra}${tarjeta("Modo sencillo", formProponer(c, valores))}${await panelGuardados(c)}`;
   return pagina(c.v, { titulo: "Motion Graphics · Automatización", activa: "motion", cuerpo, estado });
 }
 
@@ -71,6 +75,10 @@ function leerEntrada(f: URLSearchParams) {
   if (!HERRAMIENTAS.some(([k]) => k === herramienta)) throw new Error("Elige una herramienta válida.");
   return { descripcion: String(f.get("descripcion") ?? ""), herramienta: herramienta as HerramientaFlujo, nombre: String(f.get("nombre") ?? "").slice(0, 120) };
 }
+
+/** Nota informativa (no es un estado «pendiente de validación»: eso es solo para motores que faltan). */
+const nota = (texto: string) => `<div class="nx-flash nx-flash--aviso" role="note">${esc(texto)}</div>`;
+const AVISO_FLUJO = "«Ejecutar flujo» lanza solo los nodos «Listo» con el render real de ffmpeg y deja el vídeo en «Mis renders» y «Mis generaciones». Los nodos bloqueados (IA, voz, 3D) no se ejecutan ni se simulan: el informe del resultado indica el motivo de cada uno. Nada se publica en redes.";
 
 export const TARJETA_AUTOMATIZACION = `<section class="nx-tarjeta" id="mg-automatizacion"><h2>Automatización</h2><p>Describe el vídeo y obtén un flujo de nodos inicial para revisar, guardar y duplicar. No ejecuta ni publica nada.</p><p><a class="nx-boton" href="${BASE}">Abrir automatización</a></p></section>`;
 
@@ -82,7 +90,7 @@ export function registrarAutomatizacion(r: Rutas) {
     try { e = leerEntrada(f); } catch (x) { return vistaPrincipal(c, `<div class="nx-flash nx-flash--error" role="alert">${esc((x as Error).message)}</div>`, {}, 400); }
     try {
       const prop = proponerFlujo({ ...e, nombre: e.nombre || undefined, id: "propuesta", creadoEn: ahora() });
-      const guardar = `<form method="post" action="${BASE}/guardar" class="nx-en-linea">${campoCsrf(c.v)}<input type="hidden" name="descripcion" value="${esc(e.descripcion)}"><input type="hidden" name="herramienta" value="${esc(e.herramienta)}"><input type="hidden" name="nombre" value="${esc(prop.flujo.nombre)}"><button type="submit" class="nx-boton">Guardar este flujo</button></form>`;
+      const guardar = `<form method="post" action="${BASE}/guardar" class="nx-en-linea">${campoCsrf(c.v)}<input type="hidden" name="descripcion" value="${esc(e.descripcion)}"><input type="hidden" name="herramienta" value="${esc(e.herramienta)}"><input type="hidden" name="nombre" value="${esc(prop.flujo.nombre)}"><button type="submit" class="nx-boton nx-boton--primario">Guardar este flujo</button></form>`;
       const cuerpoProp = `${prop.avisos.map((a) => `<p class="nx-pequeno">${esc(a)}</p>`).join("")}<p class="nx-pequeno">Detectado: ${esc(prop.deteccion.join(", "))}</p>${listaNodos(prop.flujo, prop.plan)}${guardar}`;
       return await vistaPrincipal(c, tarjeta(`Flujo propuesto: ${prop.flujo.nombre}`, cuerpoProp), e);
     } catch (x) { return vistaPrincipal(c, `<div class="nx-flash nx-flash--error" role="alert">${esc((x as Error).message)}</div>`, e, 400); }
@@ -103,9 +111,23 @@ export function registrarAutomatizacion(r: Rutas) {
     let cuerpo: string;
     try {
       const f = cargarFlujo(fila.json);
-      cuerpo = `<p><a href="${BASE}">← Automatización</a></p>${pendiente(AVISO)}${tarjeta(f.nombre, `<p class="nx-pequeno">Herramienta: ${esc(f.herramienta ?? "—")}${f.plantilla ? " · plantilla" : ""}</p>${listaNodos(f, planificar(f))}${botonAccion(c.v, `${BASE}/flujo/${fila.id}/duplicar`, "Duplicar")}`)}`;
+      const plan = planificar(f);
+      const ejecutar = plan.listos > 0 ? botonAccion(c.v, `${BASE}/flujo/${fila.id}/ejecutar`, "Ejecutar flujo", { clase: "nx-boton--primario", confirmar: "¿Ejecutar los nodos listos de este flujo? Se renderizará un vídeo en tu equipo." }) : `<span class="nx-pequeno">Ningún nodo está listo: no hay nada que ejecutar.</span>`;
+      cuerpo = `<p><a href="${BASE}">← Automatización</a></p>${nota(AVISO_FLUJO)}${tarjeta(f.nombre, `<p class="nx-pequeno">Herramienta: ${esc(f.herramienta ?? "—")}${f.plantilla ? " · plantilla" : ""}</p>${listaNodos(f, plan)}<div class="nx-acciones">${ejecutar} ${botonAccion(c.v, `${BASE}/flujo/${fila.id}/duplicar`, "Duplicar")}</div>`)}`;
     } catch (x) { cuerpo = `<p><a href="${BASE}">← Automatización</a></p><div class="nx-flash nx-flash--error" role="alert">El flujo guardado no es válido: ${esc((x as Error).message)}</div>`; }
     return pagina(c.v, { titulo: "Motion Graphics · Flujo", activa: "motion", cuerpo });
+  });
+  r.post(`${BASE}/flujo/:id/ejecutar`, async (p, c) => {
+    const fila = await filaPropia(c, p.params.id); // solo el dueño: lo ajeno = «no encontrado»
+    const actor = actores(c.v.usuario!).trabajos;
+    const activos = (await c.s.trabajos.listar(actor)).filter((t) => t.tipo.startsWith("motion-") && (t.estado === "en-cola" || t.estado === "ejecutando")).length;
+    if (activos >= LIMITES.trabajosActivos) return volver(`${BASE}/flujo/${fila.id}`, "error", `Ya tienes ${activos} renders en curso o en cola (máximo ${LIMITES.trabajosActivos}).`);
+    try {
+      const f = cargarFlujo(fila.json);
+      if (planificar(f).listos === 0) return volver(`${BASE}/flujo/${fila.id}`, "error", "Ningún nodo del flujo está listo: no hay nada que ejecutar.");
+      await c.s.trabajos.encolar(actor, { tipo: TIPO_FLUJO, titulo: `Flujo: ${f.nombre}`.slice(0, 120), parametros: { flujoId: fila.id } });
+    } catch (x) { return volver(`${BASE}/flujo/${fila.id}`, "error", (x as Error).message); }
+    return volver("/motion-graphics", "ok", "Flujo en cola. Sigue su progreso en «Mis renders».");
   });
   r.post(`${BASE}/flujo/:id/duplicar`, async (p, c) => {
     const fila = await filaPropia(c, p.params.id);

@@ -255,12 +255,24 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/modelos-lora-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/modelos-lora-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/modelos-lora-820.jpg` | Captura de pantalla real (imagen) |
+| `docs/lab/app/capturas/motion-automatizacion-1440.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-automatizacion-390.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-automatizacion-820.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-creativa-1440.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-creativa-390.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-creativa-820.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-flujo-1440.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-flujo-390.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-flujo-820.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-graphics-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/motion-graphics-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/motion-graphics-820.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/motion-historias-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/motion-historias-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/motion-historias-820.jpg` | Captura de pantalla real (imagen) |
+| `docs/lab/app/capturas/motion-publicidad-1440.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-publicidad-390.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-publicidad-820.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/recursos-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/recursos-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/recursos-820.jpg` | Captura de pantalla real (imagen) |
@@ -384,6 +396,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/ejecutores/genjutsu-etapas.ts` | Aplicación de laboratorio — plan de etapas de GENJUTSU (etapas.json). |
 | `lib/lab/app/ejecutores/imagen.ts` | Aplicación de laboratorio — ejecutores de la cola para imagen. "editar-imagen": operaciones REALES con ffmpeg (recortar, redimensionar, girar, voltear, ajustar color, ampliar lienzo con color o espejo, difuminar, pixelar |
 | `lib/lab/app/ejecutores/index.ts` | Registro de ejecutores de la cola (tipo de trabajo → ejecutor). Cada archivo de ejecutores/ es de un solo dueño. Un ejecutor que necesita GPU/ComfyUI/modelos debe devolver un motivo en `disponible()` cuando falten: la co |
+| `lib/lab/app/ejecutores/motion-flujo.ts` | Aplicación de laboratorio — ejecutor REAL «motion-flujo» (cola): ejecuta los nodos «listo» de un flujo guardado de Automatización. |
+| `lib/lab/app/ejecutores/motion-limpieza.ts` | Aplicación de laboratorio — limpieza de Motion Graphics al ELIMINAR un usuario. |
 | `lib/lab/app/ejecutores/motion.ts` | Aplicación de laboratorio — ejecutores REALES de Motion Graphics (cola: "motion-historias", "motion-publicidad", "motion-creativa"). Qué hace: valida y normaliza los parámetros (lista cerrada de campos, tamaños acotados) |
 | `lib/lab/app/ejecutores/plantillas.ts` | Aplicación de laboratorio — ejecutar un workflow de la Biblioteca como PLANTILLA. Para los flujos sin grafo propio («editar-video-ia», GENJUTSU), la persona importa en «Biblioteca de workflows» un workflow en formato API |
 | `lib/lab/app/ejecutores/tecnicas.ts` | Aplicación de laboratorio — técnicas de referencia (@n) REALMENTE instaladas en ComfyUI, leídas de su /object_info. Qué hace: construye el CatalogoTecnicas que pide lib/lab/edicion/imagen-crear.ts (mapearReferencias) a p |
@@ -512,6 +526,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/modelos/workflows.ts` | Detección del formato de un workflow de ComfyUI (JSON) SIN ejecutar nada: solo JSON.parse de un archivo regular acotado. |
 | `lib/lab/motion/escenas.ts` | Fase 13: contrato de proyecto de motion graphics (Historias animadas, Publicidad animada, Animación creativa). Qué hace: tipos del guion por escenas (duración, texto en pantalla, diálogos con personaje/texto/voz, música, |
 | `lib/lab/motion/flujos/carpetas.ts` | Flujos de nodos de Motion Graphics — carpetas vigiladas: SOLO diseño, contrato y validación. |
+| `lib/lab/motion/flujos/ejecucion.ts` | Flujos de nodos de Motion Graphics — traducción de un flujo guardado a lo que SÍ se puede ejecutar hoy. |
 | `lib/lab/motion/flujos/grafo.ts` | Flujos de nodos de Motion Graphics — grafo: nodos, conexiones, validación de tipos, ciclos, orden topológico y plan. |
 | `lib/lab/motion/flujos/index.ts` | Flujos de nodos de Motion Graphics (Prioridad 9): punto de entrada. Ver cabeceras de cada módulo y docs/lab/investigacion/MOTION_NODOS.md. |
 | `lib/lab/motion/flujos/metadatos.ts` | Flujos de nodos de Motion Graphics — metadatos para redes (títulos, descripción, hashtags) sin LLM. |
@@ -735,6 +750,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/edicion-mascaras.test.ts` | Archivo de ts |
 | `test/lab/edicion-regiones.test.ts` | Archivo de ts |
 | `test/lab/edicion-video.test.ts` | Archivo de ts |
+| `test/lab/eliminar-usuario-motion.test.ts` | Baja de usuario y Motion Graphics: no quedan flujos ni biblioteca de motion del usuario eliminado; los de otros siguen. |
 | `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
 | `test/lab/etapas.test.ts` | Pruebas simuladas (directorio temporal, motor doble) de la recuperación de etapas. No usan GPU ni ComfyUI. |
 | `test/lab/genjutsu-esqueletos.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/esqueletos.ts (puro; sin modelos de pose). |
@@ -751,6 +767,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/modelos-hash.test.ts` | Pruebas de hash.ts con archivos sintéticos pequeños. |
 | `test/lab/modelos-inventario.test.ts` | Pruebas de inventario.ts y carpetas-conocidas.ts con árboles SINTÉTICOS en un directorio temporal. |
 | `test/lab/modelos-multicarpeta.test.ts` | Pruebas de la biblioteca universal de modelos (varias carpetas, clases, firmas, workflows, escaneo con límites) con |
+| `test/lab/motion-flujo-ejecutor.test.ts` | Ejecutor «motion-flujo». PURO (traducción) + REAL (servidor HTTP en 127.0.0.1:0, cola persistente en disco, ffmpeg/ffprobe reales, sin GPU). |
 | `test/lab/motion-flujos-pantalla.test.ts` | Pantalla «Automatización» de Motion Graphics. REAL: servidor HTTP en 127.0.0.1:0 y almacén JSON en disco temporal. Sin ffmpeg (no se renderiza). |
 | `test/lab/motion-flujos.test.ts` | Flujos de nodos de Motion Graphics (modelo puro). SIMULADO: no se ejecuta ningún nodo ni ffmpeg; solo planificación y datos. |
 | `test/lab/motion-herramientas-render.test.ts` | Fase 13 (herramientas). Renders REALES con ffmpeg/ffprobe en CPU (vista previa, 3-4 s) de las tres herramientas. Se omiten con aviso si no hay ffmpeg o ninguna fuente. |
