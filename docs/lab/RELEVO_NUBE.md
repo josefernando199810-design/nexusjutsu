@@ -425,3 +425,20 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Limitaciones:** base casi vacía (pantallas con estado verificadas solo por enrutado); POST con cuerpo vacío prueba el enrutado, no la lógica; Next.js no arrancado.
 - **Estado real:** verificado realmente en la nube (enrutado y conexiones); generación verificada solo hasta el bloqueo honesto por falta de motor.
 - **Siguiente tarea exacta:** en el PC, validar los ejecutores bloqueados con ComfyUI/GPU y portar a Next las pantallas exclusivas del laboratorio (ver `INVENTARIO_INTEGRACION.md`).
+
+### T22 · 2026-12-04 · Cobertura del plan maestro (cierre definitivo, punto 7)
+- **Objetivo:** comprobar que cada función del plan está implementada o marcada como pendiente de validación local.
+- **Archivos creados:** `docs/lab/cierre/COBERTURA_PLAN.md` (~90 funciones: estado, código, prueba, qué falta y dónde). **Modificados por el coordinador:** `docs/lab/PLAN_MAESTRO_NUBE.md`, `docs/lab/MAPA_TRABAJO_NUBE.md`, `docs/continuidad/RELEVO.md` (discrepancias corregidas).
+- **Resultado:** no implementadas (8): regeneración real por tramo, esqueletos ave/serpentiforme/otro, etapa 13 «unión» sin conectar, lienzo visual de nodos, Remotion, gestor de descargas con red, carpetas vigiladas, explorador de recursos en línea. «Versiones de vídeo» sí existe (corrección del coordinador). Discrepancias D1–D9: D2–D7 resueltas en documentos; D1, D8, D9 son decisiones del usuario.
+- **Pruebas:** informe por Glob/Grep sin ejecutar pruebas (cifras de las fichas).
+- **Estado real:** verificado por lectura de código; no cambia ningún estado a «verificado» sin ejecución.
+- **Siguiente tarea exacta:** incorporar las listas en la guía definitiva de Codex.
+
+### T23 · 2026-12-04 · Inventario de integración laboratorio ↔ programa original (cierre definitivo, punto 2)
+- **Objetivo:** inventario mecánico y reproducible de dependencias, duplicados, conflictos y conexiones pendientes para que Codex integre por fases.
+- **Archivos creados:** `docs/lab/cierre/INVENTARIO_INTEGRACION.md` (comandos reproducibles, 9 fases 0–8 con archivos, prueba y criterio de aceptación). Sin cambios de código.
+- **Resultado:** el original no importa nada de `lib/lab`; `lib/lab` solo importa 3 tipos (`Region` de `lib/contracts.ts`); sin dependencias npm nuevas ni variables de entorno propias; puertos sin choque (4600 laboratorio). **Conflictos:** 14 de 17 rutas de página coinciden (montar el laboratorio bajo `/lab` [propuesta]); el árbitro común `Symbol.for("nexusjutsu.arbitro")` no lo lee `lib/queue` (riesgo de dos trabajos pesados a la vez hasta integrarlo); `crearServicios` no admite inyectar almacén ni sesiones [propuesta: añadir]; `npm test` no ejecuta `test/lab` (sí CI) [propuesta: `test:lab`]; `next build` con importaciones `.ts` sin comprobar. **Texto obsoleto:** `lib/lab/app/paginas/modelos.ts:640` y `lib/lab/modelos/descargas.ts:7` dicen que no hay gestor de descargas: el original tiene `lib/models/downloader.ts` (`DownloadManager`) donde enchufar `protegerDescarga`.
+- **Pruebas:** agente: `tsc` limpio, `test/*.test.ts` 390/390, `test/lab` 1007/1007 (con trabajo de otros agentes en curso).
+- **Limitaciones:** análisis estático; `next build`, Electron y la base de Codex (sus «613» pruebas) sin ver.
+- **Estado real:** verificado por análisis del código; integración pendiente en el PC.
+- **Siguiente tarea exacta:** Codex anota su línea base y ejecuta la fase 1 del inventario.
