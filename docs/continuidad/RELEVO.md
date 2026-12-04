@@ -8,8 +8,9 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 ## 1. Estado actual
 
 - **Fase:** DESARROLLO AUTÓNOMO según el encargo de 2026-12-04 (prioridades 0–10,
-  `docs/continuidad/provisionales/PLAN_MAESTRO.md`). **Todas las prioridades 0–10 tienen implementación integrada en la
-  nube**; lo que falta solo puede validarse en el PC (ver §3 y `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC»).
+  `docs/continuidad/provisionales/PLAN_MAESTRO.md`). **Las prioridades 0–10 tienen implementación integrada en la nube salvo
+  las «No implementadas» de `docs/lab/cierre/COBERTURA_PLAN.md`** (p. ej. regeneración real por tramo, etapa 13 «unión»,
+  esqueletos de ave/serpentiforme, lienzo visual de nodos, gestor de descargas con red); el resto solo puede validarse en el PC (ver §3 y `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC»).
 - **Rama de trabajo:** `ccr-121d3786-khqmzu`, subida a `origin` y al día. Historial real: `59fdd33` → `7b95f9d`
   (laboratorio recuperado, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (continuidad) → bloques T0–T16 de esta sesión.
 - **Ramas auxiliares:** `wip/genjutsu-anatomia` (integrada, `a8baa26`); `wip/agentes-en-curso` (instantáneas de agentes

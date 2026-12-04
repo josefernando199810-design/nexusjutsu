@@ -10,7 +10,10 @@
 //    `--esrgan-models-path` (una sola carpeta). Controlnet y modelos de difusión sueltos: «sin verificar» (no hay argumento
 //    confirmado); se ofrece la carpeta de checkpoints de Forge como aproximación solo en la nota.
 // Las carpetas se deducen del catálogo (carpeta real de cada archivo, colapsando las anidadas); solo ubicaciones CONECTADAS, y
-// por defecto NO las «en evaluación». Las ubicaciones en evaluación y los archivos pickle rechazados no se exponen a propósito.
+// por defecto NO las «en evaluación». Las ubicaciones en evaluación no se exponen a propósito. LÍMITE: se comparte por CARPETA, no por
+// archivo: un archivo rechazado (p. ej. pickle .ckpt) o con registro dañado que esté en la misma carpeta (o debajo) que otros válidos
+// SÍ queda visible para el motor; por eso `plan.avisos` lo advierte y conviene mover esos archivos a otra carpeta. Las ubicaciones no
+// pueden anidarse (ubicaciones.ts), así que una «en evaluación» no se expone a través de la carpeta de otra.
 // Escritura: `escribirExtraModelPaths` exige confirmación, no sigue enlaces, y si ya hay un archivo del usuario hace antes una copia
 // `.bak` (nunca sobrescribe una .bak anterior: usa `.bak.<fecha>`). Sin red. Dependencias: ./ubicaciones.ts, ../importador/rutas.ts.
 import { constants } from "node:fs";
@@ -73,6 +76,16 @@ export function planCompartir(entradas: readonly { ubicacion: UbicacionFila; est
       const finales = dirs.filter((d) => !dirs.some((o2) => o2 !== d && clave(d).startsWith(clave(o2) + m.sep)));
       if (finales.length) carpetas[t] = finales;
     }
+    const comparte = Object.values(carpetas).flat();
+    const clave2 = (d: string) => (plataforma === "win32" ? d.toLowerCase() : d);
+    const expuestos = new Set<string>();
+    for (const r of registros) {
+      if (r.ubicacionId !== u.id || !(r.rechazado || r.danado) || !r.rutaRelativa) continue;
+      const dir = m.dirname(r.rutaRelativa.replace(/[\\/]+/g, m.sep));
+      const abs = sinBarraFinal(dir === "." ? u.ruta : m.join(u.ruta, dir), m);
+      if (comparte.some((c) => clave2(abs) === clave2(c) || clave2(abs).startsWith(clave2(c) + m.sep))) expuestos.add(`${r.rutaRelativa}`);
+    }
+    if (expuestos.size) plan.avisos.push(`«${unaLinea(u.etiqueta)}»: ${expuestos.size} archivo(s) rechazado(s) o con registro dañado están en carpetas compartidas con los motores y quedarán visibles para ellos (se comparte por carpeta, no por archivo): muévelos a otra carpeta. Ejemplo: ${unaLinea([...expuestos][0])}`);
     for (const [dir, ts] of mezcla) if (ts.size > 1) plan.avisos.push(`La carpeta ${dir} mezcla ${[...ts].join(" y ")}: los motores verán todos esos archivos en cada lista (puede haber entradas que no corresponden a ese tipo).`);
     if (Object.keys(carpetas).length) plan.secciones.push({ ubicacion: u, carpetas });
     else plan.omitidas.push({ etiqueta: u.etiqueta, motivo: "no tiene modelos catalogados de ningún tipo compartible (escanea primero)" });

@@ -16,9 +16,9 @@
 // Por verificar en el PC real: unidades extraíbles de Windows, junctions y discos de red (UNC rechazados por validarRaiz).
 import { randomUUID } from "node:crypto";
 import { constants, type StatsFs } from "node:fs";
-import { access, lstat, realpath, stat, statfs, writeFile } from "node:fs/promises";
+import { access, lstat, open, realpath, stat, statfs, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { abrirArchivoRegular, estaDentroDe } from "../importador/rutas.ts";
+import { estaDentroDe } from "../importador/rutas.ts";
 import { validarRaiz, type IoRaiz } from "./raices.ts";
 import { obtenerIdVolumen, SIN_HUELLA, type DepsVolumen, type HuellaVolumen } from "./volumenes.ts";
 
@@ -92,8 +92,18 @@ export function sistemaArchivosReal(): SistemaArchivos {
       if (l.isSymbolicLink()) throw new Error("El marcador no puede ser un enlace simbólico.");
       if (!l.isFile()) throw new Error("El marcador no es un archivo regular.");
       if (l.size > max) throw new Error("El marcador es demasiado grande.");
-      const fh = await abrirArchivoRegular(ruta);
-      try { return (await fh.readFile({ encoding: "utf8" })).slice(0, max); } finally { await fh.close().catch(() => undefined); }
+      // Tras el lstat, otro proceso pudo cambiar el archivo por un enlace: se abre sin seguir enlaces (donde exista O_NOFOLLOW), se
+      // vuelve a comprobar el tipo y el tamaño sobre el descriptor abierto y se lee como mucho `max + 1` bytes (nunca el archivo entero).
+      const fh = await open(ruta, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0));
+      try {
+        const s2 = await fh.stat();
+        if (!s2.isFile()) throw new Error("El marcador no es un archivo regular.");
+        if (s2.size > max) throw new Error("El marcador es demasiado grande.");
+        const buf = Buffer.alloc(max + 1);
+        const { bytesRead } = await fh.read(buf, 0, max + 1, 0);
+        if (bytesRead > max) throw new Error("El marcador es demasiado grande.");
+        return buf.subarray(0, bytesRead).toString("utf8");
+      } finally { await fh.close().catch(() => undefined); }
     },
     async crearNuevo(ruta, texto) { await writeFile(ruta, texto, { flag: "wx", mode: 0o644 }); },
     realpath: (ruta) => realpath(ruta),
@@ -129,6 +139,13 @@ export const textoMarcador = (m: Marcador): string => `${JSON.stringify(m, null,
 // ---------- Rutas ----------
 export const moduloRuta = (p: NodeJS.Platform): typeof path.posix => (p === "win32" ? path.win32 : path.posix);
 const claveRuta = (r: string, p: NodeJS.Platform): string => { const x = moduloRuta(p).resolve(r); return p === "win32" ? x.toLowerCase() : x; };
+/** ¿Una ruta contiene a la otra (o son la misma)? Comparación insensible a mayúsculas en estilo Windows. */
+export function rutasSolapadas(a: string, b: string, p: NodeJS.Platform): boolean {
+  const sep = moduloRuta(p).sep;
+  const fin = (x: string) => (x.endsWith(sep) ? x : x + sep);
+  const ka = fin(claveRuta(a, p)), kb = fin(claveRuta(b, p));
+  return ka.startsWith(kb) || kb.startsWith(ka);
+}
 
 /** Ruta relativa a una ubicación: sin absolutas, unidades, UNC, «..», nulos ni controles. Devuelve la ruta normalizada o null. */
 export function rutaRelativaSegura(rel: unknown, plataforma: NodeJS.Platform = process.platform): string | null {
@@ -228,7 +245,10 @@ export function crearGestorUbicaciones(deps: DepsGestor) {
     if (existentes.length >= MAX_UBICACIONES) return { ok: false, motivo: `Hay demasiadas ubicaciones (máximo ${MAX_UBICACIONES}).` };
     const v = await validarRaiz(e.ruta, plataforma, io);
     if (!v.ok) return { ok: false, motivo: v.motivo };
+    if (v.real.startsWith("\\\\")) return { ok: false, motivo: "La carpeta real resuelve a una ruta de red (UNC): no se admite." };
     if (existentes.some((u) => iguales(u.ruta, v.ruta) || iguales(u.ruta, v.real))) return { ok: false, motivo: "Esa carpeta ya está registrada como ubicación." };
+    const anidada = existentes.find((u) => rutasSolapadas(u.ruta, v.ruta, plataforma) || rutasSolapadas(u.ruta, v.real, plataforma));
+    if (anidada) return { ok: false, motivo: `Esa carpeta está dentro de la ubicación «${anidada.etiqueta}» o la contiene: las ubicaciones no pueden anidarse (los archivos de una se verían por la otra, p. ej. una «en evaluación» dentro de una interna).` };
     const avisos: string[] = [];
     const previo = await leerMarcadorEn(v.real);
     let uuid: string | null = null;
@@ -263,6 +283,11 @@ export function crearGestorUbicaciones(deps: DepsGestor) {
     if (u.soloLectura) return { ok: false, motivo: "La ubicación es de solo lectura: no se escribe ningún marcador." };
     if (!confirmado) return { ok: false, motivo: "Falta la confirmación para escribir el marcador." };
     if (u.uuid) return { ok: false, motivo: "La ubicación ya tiene marcador." };
+    // Si la ruta ahora es OTRO disco (cambió la letra), no se escribe nada ahí: con volumen fuerte debe seguir siendo el mismo.
+    if (u.volumen && !u.volumen.debil) {
+      const actual = await volumen(u.ruta).catch(() => SIN_HUELLA);
+      if (!actual.id || actual.id !== u.volumen.id) return { ok: false, motivo: "El volumen de esa carpeta no coincide con el registrado (¿otro disco ocupa la ruta?): no se escribe el marcador. Reasocia la ubicación si el disco cambió." };
+    }
     const mk: Marcador = { version: 1, uuid: nuevoUuid(), etiqueta: u.etiqueta, creado: ahora().toISOString() };
     try { await fs.crearNuevo(m.join(u.ruta, MARCADOR), textoMarcador(mk)); } catch (err) {
       return { ok: false, motivo: codigoDe(err) === "EEXIST" ? `Ya existe un «${MARCADOR}» en la carpeta; no se sobrescribe.` : `No se pudo escribir el marcador (${codigoDe(err) || (err as Error).message}).` };
@@ -350,7 +375,11 @@ export function crearGestorUbicaciones(deps: DepsGestor) {
       let e = await sondear(u, o.profundo === true);
       if (e.estado === "desconectada") {
         const nueva = await buscarEnOtraUnidad(u, filas.filter((x) => x.id !== u.id).map((x) => x.ruta)).catch(() => null);
-        if (nueva) {
+        // Un marcador igual en otro disco puede ser una COPIA/clon: con volumen fuerte registrado, también debe coincidir el volumen.
+        const vNueva = nueva && u.volumen && !u.volumen.debil && u.uuid ? await volumen(nueva).catch(() => SIN_HUELLA) : null;
+        if (nueva && vNueva && vNueva.id !== u.volumen!.id) {
+          res.avisos.push(`Se encontró una carpeta con el marcador de «${u.etiqueta}» en ${nueva}, pero el volumen no coincide: posible copia del disco; reasócialo a mano.`);
+        } else if (nueva) {
           const nuevoEstado = await sondear(u, true, nueva);
           if (nuevoEstado.estado === "conectada") {
             const v = await volumen(nueva).catch(() => SIN_HUELLA);
@@ -378,8 +407,11 @@ export function crearGestorUbicaciones(deps: DepsGestor) {
     if (!u) return { ok: false, motivo: "Ubicación no encontrada." };
     const v = await validarRaiz(rutaNueva, plataforma, io);
     if (!v.ok) return { ok: false, motivo: v.motivo };
+    if (v.real.startsWith("\\\\")) return { ok: false, motivo: "La carpeta real resuelve a una ruta de red (UNC): no se admite." };
     const otras = (await deps.almacen.list()).filter((x) => x.id !== id);
     if (otras.some((x) => iguales(x.ruta, v.ruta) || iguales(x.ruta, v.real))) return { ok: false, motivo: "Esa carpeta ya pertenece a otra ubicación." };
+    const anidada = otras.find((x) => rutasSolapadas(x.ruta, v.ruta, plataforma) || rutasSolapadas(x.ruta, v.real, plataforma));
+    if (anidada) return { ok: false, motivo: `Esa carpeta está dentro de la ubicación «${anidada.etiqueta}» o la contiene: las ubicaciones no pueden anidarse.` };
     const { marcador } = await leerMarcadorEn(v.real);
     if (u.uuid) {
       if (!marcador || marcador.uuid !== u.uuid) return { ok: false, motivo: "La carpeta no lleva el marcador de esta ubicación: no es el mismo disco." };

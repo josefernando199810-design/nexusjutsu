@@ -23,16 +23,16 @@ export type DepsServicioModelos = {
   gestor: GestorUbicaciones;
   recursos: AlmacenMin<RegistroCatalogo>;
   vigilante?: Pick<DepsVigilante, "intervaloMs" | "programar" | "ahora">;
-  /** Antigüedad máxima (ms) de un sondeo para fiarse de él antes de lanzar un trabajo (por defecto 0: siempre se vuelve a sondear). */
+  /** Antigüedad máxima (ms) de un sondeo para fiarse de él antes de lanzar un trabajo (por defecto 3000 ms: evita lanzar una comprobación completa por cada trabajo/GET). */
   frescuraMs?: number;
-  /** Cabeza de la cola para el tipo (permite que `disponible()` sin argumentos dé el motivo del trabajo al que le toca). */
-  trabajoEnTurno?: (tipo: string) => Promise<{ parametros: unknown } | null>;
 };
+
+export const FRESCURA_POR_DEFECTO_MS = 3000;
 
 export function crearServicioModelos(d: DepsServicioModelos) {
   const { gestor } = d;
   const bloqueoDescargas = crearBloqueoDescargas();
-  const frescura = d.frescuraMs ?? 0; // antes de usar un modelo se vuelve a sondear (barato: stat + marcador); subir para ahorrar sondeos
+  const frescura = d.frescuraMs ?? FRESCURA_POR_DEFECTO_MS; // sondeo reciente (≤ 3 s) reutilizable; 0 = siempre volver a sondear
   const plataforma = gestor.plataforma;
 
   async function sincronizarInventario(): Promise<{ marcados: number; restaurados: number }> {
@@ -102,7 +102,7 @@ export function crearServicioModelos(d: DepsServicioModelos) {
   }
 
   const guardia = (aviso?: (t: string) => void): GuardiaModelos => ({
-    idsDe: idsDeParametros, comprobar: comprobarModelos, clasificarFallo, ...(d.trabajoEnTurno ? { trabajoEnTurno: d.trabajoEnTurno } : {}), ...(aviso ? { aviso } : {}),
+    idsDe: idsDeParametros, comprobar: comprobarModelos, clasificarFallo, ...(aviso ? { aviso } : {}),
   });
 
   return {

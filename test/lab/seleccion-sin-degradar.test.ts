@@ -135,7 +135,7 @@ const peticion = (over: Partial<PeticionPlan> = {}): PeticionPlan => ({
 
 test("planificador: el rendimiento (descarga parcial) no desbanca a un modelo con más evidencia de calidad", () => {
   const recursos = [
-    res("rapido", { capabilities: ["piel-realista"], memory: { estimatedMB: 7000, measuredMB: null }, tests: bien(1) }),
+    res("rapido", { capabilities: ["piel-realista"], memory: { estimatedMB: 7000, measuredMB: null }, tests: bien(2) }),
     res("mejor", { capabilities: ["piel-realista"], memory: { estimatedMB: 20000, measuredMB: null }, tests: bien(4) }),
   ];
   const plan = planificarSeleccion(peticion({ recursos, memoria: { vramLibreMB: 14000, ramLibreMB: 30000, permitirDescargaParcial: true } }));

@@ -118,8 +118,6 @@ export type GuardiaModelos = {
   comprobar: (ids: string[]) => Promise<ResultadoGuardia>;
   /** Clasificación de un fallo a mitad de ejecución (null = no es de disco). */
   clasificarFallo: (e: unknown, ids: string[]) => Promise<ErrorUbicacionDesconectada | null>;
-  /** Trabajo al que le toca ahora (cabeza de la cola) para ese tipo; permite que `disponible()` sin argumentos dé el motivo. */
-  trabajoEnTurno?: (tipo: string) => Promise<{ parametros: unknown } | null>;
   /** Aviso opcional (p. ej. «se usa la copia interna») para mostrarlo en el progreso del trabajo. */
   aviso?: (texto: string) => void;
 };
@@ -127,11 +125,11 @@ export type GuardiaModelos = {
 type EjecutorEstructural = { disponible(...args: never[]): Promise<string | null>; ejecutar(t: never, c: never): Promise<unknown> };
 
 /**
- * Envuelve un ejecutor: `disponible(t?)` añade el motivo «el disco X no está conectado» (→ pendiente-validacion en la cola) y
+ * Envuelve un ejecutor: `disponible(t)` añade, SOLO con un trabajo, el motivo «el disco X no está conectado» (→ pendiente-validacion en la cola; sin trabajo no revela nada) y
  * `ejecutar` (1) comprueba otra vez y sustituye por copias idénticas, (2) clasifica errores de disco como «ubicación desconectada».
  * Si el ejecutor no cita modelos por id, no cambia nada.
  */
-export function conGuardiaDeModelos<E extends EjecutorEstructural>(ej: E, tipo: string, g: GuardiaModelos): E {
+export function conGuardiaDeModelos<E extends EjecutorEstructural>(ej: E, _tipo: string, g: GuardiaModelos): E {
   const idsDe = g.idsDe ?? idsDeParametros;
   const base = ej as unknown as { disponible(...a: unknown[]): Promise<string | null>; ejecutar(t: { parametros: unknown }, c: unknown): Promise<unknown> };
   const envuelto = {
@@ -139,7 +137,9 @@ export function conGuardiaDeModelos<E extends EjecutorEstructural>(ej: E, tipo: 
     async disponible(...args: unknown[]): Promise<string | null> {
       const motivo = await base.disponible(...args);
       if (motivo) return motivo;
-      const t = (args[0] as { parametros: unknown } | undefined) ?? (await g.trabajoEnTurno?.(tipo).catch(() => null)) ?? null;
+      // Sin trabajo (`disponible()` de la pantalla /cola, /recursos o Motion, visible para cualquier usuario) NO se mira la cola de
+      // otros: el motivo con el disco y el modelo de un trabajo ajeno solo se calcula por trabajo, para su dueño (la cola pasa `t`).
+      const t = (args[0] as { parametros: unknown } | undefined) ?? null;
       if (!t) return null;
       const ids = idsDe(t.parametros);
       if (!ids.length) return null;

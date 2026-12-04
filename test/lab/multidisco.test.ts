@@ -415,12 +415,12 @@ test("guardia de modelos en ejecutores: pendiente con motivo antes de lanzar, su
     comprobar: async (ids) => estado === "sin-ssd" ? { ok: false, motivo: "El disco «SSD externo» no está conectado. Modelo necesario: «wan.safetensors». Conéctalo y reintenta el trabajo.", ubicacionId: "ssd", etiqueta: "SSD externo" }
       : { ok: true, sustituciones: estado === "copia" ? new Map(ids.map((i) => [i, `${i}-int`])) : new Map(), avisos: estado === "copia" ? ["Se usa la copia interna."] : [] },
     clasificarFallo: async (e) => (/Errno 5/.test((e as Error).message) ? new ErrorUbicacionDesconectada("Ubicación desconectada: el disco «SSD externo» no está conectado (error EIO).", { ubicacionId: "ssd", etiqueta: "SSD externo", codigo: "EIO" }) : null),
-    trabajoEnTurno: async () => ({ parametros: { modeloId: "wan", loras: [{ id: "l1", peso: 1 }] } }),
   };
   const ej = conGuardiaDeModelos(base, "crear-video", g);
   const disp = ej.disponible as unknown as (t?: { parametros: unknown }) => Promise<string | null>;
   // 1) Antes de lanzar: el motivo sale de disponible() (la cola lo deja «pendiente-validacion», no fallido).
-  assert.match((await ej.disponible()) ?? "", /disco «SSD externo» no está conectado/);
+  assert.equal(await ej.disponible(), null, "sin trabajo (vista pública) no se revela ningún disco ni modelo");
+  assert.match((await disp({ parametros: { modeloId: "wan", loras: [{ id: "l1", peso: 1 }] } })) ?? "", /disco «SSD externo» no está conectado/);
   assert.match((await disp({ parametros: { modeloId: "wan" } })) ?? "", /Conéctalo y reintenta/);
   assert.equal(await disp({ parametros: { prompt: "sin modelos" } }), null, "sin ids de modelo no interviene");
   // 2) Si aun así se llega a ejecutar: error tipado, el ejecutor real ni se llama.

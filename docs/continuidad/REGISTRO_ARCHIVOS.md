@@ -284,7 +284,10 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/workflows-820.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
+| `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
+| `docs/lab/cierre/INVENTARIO_INTEGRACION.md` | Inventario mecánico de integración laboratorio ↔ programa original |
+| `docs/lab/cierre/SELECCION_AUTOMATICA.md` | Selección automática sin degradar (punto 5) |
 | `docs/lab/diseno/captura-1440.png` | Imagen / recurso gráfico |
 | `docs/lab/diseno/captura-390.png` | Imagen / recurso gráfico |
 | `docs/lab/diseno/demo.html` | Archivo de html |
@@ -802,7 +805,6 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
 | `test/lab/prompts-asistente.test.ts` | Pruebas del turno completo del asistente de prompts. SIMULADAS: el "modelo" es un guion o un servidor HTTP local de prueba que habla el protocolo SSE de OpenAI (node:http en 127.0.0.1). No hay ningún modelo de lenguaje r |
 | `test/lab/prompts.test.ts` | Pruebas SIMULADAS (dobles explícitos: fetch falso, almacén en memoria). No tocan modelos reales. |
-| `test/lab/pruebas-pc.test.ts` | Pruebas del sistema de pruebas locales del PC. Salidas de nvidia-smi / PowerShell de EJEMPLO (inyectadas): simulado. |
 | `test/lab/recursos-admision.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/admision.ts (equipos y cifras inventados; no miden GPU ni Windows reales). |
 | `test/lab/recursos-arbitro.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/arbitro.ts (reloj y motores inventados; sin temporizadores reales ni procesos). |
 | `test/lab/recursos-hardware.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/hardware.ts (salidas de nvidia-smi y valores inventados; no miden GPU ni Windows reales). |
@@ -818,7 +820,6 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/seguridad-modelos.test.ts` | [sintético] Revisión de seguridad de lectores de cabecera (safetensors/GGUF), hash e inventario: cabeceras maliciosas, |
 | `test/lab/seguridad-paginas.test.ts` | [simulado] Revisión de seguridad de pantallas de sistema/recursos y del informe de calidad: un invitado no ve procesos de |
 | `test/lab/seguridad-recursos.test.ts` | [simulado] Revisión de seguridad de recursos y cola: concesiones que caducan, callbacks que fallan, cancelación durante |
-| `test/lab/seleccion-planificador.test.ts` | Pruebas SIMULADAS (biblioteca y memoria inventadas, sin GPU ni modelos) del planificador conjunto modelo/LoRA/workflow. |
 | `test/lab/sistema-asistente.test.ts` | Configuración → «Servidor del asistente» (solo administración): selector Ollama / OpenAI compatible / personalizado que fija `llmUrl` |
 | `test/lab/trabajos-detener-escrituras.test.ts` | detener() vacía las escrituras de progreso en vuelo: ninguna aterriza en disco después de parar la cola. |
 | `test/lab/transversal-autorizacion.test.ts` | Pruebas TRANSVERSALES de autorización (prioridad 11): cada operación con un actor ajeno responde como "no encontrado" (igual que si no existiera) y el almacén queda IDÉNTICO después (sin efectos secundarios). También pue |

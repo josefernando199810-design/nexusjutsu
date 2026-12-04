@@ -21,7 +21,6 @@ import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
 import type { ContextoEjecutores } from "./ejecutores/index.ts";
 import { crearBuscarPlantilla } from "./ejecutores/plantillas.ts";
 import { fijarClasificadorErrorDisco, liberarComfy } from "./ejecutores/comfy.ts";
-import { restoreQueueOrder } from "../etapas/cola.ts";
 import { crearServicioModelos, type RegistroCatalogo, type ServicioModelos } from "../modelos/servicio.ts";
 import { crearGestorUbicaciones, type DepsGestor, type DepsVigilante, type UbicacionFila } from "../modelos/ubicaciones.ts";
 
@@ -150,12 +149,6 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     gestor: crearGestorUbicaciones({ almacen: almacenes.ubicaciones, ...(opciones.ubicaciones ?? {}) }),
     recursos: tabla<RegistroCatalogo>("recursos"),
     ...(opciones.vigilarUbicaciones ? { vigilante: opciones.vigilarUbicaciones } : {}),
-    // Trabajo al que le toca ahora (misma ordenación que el bucle de la cola): permite el motivo «el disco X no está conectado».
-    trabajoEnTurno: async (tipo) => {
-      const { queued } = restoreQueueOrder((await almacenes.trabajos.list()).map((t) => ({ ...t, status: t.estado === "en-cola" ? "queued" : t.estado })));
-      const t = queued[0] as unknown as TrabajoFila | undefined;
-      return t && t.tipo === tipo ? { parametros: t.parametros } : null;
-    },
   });
   // ComfyUI lee los archivos: un error de disco en su respuesta se reclasifica como «ubicación desconectada» (ver ejecutores/comfy.ts).
   fijarClasificadorErrorDisco((e) => modelosMultidisco.clasificarFallo(e, []));
