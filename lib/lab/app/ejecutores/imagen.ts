@@ -18,10 +18,13 @@ import type { ArchivoSalida, Ejecutor } from "../nucleo/trabajos.ts";
 import type { Resource } from "../../biblioteca/recurso.ts";
 import { encodePNG } from "../../edicion/mascaras.ts";
 import { planificarOutpaint } from "../../edicion/imagen-editar.ts";
-import { PERFILES, normalizarArquitectura, resolucionParaAspecto, type Arquitectura } from "../../edicion/imagen-arquitectura.ts";
+import { PERFILES, esArquitecturaSeparada, normalizarArquitectura, parametrosPorCalidad, refinarArquitectura, resolucionParaAspecto, varianteDeArquitectura, type Arquitectura } from "../../edicion/imagen-arquitectura.ts";
 import { mapearReferencias, type ReferenciaMapeada } from "../../edicion/imagen-crear.ts";
 import { aplicarReferencias, catalogoDesdeEsquema } from "./tecnicas.ts";
 import { planificarSeleccion, type PlanSeleccion } from "../../seleccion/planificador.ts";
+import { compatibilidadLoraImagen, resolverComponentes } from "../../seleccion/componentes-imagen.ts";
+import { plantillaImagen, type ComponentesSeparados } from "../../workflows/plantillas-imagen.ts";
+import { validarGrafoAntesDeEnviar } from "../../motores/validar-workflow.ts";
 import { clienteComfy, type ClienteComfy } from "./comfy.ts";
 import type { ContextoEjecutores } from "./index.ts";
 import { recolectorEstrategia } from "./video.ts";
@@ -202,7 +205,7 @@ const esModeloImagen = (r: Resource) => (r.kind === "checkpoint" || r.kind === "
 const nombreComfy = (r: Resource) => basename(r.physicalPath ?? r.name);
 
 export type ParamsGrafo = {
-  modo: "texto" | "inpaint";
+  modo: "texto" | "inpaint" | "editar";
   checkpoint: string;
   loras: { nombre: string; peso: number }[];
   prompt: string; negativo: string;
@@ -212,10 +215,35 @@ export type ParamsGrafo = {
   prefijo: string;
   /** Referencias @n ya mapeadas a técnicas instaladas (tecnicas.ts) y el nombre con que se suben a ComfyUI. */
   referencias?: { mapeadas: ReferenciaMapeada[]; imagenes: string[]; esquema: Record<string, unknown> | undefined };
+  /**
+   * Bloque I (aditivo): arquitecturas con UNET + text encoder(s) + VAE separados (Z-Image, FLUX.1/2, Qwen-Image…). Si se indican
+   * `arquitectura` y `componentes`, la topología la elige plantillas-imagen.ts; si no hay plantilla verificada se LANZA un Error con el
+   * motivo «arquitectura sin plantilla verificada…». Sin estos campos el grafo es el de siempre (CheckpointLoaderSimple + KSampler).
+   */
+  arquitectura?: Arquitectura;
+  variante?: string | null;
+  componentes?: ComponentesSeparados;
+  editor?: "plus" | "clasico";
 };
+export type GrafoApi = Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+/** Variante de construirGrafoImagen que devuelve también los avisos de la plantilla. Lanza Error si no hay plantilla verificada. */
+export function construirGrafoImagenConAvisos(p: ParamsGrafo): { grafo: GrafoApi; avisos: string[] } {
+  if (p.arquitectura && p.componentes) {
+    if (p.modo === "inpaint") throw new Error(`arquitectura sin plantilla verificada: el inpaint con máscara solo está implementado para checkpoints SD1.5/SDXL, no para ${PERFILES[p.arquitectura].nombre}.`);
+    if (p.referencias?.mapeadas.some((r) => r.estado === "disponible")) throw new Error(`arquitectura sin plantilla verificada: las referencias @n (IP-Adapter) solo funcionan con SD1.5/SDXL, no con ${PERFILES[p.arquitectura].nombre}.`);
+    const r = plantillaImagen({ arquitectura: p.arquitectura, variante: p.variante ?? null, modo: p.modo === "editar" ? "editar" : "texto", componentes: p.componentes, loras: p.loras, prompt: p.prompt, negativo: p.negativo, semilla: p.semilla, pasos: p.pasos, cfg: p.cfg, ancho: p.ancho, alto: p.alto, imagen: p.imagen, editor: p.editor, prefijo: p.prefijo });
+    if (!r.ok) throw new Error(r.motivo);
+    return { grafo: r.grafo, avisos: r.avisos };
+  }
+  if (p.modo === "editar") throw new Error("arquitectura sin plantilla verificada: la edición por instrucción necesita una arquitectura con cargadores separados (Qwen-Image Edit).");
+  return { grafo: construirGrafoCheckpoint(p), avisos: [] };
+}
 /** Grafo ComfyUI en formato API con nodos del núcleo. Puro: no habla con ComfyUI. */
-export function construirGrafoImagen(p: ParamsGrafo): Record<string, { class_type: string; inputs: Record<string, unknown> }> {
-  const g: Record<string, { class_type: string; inputs: Record<string, unknown> }> = {};
+export function construirGrafoImagen(p: ParamsGrafo): GrafoApi {
+  return construirGrafoImagenConAvisos(p).grafo;
+}
+function construirGrafoCheckpoint(p: ParamsGrafo): GrafoApi {
+  const g: GrafoApi = {};
   g.ckpt = { class_type: "CheckpointLoaderSimple", inputs: { ckpt_name: p.checkpoint } };
   let modelo: [string, number] = ["ckpt", 0], clip: [string, number] = ["ckpt", 1];
   p.loras.forEach((l, i) => {
@@ -318,16 +346,68 @@ async function vramLibre(c: ContextoEjecutores): Promise<number | null> {
   if (e.comfy.ok) { const v = e.comfy.dispositivos.map((d) => d.vramLibreMB).find((x): x is number => typeof x === "number"); if (v !== undefined) return v; }
   return Array.isArray(e.gpu) && e.gpu.length ? e.gpu[0].vramLibreMB : null;
 }
+/** Arquitectura de un modelo de la biblioteca (por la familia detectada y, para Qwen-Image Edit, el nombre del archivo). */
+export function arquitecturaDeModelo(m: Resource): Arquitectura | null {
+  return refinarArquitectura(normalizarArquitectura(m.architecture), m.name, m.physicalPath ? basename(m.physicalPath) : null);
+}
+/** Los LoRA de otra arquitectura NO se mezclan: se rechazan con motivo (el archivo se conserva). Desconocida = se permite con aviso. */
+function comprobarLoras(modelo: Resource, loras: { r: Resource; peso: number }[]): { nombre: string; peso: number; aviso?: string }[] {
+  const arq = arquitecturaDeModelo(modelo);
+  return loras.map(({ r, peso }) => {
+    if (!arq) return { nombre: nombreComfy(r), peso };
+    const c = compatibilidadLoraImagen(r, arq);
+    if (c.estado === "incompatible") throw new Error(`LoRA incompatible: ${c.motivo}`);
+    return { nombre: nombreComfy(r), peso, ...(c.estado === "desconocida" ? { aviso: c.motivo } : {}) };
+  });
+}
 function resolverModelo(recursos: Resource[], modeloId: string | null, loras: { id: string; peso: number }[], tarea: Parameters<typeof planificarSeleccion>[0]["tarea"], vram: number | null) {
   if (modeloId) {
     const m = recursos.find((r) => r.id === modeloId);
     if (!m || !esModeloImagen(m)) throw new Error("El modelo elegido ya no está instalado en la biblioteca.");
-    const ls = loras.map((l) => { const r = recursos.find((x) => x.id === l.id && x.kind === "lora" && instalado(x)); if (!r) throw new Error("Un LoRA elegido ya no está instalado."); return { nombre: nombreComfy(r), peso: l.peso }; });
+    const ls = comprobarLoras(m, loras.map((l) => { const r = recursos.find((x) => x.id === l.id && x.kind === "lora" && instalado(x)); if (!r) throw new Error("Un LoRA elegido ya no está instalado."); return { r, peso: l.peso }; }));
     return { modelo: m, loras: ls };
   }
   const plan = peticionSeleccion(recursos, tarea, vram, true);
   if (!plan.ok || !plan.modelo) throw new Error(`No hay modelo utilizable: ${plan.bloqueos.join(" ") || "ninguno instalado y compatible."}`);
-  return { modelo: plan.modelo.resource, loras: plan.loras.map((l) => ({ nombre: nombreComfy(l.resource), peso: l.weight })) };
+  return { modelo: plan.modelo.resource, loras: comprobarLoras(plan.modelo.resource, plan.loras.map((l) => ({ r: l.resource, peso: l.weight }))) };
+}
+const PASOS_POR_DEFECTO = 25, CFG_POR_DEFECTO = 7;
+/**
+ * Para arquitecturas con perfil por variante (Z-Image, FLUX, Qwen-Image…): pasos/cfg de la calidad pedida salvo que el usuario haya
+ * escrito valores distintos de los genéricos (25/7), que se respetan y se avisa. Devuelve avisos (p. ej. «sin verificar»).
+ */
+export function parametrosDeMuestreo(arq: Arquitectura | null, variante: string | null, calidad: string, pasos: number, cfg: number): { pasos: number; cfg: number; avisos: string[] } {
+  const perfil = arq ? parametrosPorCalidad(arq, variante, calidad) : null;
+  if (!perfil) return { pasos, cfg, avisos: [] };
+  const avisos: string[] = [];
+  if (!perfil.verificado) avisos.push(`Calidad ${calidad}: ${perfil.pasos} pasos y cfg ${perfil.cfg} SIN verificar en el código de ComfyUI (${perfil.fuente}).`);
+  if (pasos !== PASOS_POR_DEFECTO || cfg !== CFG_POR_DEFECTO) {
+    avisos.push(`Se usan tus valores (${pasos} pasos, cfg ${cfg}) en lugar de los recomendados para ${calidad} (${perfil.pasos} pasos, cfg ${perfil.cfg}).`);
+    return { pasos, cfg, avisos };
+  }
+  return { pasos: perfil.pasos, cfg: perfil.cfg, avisos };
+}
+/** Componentes (text encoder, VAE) de un modelo con cargadores separados, o bloqueo con el motivo exacto. */
+export function prepararSeparados(recursos: Resource[], modelo: Resource): { arq: Arquitectura; variante: string | null; componentes: ComponentesSeparados; avisos: string[] } | null {
+  const arq = arquitecturaDeModelo(modelo);
+  if (!arq) return null;
+  const separado = esArquitecturaSeparada(arq) || (arq === "flux" && modelo.kind === "diffusion-image");
+  if (!separado) return null;
+  if (modelo.kind === "checkpoint" && arq !== "flux") throw new Error(`arquitectura sin plantilla verificada: ${PERFILES[arq].nombre} solo tiene plantilla con UNET + text encoder + VAE separados, y «${modelo.name}» es un checkpoint todo en uno.`);
+  if (modelo.kind === "checkpoint") return null; // FLUX.1 todo en uno: se mantiene el camino de siempre
+  const variante = varianteDeArquitectura(arq, modelo.name, modelo.physicalPath ? basename(modelo.physicalPath) : null);
+  const r = resolverComponentes(recursos, modelo, arq, variante);
+  if (!r.ok) throw new Error(`Tarea bloqueada: ${r.motivos.join(" ")}`);
+  return { arq, variante, componentes: r.componentes, avisos: r.avisos };
+}
+/** Valida el grafo contra el /object_info del motor (si hay) antes de enviarlo; lanza Error con los motivos. `refrescar` vuelve a leer el esquema. */
+async function validarAntesDeEnviar(c: ContextoEjecutores, grafo: GrafoApi, refrescar: boolean): Promise<void> {
+  const motor = c.motor();
+  if (refrescar) await motor.estado(true);
+  const esquema = typeof motor.esquema === "function" ? motor.esquema() : undefined;
+  if (!esquema) return; // sin /object_info no se puede comparar con los nodos instalados (la estructura la comprueba ComfyUI al encolar)
+  const v = validarGrafoAntesDeEnviar(grafo, esquema);
+  if (!v.ok) throw new Error(`El grafo no es válido para tu ComfyUI y no se envía: ${v.errores.slice(0, 5).join(" ")}`);
 }
 const extMime = (mime: string) => (mime === "image/jpeg" ? "jpg" : mime === "image/webp" ? "webp" : "png");
 
@@ -369,14 +449,20 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
       const { modelo, loras } = resolverModelo(recursos, p.modeloId, p.loras, tarea, await vramLibre(c));
       let ancho = p.ancho, alto = p.alto;
       if (ancho === null || alto === null) {
-        const arq = normalizarArquitectura(modelo.architecture);
+        const arq = arquitecturaDeModelo(modelo);
         if (!arq) throw new Error(`No se reconoce la arquitectura del modelo (${modelo.architecture ?? "sin dato"}); indica ancho y alto.`);
         const r = resolucionParaAspecto(arq, p.aspecto);
         if ("error" in r) throw new Error(r.error);
         ancho = r.width; alto = r.height;
       }
-      const arq: Arquitectura | null = normalizarArquitectura(modelo.architecture);
-      const negativo = arq && !PERFILES[arq].usaNegativo ? "" : p.negativo || (arq ? PERFILES[arq].negativoPorDefecto : "");
+      const arq: Arquitectura | null = arquitecturaDeModelo(modelo);
+      // Bloque I: arquitecturas con UNET + text encoder(s) + VAE separados. Si falta un componente la tarea se BLOQUEA con el motivo.
+      const sep = prepararSeparados(recursos, modelo);
+      const muestreo = sep ? parametrosDeMuestreo(sep.arq, sep.variante, p.calidad, p.pasos, p.cfg) : { pasos: p.pasos, cfg: p.cfg, avisos: [] as string[] };
+      const avisosModelo = [...(sep?.avisos ?? []), ...muestreo.avisos, ...loras.flatMap((l) => ("aviso" in l && l.aviso ? [l.aviso] : []))];
+      const perfilVariante = arq && sep?.variante ? PERFILES[arq].variantes?.[sep.variante] : undefined;
+      const usaNegativo = perfilVariante ? perfilVariante.usaNegativo : arq ? PERFILES[arq].usaNegativo : true;
+      const negativo = arq && !usaNegativo ? "" : p.negativo || (perfilVariante ? perfilVariante.negativoPorDefecto : arq ? PERFILES[arq].negativoPorDefecto : "");
       const salidas: ArchivoSalida[] = [];
       const memoria = recolectorEstrategia(ctx); // estrategia de memoria del reintento tras OOM (solo si la hubo)
       const api = cliente(a.comfyUrl);
@@ -408,7 +494,8 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
       const prompt = p.prompt.replace(/@\d{1,2}\b/g, "").replace(/\s{2,}/g, " ").trim();
       for (const [i, semilla] of p.semillas.entries()) {
         if (ctx.senal.aborted) throw new Error("cancelado");
-        const grafo = construirGrafoImagen({ modo: "texto", checkpoint: nombreComfy(modelo), loras, prompt, negativo, semilla, pasos: p.pasos, cfg: p.cfg, denoise: 1, ancho, alto, prefijo: `nexus-lab/variante-${i + 1}`, referencias });
+        const grafo = construirGrafoImagen({ modo: "texto", checkpoint: nombreComfy(modelo), loras, prompt, negativo, semilla, pasos: muestreo.pasos, cfg: muestreo.cfg, denoise: 1, ancho, alto, prefijo: `nexus-lab/variante-${i + 1}`, referencias, ...(sep ? { arquitectura: sep.arq, variante: sep.variante, componentes: sep.componentes } : {}) });
+        await validarAntesDeEnviar(c, grafo, !!sep);
         const res = await api.ejecutar(grafo, memoria.opciones({ senal: ctx.senal, entradas, progreso: (f, etapa) => ctx.progreso(f === null ? null : (i + f) / p.semillas.length, etapa ? `Variante ${i + 1}/${p.semillas.length}: ${etapa}` : `Variante ${i + 1}/${p.semillas.length}`) }));
         const imagenes = res.filter((r) => r.mime.startsWith("image/"));
         if (!imagenes.length) throw new Error("ComfyUI no devolvió ninguna imagen.");
@@ -421,6 +508,12 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
       if (avisos.length) {
         const nombre = "referencias-no-usadas.txt";
         const texto = avisos.join("\n") + "\n";
+        await writeFile(join(ctx.dir, nombre), texto);
+        salidas.push({ nombre, mime: "text/plain", bytes: Buffer.byteLength(texto) });
+      }
+      if (avisosModelo.length) {
+        const nombre = "avisos-modelo.txt";
+        const texto = avisosModelo.join("\n") + "\n";
         await writeFile(join(ctx.dir, nombre), texto);
         salidas.push({ nombre, mime: "text/plain", bytes: Buffer.byteLength(texto) });
       }
@@ -449,7 +542,7 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
         await ffmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", `file:${base}`, "-frames:v", "1", `file:${lienzo}`], ctx.senal);
         await ffmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", `file:${origen}`, "-vf", `scale=${d.w}:${d.h},format=gray`, "-frames:v", "1", `file:${mascara}`], ctx.senal);
       } else {
-        const arq = normalizarArquitectura(modelo.architecture);
+        const arq = arquitecturaDeModelo(modelo);
         if (!arq) throw new Error(`No se reconoce la arquitectura del modelo (${modelo.architecture ?? "sin dato"}).`);
         const plan = planificarOutpaint(d.w, d.h, p.ampliacion!, arq);
         if ("error" in plan) throw new Error(plan.error);
@@ -457,10 +550,12 @@ export function ejecutoresImagen(c: ContextoEjecutores, deps: { cliente?: (url: 
         await ffmpeg(["-hide_banner", "-loglevel", "error", "-nostdin", "-y", "-i", `file:${base}`, "-vf", `pad=${dl.w}:${dl.h}:${plan.origen.x}:${plan.origen.y}:color=gray,format=rgb24`, "-frames:v", "1", `file:${lienzo}`], ctx.senal);
         await writeFile(mascara, encodePNG(plan.mascara));
       }
-      const arq = normalizarArquitectura(modelo.architecture);
+      const arq = arquitecturaDeModelo(modelo);
+      if (prepararSeparados(recursos, modelo)) throw new Error(`arquitectura sin plantilla verificada: el inpaint/outpaint con máscara solo está implementado para checkpoints SD1.5/SDXL, no para ${PERFILES[arq!].nombre}.`);
       const negativo = arq && !PERFILES[arq].usaNegativo ? "" : p.negativo || (arq ? PERFILES[arq].negativoPorDefecto : "");
       const grafo = construirGrafoImagen({ modo: "inpaint", checkpoint: nombreComfy(modelo), loras, prompt: p.prompt, negativo, semilla: p.semilla, pasos: p.pasos, cfg: p.cfg, denoise: p.fuerza, ancho: dl.w, alto: dl.h, imagen: "entrada.png", mascara: "mascara.png", prefijo: `nexus-lab/${p.modo}` });
       const memoria = recolectorEstrategia(ctx);
+      await validarAntesDeEnviar(c, grafo, false);
       const res = await cliente(a.comfyUrl).ejecutar(grafo, memoria.opciones({
         senal: ctx.senal, progreso: (f, etapa) => ctx.progreso(f === null ? null : 0.1 + f * 0.8, etapa),
         entradas: [{ nombre: "entrada.png", ruta: lienzo }, { nombre: "mascara.png", ruta: mascara }],

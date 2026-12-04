@@ -362,6 +362,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/investigacion/PLAN_DESCARGAS.md` | Documento: Plan de descargas de modelos — Nexusjutsu (imagen y vídeo locales) |
 | `docs/lab/MAPA_TRABAJO_NUBE.md` | Documento: Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17) |
 | `docs/lab/motion/doodle-muestra.png` | Fotograma de muestra real del estilo Doodle 2D (T48) |
+| `docs/lab/motores/CATALOGO_MOTORES_NODOS.md` | Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: referencia técnica (Bloque I) |
 | `docs/lab/paquete/crear-paquete-acumulativo.sh` | Crea el paquete ACUMULATIVO: todos los avances del laboratorio desde su comienzo (commit f3896ce del repositorio, el último que comparten la nube y Codex) hasta HEAD. Salida: .export/nexusjutsu-lab-acumulado.tgz (excluid |
 | `docs/lab/paquete/crear-paquete-incremental.sh` | Crea el paquete incremental de recuperación: SOLO los commits posteriores a la etiqueta local `base-relevo-32` (los 32 commits que Codex ya recibió). Salida: .export/nexusjutsu-lab-incremental.tgz (excluida de git). |
 | `docs/lab/paquete/crear-respaldo-completo.sh` | Respaldo COMPLETO y recuperable de Nexusjutsu (no incremental): código de la rama, historial Git entero en un bundle verificable (todas las ramas y etiquetas), parches acumulados desde f3896ce, la rama WIP, documentación |
@@ -650,6 +651,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/modelos/descargas.ts` | PROTECCIÓN CONTRA DESCARGAS DUPLICADAS entre todas las ubicaciones (también las desconectadas, con aviso) y BLOQUEO de |
 | `lib/lab/modelos/desconexion.ts` | DESCONEXIÓN DE DISCO durante o antes de un trabajo: clasificación de errores y guardia de modelos para los ejecutores. |
 | `lib/lab/modelos/estado-modelo.ts` | ESTADO DE UN MODELO respecto a su ubicación y su integridad, y RESOLUCIÓN de un modelo a un archivo concreto: |
+| `lib/lab/modelos/firmas-familias.ts` | Bloque I (prioridad 3) — Reconocimiento de FAMILIAS de modelos de imagen por claves y formas de tensores REALES de las |
 | `lib/lab/modelos/firmas.ts` | Firmas de familias de modelos: tabla INTEGRADA + firmas del USUARIO (archivo JSON en la carpeta de datos, validado de |
 | `lib/lab/modelos/gestor-descargas.ts` | GESTOR DE DESCARGA DE MODELOS del laboratorio (descargas con red, multidisco, con consentimiento explícito). |
 | `lib/lab/modelos/hash.ts` | Huellas de archivos de modelo: SHA-256 completo en streaming (con progreso y cancelación), hash rápido PARCIAL (solo pista de duplicado, nunca identidad) y AutoV2 de Civitai (10 primeros caracteres del SHA-256, sin red). |
@@ -700,6 +702,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motores/lightx2v-cliente.ts` | Cliente HTTP mínimo para el servidor local de LightX2V. Qué hace: comprobar disponibilidad, enviar tarea, consultar estado, cancelar y listar resultados, con `fetch` inyectado, tiempo máximo y SOLO hosts loopback (127.0. |
 | `lib/lab/motores/registro-gestor.ts` | Registro de los motores de la canalización en el gestor de recursos (Fase 5, recursos). |
 | `lib/lab/motores/selector.ts` | Selector de motor (función pura y determinista). Qué hace: dada una tarea, los motores declarados y el contexto medido (VRAM/RAM libres, SO, GPU, disponibilidad real), filtra por operación, modelo, LoRA, formato, recurso |
+| `lib/lab/motores/validar-workflow.ts` | Bloque I (prioridad 3) — Validación de un grafo de ComfyUI (formato API) contra el /object_info REAL antes de enviarlo. |
 | `lib/lab/progreso/eta.ts` | Progreso real (Fase 5.7): estimador de ETA por etapa y fragmento basado en mediciones. Qué hace: registra muestras (pasos completados / tiempo activo), mantiene un historial de duraciones por (herramienta, modelo, resolu |
 | `lib/lab/prompts/adaptador.ts` | Adaptador de modelo de lenguaje LOCAL para "Creación de prompts" (Fase 7). Qué hace: habla con servidores locales con API compatible OpenAI (llama.cpp server, Ollama /v1, LM Studio): streaming SSE, cancelación con AbortS |
 | `lib/lab/prompts/asistente.ts` | Turno completo del asistente local de "Creación de prompts" (Fase 7, prioridad 3). Qué hace: une las piezas ya existentes en un solo flujo por turno: mensaje del usuario → mensaje del asistente en "generando" (persistido |
@@ -724,6 +727,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/recursos/sensores.ts` | Supervisión de sensores y recursos (panel /recursos). |
 | `lib/lab/recursos/snapshot.ts` | Instantánea de memoria del equipo (Fase 5.1). Qué hace: separa SIN mezclar RAM del sistema y VRAM de la GPU (sufijos RamMB / VramMB), redondea la RAM utilizable que informa el SO a la clase instalada (31,1 GB -> 32), int |
 | `lib/lab/recursos/vigilancia.ts` | Vigilancia periódica del gestor de motores (Fase 5, recursos). |
+| `lib/lab/seleccion/componentes-imagen.ts` | Bloque I (prioridad 3) — Componentes de un modelo de imagen con cargadores separados y compatibilidad LoRA↔base. |
 | `lib/lab/seleccion/planificador.ts` | Selección automática conjunta de modelo base, LoRA y workflow para una tarea (prioridad 2, fases 5/6). Qué hace: una función PURA y determinista que, con la biblioteca de recursos, los workflows con su historial y la mem |
 | `lib/lab/video/ffmpeg.ts` | Constructores de argumentos de ffmpeg/ffprobe (siempre arrays, nunca cadenas de shell) y verificación de uniones. Ejecutor inyectable. Integración: reutilizar el ejecutor/binarios que ya resuelva Nexusjutsu (ruta de ffmp |
 | `lib/lab/video/fragmentos.ts` | Fragmentación de vídeo (Fase 5.6, base de la fase 12). Qué hace: planifica segmentos de vídeo con solapamiento para modelos que exigen nº de fotogramas 4k+1 (Wan: 81, 49...), define la referencia de continuidad de cada s |
@@ -739,6 +743,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/workflows/biblioteca.ts` | Biblioteca de workflows (Fase 6.8): almacenamiento versionado, deduplicación por hash canónico, búsqueda, clasificación y permisos. Qué hace: importa workflows (esta capa NUNCA los ejecuta ni instala nodos; la aplicación |
 | `lib/lab/workflows/convertir.ts` | Conversión de workflows de ComfyUI del formato VISUAL (el que guarda la interfaz: nodes[]/links[]) al formato API ({id: {class_type, inputs}}), que es el que acepta POST /prompt. Qué hace (como graphToPrompt de la interf |
 | `lib/lab/workflows/formato.ts` | Detección de formato y lectura segura de workflows JSON de ComfyUI (Fase 6.8). Qué hace: distingue "visual" (nodes[]/links[]), "api" ({id:{class_type,inputs}}) o "desconocido", y parsea JSON no fiable con límites (bytes, |
+| `lib/lab/workflows/plantillas-imagen.ts` | Bloque I (prioridad 3) — Plantillas de grafo ComfyUI (formato API) por ARQUITECTURA de imagen con cargadores separados. |
 | `lib/lab/workflows/validar.ts` | Validación estructural de workflows contra un esquema con la forma de GET /object_info de ComfyUI (Fase 6.8). Qué hace: nodos desconocidos (dependencia faltante; NO se instala nada), entradas requeridas, enlaces rotos o |
 | `lib/library/generations.ts` | Archivo de ts |
 | `lib/library/projects.ts` | Archivo de ts |
@@ -959,11 +964,13 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
 | `test/lab/etapas-invalidacion.test.ts` | Invalidación selectiva de etapas al reanudar (lib/lab/etapas/reanudar.ts + ejecutar.ts). |
 | `test/lab/etapas.test.ts` | Pruebas simuladas (directorio temporal, motor doble) de la recuperación de etapas. No usan GPU ni ComfyUI. |
+| `test/lab/firmas-familias.test.ts` | Bloque I — reconocimiento de familias de imagen por claves reales de tensores (ComfyUI d57b9d0, model_detection.py / sd.py). |
 | `test/lab/fixtures/buscador/civitai-modelos.segun-documentacion.json` | Datos/configuración JSON |
 | `test/lab/fixtures/buscador/comfy-nodos.segun-documentacion.json` | Datos/configuración JSON |
 | `test/lab/fixtures/buscador/hf-detalle-blobs.segun-documentacion.json` | Datos/configuración JSON |
 | `test/lab/fixtures/buscador/hf-lista.segun-documentacion.json` | Datos/configuración JSON |
 | `test/lab/fixtures/buscador/LEEME.md` | Fixtures del buscador (contratos de API) |
+| `test/lab/fixtures/object-info/comfyui-d57b9d0-imagen.json` | Datos/configuración JSON |
 | `test/lab/genjutsu-esqueletos.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/esqueletos.ts (puro; sin modelos de pose). |
 | `test/lab/genjutsu-etapas.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/etapas.ts (grafo de 16 etapas, claves e invalidación). No se ejecuta ningún motor. |
 | `test/lab/genjutsu-personajes.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/personajes.ts (sin vídeo ni modelos). |
@@ -971,10 +978,12 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/genjutsu-seguimiento.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/seguimiento.ts: detecciones sintéticas (no hay detector ni SAM 2 aquí). |
 | `test/lab/gestor-recursos-app.test.ts` | [SIMULADO + servidor REAL en 127.0.0.1] Gestor de recursos integrado en los servicios y la cola de la aplicación de laboratorio. |
 | `test/lab/gestor-recursos.test.ts` | [SIMULADO] Gestor de recursos de motores (lib/lab/recursos/motores.ts): motores falsos que registran cargas, liberaciones y |
+| `test/lab/imagen-arquitecturas.test.ts` | Bloque I — modelos de imagen por arquitectura (Z-Image, FLUX.1/2, Qwen-Image/Edit, SDXL, SD1.5): perfiles, grafos por arquitectura, |
 | `test/lab/importador.test.ts` | Pruebas del importador (Fase 6.1-6.3). Archivos SINTÉTICOS en directorios temporales: las cabeceras imitan claves representativas, no son modelos reales (resultados simulados). |
 | `test/lab/integracion-funciones.test.ts` | Integración de funciones conectadas en servicios.ts: buscador de recursos → gestor de descargas, menú (Buscar recursos / Carpetas |
 | `test/lab/interfaz-menu.test.ts` | Archivo de ts |
 | `test/lab/largos.test.ts` | Fase 12. Pruebas puras/simuladas de planificación, calidades y reanudación + una prueba REAL con ffmpeg en CPU (12 s sintéticos). Los 5 minutos NO están verificados. |
+| `test/lab/lightx2v-api.test.ts` | Bloque I — LightX2V: rutas y argumentos de arranque contrastados con ModelTC/LightX2V commit 0e5e721 (código leído, no ejecutado). |
 | `test/lab/limpieza.test.ts` | Pruebas de mantenimiento/limpieza.ts sobre un ÁRBOL REAL en disco con todo lo protegido: solo cae lo permitido, nada fuera de las |
 | `test/lab/modelos-ayuda.ts` | Ayudas SINTÉTICAS para las pruebas de lib/lab/modelos: crean archivos pequeños (o dispersos) en un directorio temporal. |
 | `test/lab/modelos-cabeceras.test.ts` | Pruebas SINTÉTICAS de cabeceras.ts (archivos pequeños generados en un directorio temporal). |
@@ -1044,6 +1053,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/transversal-rutas.test.ts` | Pruebas TRANSVERSALES de rutas (prioridad 11): traversal, rutas absolutas, separadores Windows, unidades, UNC, NUL, Unicode raro y enlaces simbólicos REALES en un directorio temporal, contra cada función del laboratorio |
 | `test/lab/union-completa.test.ts` | [real: ffmpeg] Etapa 13 «unión» completa (continuidad/union-completa.ts) sobre clips sintéticos (lavfi): fps distintos, un fragmento |
 | `test/lab/union-etapa13.test.ts` | [real: ffmpeg] Etapa 13 «unión» como manejador real del ejecutor de etapas y etapa 16 «exportación» a partir de su salida. |
+| `test/lab/validar-workflow.test.ts` | Bloque I — validador de grafos contra un /object_info (FALSO, construido de los INPUT_TYPES de ComfyUI d57b9d0). Pruebas SIMULADAS. |
 | `test/lab/video-ffmpeg.test.ts` | Pruebas de constructores de argumentos (puras/simuladas) y prueba "real local, CPU" con ffmpeg. |
 | `test/lab/video-fragmentos.test.ts` | Pruebas puras (simuladas, sin ffmpeg) del planificador de fragmentos. |
 | `test/lab/worker_robustez.test.ts` | Pruebas SIMULADAS de robustez de Nexus Worker (Fase 17): respuestas firmadas, rotación, persistencia, límites. Worker SIMULADO en 127.0.0.1 (no ejecuta modelos, sin GPU, sin red real, sin Windows). |

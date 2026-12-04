@@ -717,3 +717,34 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** pantallas y demo verificadas realmente en Linux (Chromium); motores de IA, GPU y Windows pendientes (guía Codex, pasos 26–35).
 - **Commit:** ver `git log --grep "T50"`.
 - **Siguiente tarea exacta:** en el PC (Codex), `GUIA_DEFINITIVA_CODEX.md` desde el paso 1; las nuevas validaciones son los pasos 30–35.
+
+### T51 · 2026-12-04 · Modelos de imagen por arquitectura, componentes separados, validador de grafos y catálogo de motores/nodos
+- **Objetivo:** encargo «Cierre definitivo…», punto 7. Usar Z-Image, FLUX.1, FLUX.2 Klein, Qwen-Image/Edit, SDXL y SD1.5 sin conectar nada a mano y sin mezclar arquitecturas.
+- **Archivos nuevos:**
+  - `lib/lab/modelos/firmas-familias.ts`: familias reconocidas por claves y formas de tensores, según ComfyUI `d57b9d0` y el mapa GGUF de ComfyUI-GGUF `6ea2651`.
+  - `lib/lab/workflows/plantillas-imagen.ts`: grafo por arquitectura con cargadores separados.
+  - `lib/lab/seleccion/componentes-imagen.ts`: text encoder y VAE desde la biblioteca multicarpeta; compatibilidad LoRA↔base.
+  - `lib/lab/motores/validar-workflow.ts`: `validarGrafoAntesDeEnviar` contra `/object_info`.
+  - `test/lab/fixtures/object-info/comfyui-d57b9d0-imagen.json`.
+  - Pruebas `imagen-arquitecturas` (28), `firmas-familias`, `validar-workflow` y `lightx2v-api`.
+  - `docs/lab/motores/CATALOGO_MOTORES_NODOS.md`.
+- **Archivos modificados:**
+  - `lib/lab/edicion/imagen-arquitectura.ts` (aditivo: zimage, flux2, qwen-image, qwen-image-edit).
+  - `lib/lab/app/ejecutores/imagen.ts`: el grafo sd15/sdxl queda idéntico, con prueba de regresión.
+  - `lib/lab/workflows/validar.ts`.
+  - `lib/lab/motores/lightx2v-cliente.ts`: rutas y flags contrastados con ModelTC/LightX2V `0e5e721`.
+- **Reglas:**
+  - Si falta el encoder: bloqueada con «falta el text encoder X»; nunca se sustituye por otro de otra familia.
+  - LoRA de otra arquitectura: rechazada; el archivo nunca se modifica.
+  - Sin plantilla verificada: bloqueada con «arquitectura sin plantilla verificada». Afecta a la edición de Klein, al inpaint con las arquitecturas nuevas, a FLUX.2 en GGUF y a SD3.
+- **Pruebas:**
+  - Agente: 257/257 en las suites afectadas.
+  - Coordinador: 59/59 (nuevas + `app-imagen*`).
+- **Estado real:** verificado mediante simulación con un `/object_info` falso hecho a partir de los `INPUT_TYPES` reales.
+- **Requiere el PC:**
+  - `/object_info` real de su ComfyUI.
+  - Una generación por arquitectura.
+  - Pasos de Klein destilado y FLUX.1 schnell, y resoluciones de Qwen-Image.
+  - LightX2V real.
+  - Pasos 1–8 de la sección «PC» del catálogo.
+- **Commit:** ver `git log --grep "T51"`.
