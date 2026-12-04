@@ -12,46 +12,40 @@ de IA real (ComfyUI, LightX2V, Ollama con modelos, Whisper, GPU) existe en la nu
 
 ## 1. GENJUTSU: las 16 etapas (`lib/lab/genjutsu/etapas.ts`, `ETAPAS`)
 
-El encargo habla de «13 etapas». El código define **16**: la 13 es «unión». La app ejecuta las etapas en
-`lib/lab/app/ejecutores/video.ts` (≈ l. 577–582), mediante `ejecutarEtapasGenjutsu(…, { video, senal, continuarIndependientes })`.
-**No pasa `motorFragmentos` ni manejadores de GPU.** `grep motorFragmentos lib/lab/app` solo encuentra la firma en
-`genjutsu-etapas.ts`. Las etapas son artefactos adicionales tras la plantilla de ComfyUI del trabajo. Una etapa sin
-manejador queda **bloqueada**, nunca simulada (`lib/lab/etapas/ejecutar.ts`).
+> Actualizado tras el encargo «Cierre definitivo» (bloque G, ficha T56). Detalle: `docs/lab/genjutsu/ETAPAS_IMPLEMENTACION.md`.
+
+Las **16 etapas tienen manejador** y la app pasa `comfy` y `motorFragmentos` desde `lib/lab/app/ejecutores/video.ts`. Todo grafo
+de ComfyUI se valida contra el `/object_info` del ComfyUI conectado antes de enviarse. Un nodo o modelo ausente bloquea la etapa
+con un motivo legible. Sin ComfyUI, la etapa queda bloqueada con «No hay motor disponible»; nunca se simula.
 
 | # | Etapa | Manejador | Estado |
 | --- | --- | --- | --- |
-| 1 | analisis_escena | `etapas/manejadores-ffmpeg.ts` (ffprobe + cortes) | ✅ ffmpeg real (T17) |
-| 2 | seguimiento_personajes | — (algoritmo `genjutsu/seguimiento.ts` sin manejador) | ✗ manejador · 🎮 |
-| 3 | extraccion_pose | — (DWPose/AP-10K; detectores por anatomía declarados en T36) | ✗ manejador · 🎮 |
-| 4 | profundidad_camara | — (Depth Anything V2) | ✗ manejador · 🎮 |
-| 5 | mascaras | — (SAM 2) | ✗ manejador · 🎮 |
-| 6 | audio | `etapas/manejadores-ffmpeg.ts` (`audio.wav`) | ✅ ffmpeg real (T17) |
-| 7 | instrucciones | — (texto/CPU; el plan lo deja sin implementar) | ✗ |
-| 8 | preparacion | — (ffmpeg + ComfyUI) | ✗ manejador · 🎮 |
-| 9 | movimiento | — (Wan/VACE); la 10 lee `movimiento.mp4` pero nadie lo produce | ✗ manejador · 🎮 |
-| 10 | fragmentos | `etapas/manejadores-fragmentos.ts` con motor **inyectado**; sin motor → `EtapaBloqueada` | 🧪 (motor simulado, T40) · 🎮 falta la plantilla `fragmento` de ComfyUI/LightX2V y el cableado en `video.ts` |
-| 11 | continuidad | `etapas/manejadores-fragmentos.ts` (costura, color, referencias con ffmpeg) | ✅ ffmpeg real en prueba · en la app sin entrada (depende de la 10) |
-| 12 | sincronia_labial | — (LatentSync/InfiniteTalk) | ✗ manejador · 🎮 |
-| 13 | union | `etapas/manejadores-ffmpeg.ts` (`unirFragmentos`) | ✅ ffmpeg real (T35) · en la app depende de la 11 |
-| 14 | interpolacion | — (adaptador RIFE en `motores/adaptadores/comfyui.ts`, **sin conectar**) | ◐ contrato · 🎮 |
-| 15 | restauracion | — (adaptador SeedVR2, **sin conectar**) | ◐ contrato · 🎮 |
-| 16 | exportacion | `etapas/manejadores-ffmpeg.ts` (`final.mp4` + `informe.json`) | ✅ ffmpeg real en `etapas-ejecutar.test.ts` · en la app bloqueada por dependencia |
+| 1 | analisis_escena | `manejadores-ffmpeg.ts` | ✅ ffmpeg real |
+| 2 | seguimiento_personajes | `manejadores-comfy.ts` (SAM 2 por personaje + `seguimiento.ts`) | ✅ CPU · 🧪 SAM 2 · 🎮 |
+| 3 | extraccion_pose | `manejadores-comfy.ts` (DWPose / AnimalPose / flujo según anatomía de destino) | ✅ CPU · 🧪 nodos · 🎮 |
+| 4 | profundidad_camara | `manejadores-comfy.ts` (Depth Anything V2); cámara no estimada (declarado) | 🧪 · 🎮 |
+| 5 | mascaras | CPU (ffmpeg) | ✅ |
+| 6 | audio | `manejadores-ffmpeg.ts` | ✅ |
+| 7 | instrucciones | `manejadores-instrucciones.ts` (determinista + refinado opcional) | ✅ |
+| 8 | preparacion | CPU (ffmpeg) | ✅ |
+| 9 | movimiento | CPU (ffmpeg) | ✅ |
+| 10 | fragmentos | `manejadores-fragmentos.ts` + `fragmento-comfy.ts` (Wan 2.1 VACE) | ✅ continuidad/recorte · 🧪 VACE · 🎮 |
+| 11 | continuidad | `manejadores-fragmentos.ts` | ✅ |
+| 12 | sincronia_labial | `manejadores-comfy.ts` (LatentSync) | 🧪 · 🎮 |
+| 13 | union | `manejadores-ffmpeg.ts` | ✅ ahora alcanzable en la app |
+| 14 | interpolacion | `manejadores-comfy.ts` (RIFE VFI) | 🧪 · 🎮 |
+| 15 | restauracion | `manejadores-comfy.ts` (SeedVR2) | 🧪 · 🎮 |
+| 16 | exportacion | `manejadores-ffmpeg.ts` | ✅ |
 
-**Conclusión honesta.** En la app solo corren de verdad las etapas 1 y 6. En pruebas también se ejecutan con ffmpeg real
-la 11, la 13 y la 16, pero en la app quedan bloqueadas en cadena porque la 10 no tiene motor. **No existe una ejecución
-GENJUTSU de extremo a extremo.** Para tenerla hacen falta en el PC:
-- plantillas `fragmento` de ComfyUI/LightX2V;
-- pasar `motorFragmentos` desde `video.ts`;
-- manejadores reales de las etapas 2–5, 8, 9, 12, 14 y 15.
-
-Las anatomías (humano, cuadrúpedo, ave, serpentiforme, otro) y el modo «máscaras y movimiento» con aviso están planificados
-y probados mediante simulación (T29, T36, T40).
-
-**Correcciones a `COBERTURA_PLAN.md`:**
-- Las etapas 2–5, 7–9, 12, 14 y 15 no están «bloqueadas sin motor»: **no tienen manejador**. Las 14 y 15 tienen un
-  adaptador sin conectar.
-- La etapa 16 sí tiene prueba específica.
-- La etapa 13 está verificada en prueba, no en el flujo de la app.
+**Conclusión honesta:**
+- La ejecución de extremo a extremo de las 16 etapas en la app está **verificada mediante simulación**: ComfyUI falso con esquemas
+  leídos del código oficial, y ffmpeg real en las etapas de CPU (`test/lab/genjutsu-etapas-gpu.test.ts`).
+- Con GPU y modelos reales queda **pendiente**: `test/lab/pc/genjutsu-real.test.ts`, que se ejecuta en el PC con `NX_COMFY_URL`.
+- Límites declarados:
+  - la cámara no se estima;
+  - la transferencia humano→cuadrúpedo es «adaptada»;
+  - solo LatentSync (sin InfiniteTalk);
+  - un único prompt por vídeo.
 
 ## 2. Módulos de `lib/lab/`
 
