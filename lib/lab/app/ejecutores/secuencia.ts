@@ -111,7 +111,7 @@ export function ejecutoresSecuencia(c: ContextoEjecutores, deps: { cliente?: (ur
     o.avisos.push(...plan.notas.filter((n) => /lanczos|reducida/i.test(n)).map((n) => `Escena ${o.escena.orden}: ${n}`));
     const v = await agregarVersion(c.datos, o.sec.ownerId, o.sec.id, o.escena.id, im.datos, {
       calidad: o.calidad, origen: "mejorada", semilla, modelo: o.env.resuelto.modelo.name, loras: o.env.resuelto.loras.map((l) => l.nombre), notas, trabajoId: o.t.id, ancho: plan.ancho, alto: plan.alto,
-    }, (e) => { if (e.estado !== "aprobada") fijarEstado(e, "lista"); });
+    }, (e) => { const m = e.motivo; if (e.estado !== "aprobada") { fijarEstado(e, "lista"); if (m) e.motivo = m; } }); // conserva el aviso de la base
     return v !== null;
   }
 
@@ -122,7 +122,11 @@ export function ejecutoresSecuencia(c: ContextoEjecutores, deps: { cliente?: (ur
       const p = validarParamsImagenes(t.parametros);
       const sec0 = await leer(c.datos, t.ownerId, p.secuenciaId);
       if (!sec0) throw new Error("La secuencia ya no existe.");
-      const objetivos = objetivosGenerar(sec0, p.escenas);
+      const nuevos = objetivosGenerar(sec0, p.escenas);
+      // Reanudación tras un corte ENTRE la base y la mejora: la escena ya está «lista» (versión base de ESTE trabajo) pero no tiene la calidad
+      // pedida; no entra en los objetivos de generar, así que se añade para que se ejecute solo su mejora (nunca se da por hecha en Normal).
+      const faltaMejora = RANGO_CALIDAD[p.calidad] > 0 ? sec0.escenas.filter((e) => e.estado === "lista" && e.trabajoId === t.id && e.versiones.some((v) => v.trabajoId === t.id) && !yaTieneCalidad(e, p.calidad as Calidad) && (!p.escenas || p.escenas.includes(e.id)) && !nuevos.some((x) => x.id === e.id)) : [];
+      const objetivos = [...nuevos, ...faltaMejora].sort((a, b) => a.orden - b.orden);
       if (!objetivos.length) { ctx.progreso(1, "No hay escenas pendientes"); return []; }
       const a = await c.ajustes();
       const api = cliente(a.comfyUrl);
@@ -145,8 +149,20 @@ export function ejecutoresSecuencia(c: ContextoEjecutores, deps: { cliente?: (ur
         if (!sec) throw new Error("La secuencia se eliminó mientras se generaba.");
         const e0 = sec.escenas.find((x) => x.id === objetivo.id);
         if (!e0 || e0.estado === "aprobada") continue; // eliminada o aprobada entretanto: no se toca
-        const yaHecha = e0.estado === "lista" && e0.trabajoId === t.id && e0.versiones.some((v) => v.trabajoId === t.id);
-        if (yaHecha) { hechas++; continue; } // reanudación: lo que ESTE trabajo ya guardó no se repite
+        const tieneBase = e0.estado === "lista" && e0.trabajoId === t.id && e0.versiones.some((v) => v.trabajoId === t.id);
+        if (tieneBase) {
+          // Reanudación: lo que ESTE trabajo ya guardó no se regenera (ni se duplica la versión base). Pero si se pidió Medio/Ultra y la
+          // escena aún no tiene esa calidad (corte entre la base y la mejora), se ejecuta SOLO la mejora: nunca se da por hecho Normal.
+          if (RANGO_CALIDAD[p.calidad] > 0 && !yaTieneCalidad(e0, p.calidad as Calidad)) {
+            const base = i / objetivos.length, parte = 1 / objetivos.length;
+            const etiqueta = `Escena ${e0.orden} de ${sec.escenas.length} (${i + 1}/${objetivos.length})`;
+            ctx.progreso(base, `${etiqueta} · mejora ${p.calidad}`);
+            try {
+              await mejorarEscena({ t, dir: ctx.dir, senal: ctx.senal, env, sec, escena: e0, calidad: p.calidad as "Medio" | "Ultra", api, opciones: memoria.opciones, avisos, progreso: (f, et) => ctx.progreso(f === null ? null : base + parte * f, et ? `${etiqueta} · mejora ${p.calidad}: ${et}` : `${etiqueta} · mejora ${p.calidad}`) });
+            } catch (err) { if (ctx.senal.aborted) throw cancelado(); throw err; } // la base queda guardada: «Reanudar» solo repite la mejora
+          }
+          hechas++; continue;
+        }
         const r1 = await modificar(c.datos, t.ownerId, p.secuenciaId, (s) => {
           const e = s.escenas.find((x) => x.id === objetivo.id)!;
           if (!(e.estado === "generando" && e.trabajoId === t.id)) e.intentos++;
@@ -181,7 +197,12 @@ export function ejecutoresSecuencia(c: ContextoEjecutores, deps: { cliente?: (ur
           for (const n of [...refs.avisos, ...cond.avisos]) avisos.push(`Escena ${escena.orden}: ${n}`);
           const v = await agregarVersion(c.datos, t.ownerId, p.secuenciaId, escena.id, im.datos, {
             calidad: "Normal", origen: baseGrafo ? "transformada" : "generada", semilla, modelo: env.resuelto.modelo.name, loras: env.resuelto.loras.map((l) => l.nombre), notas, trabajoId: t.id, ancho: res.ancho, alto: res.alto,
-          }, (e) => { fijarEstado(e, "lista"); e.trabajoId = t.id; });
+          }, (e) => {
+            fijarEstado(e, "lista"); e.trabajoId = t.id;
+            // Un aviso (referencia que no se pudo usar…) se ve en el estado de la escena de la página, no solo en las notas de la versión.
+            const av = [...refs.avisos, ...cond.avisos].join(" ").slice(0, 400);
+            if (av) e.motivo = av;
+          });
           if (!v) continue; // la eliminaron mientras se generaba: no se guarda nada
           hechas++;
           if (RANGO_CALIDAD[p.calidad] > 0) {

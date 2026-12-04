@@ -105,7 +105,7 @@ export function casoNodeTest(c: ContextoAud, o: OpcionesTest): DefCasoAud {
     async ejecutar(): Promise<ResultadoCasoAud> {
       const faltan: string[] = [];
       for (const a of o.archivos) if (!a.includes("*") && !(await existe(join(c.repo, a)))) faltan.push(a);
-      if (faltan.length) return { items: [item(`${o.id}.archivo`, o.titulo, "no-aplicable", `Falta ${faltan.join(", ")} en este repositorio (se completa con la integración: «T55+ en curso»); no se inventa su resultado.`)] };
+      if (faltan.length) return { items: [item(`${o.id}.archivo`, o.titulo, "no-aplicable", `Falta ${faltan.join(", ")} en este repositorio (archivo ausente → no aplicable); no se inventa su resultado.`)] };
       const r = await c.ejecutar("node", ["--test", "--experimental-strip-types", "--no-warnings", ...o.archivos], { cwd: c.repo, timeoutMs: o.timeoutMs ?? 40 * 60_000, env: { ...envMotores(c), ...(o.env ?? {}) }, eco: true });
       const texto = `${r.stdout}\n${r.stderr}`;
       const oom = (texto.match(RE_OOM) ?? []).length;
@@ -330,7 +330,7 @@ const fase9 = (c: ContextoAud): DefFaseAud => ({ num: 9, id: "secuencia", titulo
 const fase10 = (c: ContextoAud): DefFaseAud => ({ num: 10, id: "video", titulo: "Vídeo", casos: () => [casoNodeTest(c, { id: "video-real", titulo: "Vídeo por la app real (datos de prueba generados con ffmpeg)", archivos: ["test/lab/pc/video-real.test.ts"], motor: true, timeoutMs: 120 * 60_000 })] });
 const fase11 = (c: ContextoAud): DefFaseAud => ({ num: 11, id: "genjutsu", titulo: "GENJUTSU", casos: () => [
   casoNodeTest(c, { id: "genjutsu-workflows", titulo: "Workflows de lib/lab/genjutsu/workflows frente a /object_info real", archivos: ["test/lab/pc/genjutsu-workflows.test.ts"], motor: true }),
-  casoNodeTest(c, { id: "genjutsu-real", titulo: "GENJUTSU extremo a extremo (test/lab/pc/genjutsu-real.test.ts, T55+ en curso)", archivos: ["test/lab/pc/genjutsu-real.test.ts"], motor: true, timeoutMs: 180 * 60_000 }),
+  casoNodeTest(c, { id: "genjutsu-real", titulo: "GENJUTSU extremo a extremo (test/lab/pc/genjutsu-real.test.ts)", archivos: ["test/lab/pc/genjutsu-real.test.ts"], motor: true, timeoutMs: 180 * 60_000 }),
 ] });
 const fase12 = (c: ContextoAud): DefFaseAud => ({ num: 12, id: "motion", titulo: "Motion / Doodle", casos: () => [casoNodeTest(c, { id: "motion-real", titulo: "Motion graphics y Doodle por la app real", archivos: ["test/lab/pc/motion-real.test.ts"], motor: true, timeoutMs: 90 * 60_000 })] });
 const fase13 = (c: ContextoAud): DefFaseAud => ({ num: 13, id: "recursos-estabilidad", titulo: "Recursos y estabilidad", casos: () => [casoNodeTest(c, { id: "recursos-real", titulo: "Liberación real de VRAM medida con nvidia-smi y gestor con inactividad corta", archivos: ["test/lab/pc/recursos-real.test.ts"], motor: true })] });

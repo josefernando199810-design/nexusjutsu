@@ -3,7 +3,7 @@
 // Árboles sintéticos reales en directorios temporales; cada directorio hace de «unidad» (raizUnidad = la propia ubicación).
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, utimes, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { CacheHash } from "../../lib/lab/auditoria-modelos/cache-hash.ts";
@@ -113,6 +113,7 @@ async function crearArbol(): Promise<Arbol> {
   await escribirSd15(join(U2, "sd15-mejor.safetensors"), "m"); await escribirSd15(join(U2, "sd15-peor.safetensors"), "p"); await escribirSd15(join(U2, "sd15-roto-oom.safetensors"), "o");
   const tam = (await stat(join(U1, "sd15-a.safetensors"))).size;
   await truncarCopia(join(U1, "sd15-a.safetensors"), join(U2, "sd15-truncado.safetensors"), 0.5, tam);   // incompleto → 05
+  const hace2h = new Date(Date.now() - 2 * 3600_000); await utimes(join(U2, "sd15-truncado.safetensors"), hace2h, hace2h); // F1: un Incompleto reciente podría ser una descarga en curso y no se mueve
   await escribirSafetensors(join(U2, "vae-wan.safetensors"), [{ nombre: "encoder.conv1.weight", dtype: "F16", shape: [96, 3, 3, 3, 3] }, { nombre: "decoder.conv1.weight", dtype: "F16", shape: [1024, 48, 3, 3, 3] }]); // sin utilidad → 04
   const contenido = new Map<string, Buffer>();
   for (const [d, nombre] of [[U1, "estilo.safetensors"], [U1, "estilo-copia.safetensors"], [U1, "sdxl-base.safetensors"], [U2, "sdxl-base-copia.safetensors"], [U2, "sd15-a-copia.safetensors"], [U2, "sd15-peor.safetensors"], [U2, "sd15-roto-oom.safetensors"], [U2, "sd15-truncado.safetensors"], [U2, "vae-wan.safetensors"]] as const) contenido.set(join(d, nombre), await readFile(join(d, nombre)));
@@ -269,7 +270,7 @@ describe("consolidación en la unidad destino", () => {
     assert.ok(unPoco.plan.mover.some((x) => /estilo\.safetensors/.test(x.origen)), "los LoRA protegidos entran los primeros");
   });
 
-  it("copia verificada por SHA-256 antes y después, original apartado sin borrar, workflow sigue resolviendo, sin duplicados y restaurable", async () => {
+  it("copia verificada por SHA-256 antes y después; el original SE QUEDA (F1), workflow sigue resolviendo, sin duplicados nuevos", async () => {
     const { ctx, plan } = await planear(1e12);
     const aMover = plan.mover.map((x) => x.origen);
     assert.ok(aMover.every((o) => !/sd15-a-copia|truncado|sd15-peor|roto-oom|vae-wan/.test(o)), "duplicados, incompletos y prescindibles no se consolidan");
@@ -277,29 +278,55 @@ describe("consolidación en la unidad destino", () => {
     const antes = new Map<string, Buffer>(); for (const o of aMover) antes.set(o, await readFile(o));
     await assert.rejects(() => aplicarConsolidacion(plan, { salida: a.salida, confirmado: false as never, cache: ctx.cache, plataforma: "linux" }), /confirmación/);
     const r = await aplicarConsolidacion(plan, { salida: a.salida, confirmado: true, cache: ctx.cache, plataforma: "linux", id: "cons1" });
-    assert.deepEqual(r.fallos, []); assert.equal(r.movidos, plan.mover.length);
+    assert.deepEqual(r.fallos, []); assert.equal(r.movidos, plan.mover.length); assert.equal(r.apartados, 0); assert.equal(r.conservados.length, plan.mover.length);
+    assert.ok(r.conservados.every((c) => /original conservado; puede apartarse con/.test(c.motivo)));
     for (const it of plan.mover) {
       assert.ok((await readFile(it.destino)).equals(antes.get(it.origen)!), "la copia en D es idéntica");
-      assert.equal(await existe(it.origen), false); assert.ok(await existe(join(carpetaNoUtil(it.unidadOrigen, "linux"), "01_Duplicados", it.origen.slice(it.unidadOrigen.length))), "original apartado, no borrado");
+      assert.ok((await readFile(it.origen)).equals(antes.get(it.origen)!), "el original sigue en su sitio, intacto");
       assert.equal(await existe(`${it.destino}.nexus-tmp`), false);
     }
+    assert.equal(await existe(join(carpetaNoUtil(a.U1, "linux"), "01_Duplicados", "estilo.safetensors")), false);
     const man = await leerJson<Manifiesto>(r.manifiesto, null as never);
-    assert.equal(man.tipo, "consolidacion"); assert.ok(man.movimientos.every((x) => x.copiaEn && x.sha256 && x.estado === "movido"));
-    // Nuevo inventario con D como ubicación: los modelos están en D, sin duplicados, y el workflow resuelve.
+    assert.equal(man.tipo, "consolidacion"); assert.equal(man.movimientos.length, 0); assert.ok(man.copias!.length === plan.mover.length && man.copias!.every((x) => x.originalConservado && x.sha256));
+    // Nuevo inventario con D como ubicación: los modelos están en D y el workflow resuelve.
     const ubic = [...ctx.config.ubicaciones, ub("d", D, 5)];
     await guardarConfiguracion(a.salida, { ...ctx.config, ubicaciones: ubic });
-    const gruposAntes = ctx.dup.grupos.length;
     const despues = await prepararContexto({ salida: a.salida });
     assert.ok(despues.inv.elementos.some((e) => e.ubicacionId === "d" && e.nombre === "estilo.safetensors"));
-    assert.equal(despues.dup.grupos.length, gruposAntes, "consolidar no crea duplicados nuevos: el original apartado queda fuera de la detección");
-    assert.ok(despues.dup.grupos.every((g) => g.ids.length === 2));
-    assert.ok(despues.reconciliacion.cambios.length >= 1, "el registro reconoce el cambio de ubicación por hash");
     const val = revalidarWorkflows(despues.inv.workflows, despues.inv.elementos);
     assert.deepEqual(val.find((v) => /wf\.json/.test(v.ruta))!.rotos, []);
-    // Restaurar: vuelven los originales; la copia de D se deja (y se avisa).
+    // Idempotente: repetir (p. ej. tras un corte) detecta el mismo SHA-256 en destino y no falla ni duplica.
+    const otra = await aplicarConsolidacion(plan, { salida: a.salida, confirmado: true, cache: ctx.cache, plataforma: "linux", id: "cons1b" });
+    assert.deepEqual(otra.fallos, []); assert.equal(otra.movidos, 0); assert.equal(otra.yaConsolidados, plan.mover.length);
+    await writeFile(plan.mover[0].destino, "otro contenido"); // un destino DISTINTO nunca se pisa
+    const dist = await aplicarConsolidacion(plan, { salida: a.salida, confirmado: true, cache: ctx.cache, plataforma: "linux", id: "cons1c" });
+    assert.equal(dist.fallos.length, 1); assert.match(dist.fallos[0].motivo, /DISTINTO/); assert.equal(await readFile(plan.mover[0].destino, "utf8"), "otro contenido");
+    await copyFile(plan.mover[0].origen, plan.mover[0].destino);
+  });
+
+  it("--apartar-originales: exige confirmación aparte; excluye LoRA y los referenciados; el resto se aparta, se registra «moviendo» antes del rename y es restaurable", async () => {
+    await rm(D, { recursive: true, force: true }); await mkdir(D, { recursive: true });
+    const { ctx, plan } = await planear(1e12);
+    const lora = plan.mover.filter((x) => x.esLora); const refer = plan.mover.find((x) => /sd15-mejor/.test(x.origen))!;
+    assert.ok(lora.length >= 1 && lora.every((x) => !x.apartable), "LoRA nunca apartables"); assert.equal(refer.apartable, false, "referenciado por wf.json");
+    await assert.rejects(() => aplicarConsolidacion(plan, { salida: a.salida, confirmado: true, apartarOriginales: true, cache: ctx.cache, plataforma: "linux" }), /confirmación explícita aparte/);
+    const antes = new Map<string, Buffer>(); for (const it of plan.mover) antes.set(it.origen, await readFile(it.origen));
+    const r = await aplicarConsolidacion(plan, { salida: a.salida, confirmado: true, apartarOriginales: true, confirmadoApartar: true, cache: ctx.cache, plataforma: "linux", id: "cons-ap" });
+    assert.deepEqual(r.fallos, []);
+    const apartables = plan.mover.filter((x) => x.apartable);
+    assert.equal(r.apartados, apartables.length); assert.ok(apartables.length >= 1);
+    for (const it of plan.mover) assert.equal(await existe(it.origen), !it.apartable, it.origen);
+    for (const it of lora) assert.ok(r.conservados.some((c) => c.origen === it.origen && /LoRA/.test(c.motivo)));
+    assert.ok(r.conservados.some((c) => c.origen === refer.origen && /Referencias activas/.test(c.motivo)));
+    for (const it of apartables) assert.ok(await existe(join(carpetaNoUtil(it.unidadOrigen, "linux"), "01_Duplicados", it.origen.slice(it.unidadOrigen.length))), "original apartado, no borrado");
+    const man = await leerJson<Manifiesto>(r.manifiesto, null as never);
+    assert.ok(man.movimientos.length === apartables.length && man.movimientos.every((x) => x.copiaEn && x.sha256 && x.estado === "movido"));
     const rest = await restaurar(r.manifiesto);
-    assert.equal(rest.restaurados.length, plan.mover.length); assert.ok(rest.avisos.length > 0);
+    assert.equal(rest.restaurados.length, apartables.length); assert.ok(rest.avisos.length > 0);
     for (const it of plan.mover) { assert.ok((await readFile(it.origen)).equals(antes.get(it.origen)!)); assert.ok(await existe(it.destino), "la copia de D no se borra"); }
+    // Con el yaml ya apuntando al destino, el referenciado sí es apartable (los LoRA, nunca).
+    const ya = await planificarConsolidacion({ elementos: ctx.inv.elementos, clasificaciones: await clasificarContexto(ctx), ubicaciones: ctx.config.ubicaciones, desconectadas: ctx.desconectadas, dependencias: ctx.dep, workflows: ctx.inv.workflows, referencias: ctx.referencias, destinoEnRutas: true, destino: { ruta: D, raizUnidad: D }, reservaBytes: 0, espacioLibre: async () => 1e12, plataforma: "linux" });
+    assert.equal(ya.mover.find((x) => /sd15-mejor/.test(x.origen))!.apartable, true); assert.ok(ya.mover.filter((x) => x.esLora).every((x) => !x.apartable));
   });
 
   it("copia corrupta → no se toca el original y se retira solo el temporal; sin espacio al copiar → se queda", async () => {

@@ -20,8 +20,20 @@ const cerrojos = new Map<string, Promise<unknown>>();
 function enSerie<T>(clave: string, f: () => Promise<T>): Promise<T> {
   const previo = cerrojos.get(clave) ?? Promise.resolve();
   const p = previo.then(f, f);
-  cerrojos.set(clave, p.catch(() => {}));
+  const cola = p.then(() => {}, () => {});
+  cerrojos.set(clave, cola);
+  // Sin fugas: cuando termina y sigue siendo la última de la cola, la entrada se borra (si llegó otra detrás, esa la limpiará).
+  void cola.then(() => { if (cerrojos.get(clave) === cola) cerrojos.delete(clave); });
   return p;
+}
+/** Solo para pruebas: entradas vivas del mapa de cerrojos. */
+export const cerrojosActivos = (): number => cerrojos.size;
+
+/** El `secuencia.json` existe pero no se puede interpretar. NUNCA se borra ni se reescribe: la persona debe revisarlo o eliminar la secuencia. */
+export class ErrorSecuenciaDanada extends Error {
+  danada = true as const;
+  secuenciaId: string;
+  constructor(secuenciaId: string) { super("La secuencia está dañada: su archivo secuencia.json no se puede leer. No se ha tocado; restáurala desde un respaldo o elimínala."); this.name = "ErrorSecuenciaDanada"; this.secuenciaId = secuenciaId; }
 }
 
 function comprobarId(id: string, que: string) { if (!ID_SIMPLE.test(id)) throw new Error(`${que} no válido.`); }
@@ -39,19 +51,23 @@ export function rutaArchivo(datos: string, ownerId: string, id: string, archivo:
 }
 const rutaJson = (datos: string, ownerId: string, id: string) => join(dirSecuencia(datos, ownerId, id), "secuencia.json");
 
+/** null si no existe (o es de otro dueño); lanza `ErrorSecuenciaDanada` si el archivo existe pero no es JSON/estructura válida. */
 export async function leer(datos: string, ownerId: string, id: string): Promise<Secuencia | null> {
   if (!ID_SIMPLE.test(ownerId) || !ID_SIMPLE.test(id)) return null;
-  try {
-    const s = JSON.parse(await readFile(rutaJson(datos, ownerId, id), "utf8")) as Secuencia;
-    // Defensa: el archivo debe ser de este dueño y de esta carpeta (nunca se confía en el contenido para el aislamiento).
-    return s && s.id === id && s.ownerId === ownerId ? s : null;
-  } catch { return null; }
+  let texto: string;
+  try { texto = await readFile(rutaJson(datos, ownerId, id), "utf8"); } catch { return null; } // sin archivo (ENOENT) = no existe
+  let s: Secuencia;
+  try { s = JSON.parse(texto) as Secuencia; } catch { throw new ErrorSecuenciaDanada(id); }
+  if (!s || typeof s !== "object" || Array.isArray(s) || !Array.isArray(s.escenas)) throw new ErrorSecuenciaDanada(id);
+  // Defensa: el archivo debe ser de este dueño y de esta carpeta (nunca se confía en el contenido para el aislamiento).
+  return s.id === id && s.ownerId === ownerId ? s : null;
 }
 export async function listar(datos: string, ownerId: string): Promise<Secuencia[]> {
   if (!ID_SIMPLE.test(ownerId)) return [];
   const raiz = resolve(datos, DIR_SECUENCIAS, ownerId);
   const nombres = await readdir(raiz).catch(() => [] as string[]);
-  const todas = (await Promise.all(nombres.filter((n) => ID_SIMPLE.test(n)).map((n) => leer(datos, ownerId, n)))).filter((s): s is Secuencia => s !== null);
+  // Una secuencia dañada no impide listar las demás (se omite; su archivo no se toca).
+  const todas = (await Promise.all(nombres.filter((n) => ID_SIMPLE.test(n)).map((n) => leer(datos, ownerId, n).catch(() => null)))).filter((s): s is Secuencia => s !== null);
   return todas.sort((a, b) => b.actualizada.localeCompare(a.actualizada));
 }
 
@@ -130,7 +146,8 @@ export async function leerVersion(datos: string, ownerId: string, id: string, es
 /** Borra la secuencia entera (JSON y todas las versiones de todas las escenas, incluidas las de escenas ya quitadas). */
 export async function eliminarSecuencia(datos: string, ownerId: string, id: string): Promise<boolean> {
   return enSerie(`${ownerId}/${id}`, async () => {
-    if (!(await leer(datos, ownerId, id))) return false;
+    // Borrar es una orden expresa de la persona: también vale para una secuencia dañada (si no, quedaría para siempre).
+    try { if (!(await leer(datos, ownerId, id))) return false; } catch (e) { if (!(e instanceof ErrorSecuenciaDanada)) throw e; }
     await rm(dirSecuencia(datos, ownerId, id), { recursive: true, force: true });
     return true;
   });

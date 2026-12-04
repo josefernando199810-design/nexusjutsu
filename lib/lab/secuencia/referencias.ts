@@ -67,8 +67,13 @@ const rolGrafo = (r: RolReferencia): ReferenceRole => (r === "ambiente" ? "fondo
 export async function reunirReferencias(cx: ContextoRefs, s: Secuencia, e: Escena): Promise<{ usar: RefUso[]; avisos: string[] }> {
   const usar: RefUso[] = [], avisos: string[] = [], vistas = new Set<string>();
   const poner = (ruta: string, rol: ReferenceRole, etiqueta: string) => { if (!vistas.has(ruta)) { vistas.add(ruta); usar.push({ ruta, rol, etiqueta }); } };
+  const identidad = s.guia.bloqueos.some((b) => ["identidad", "rostro", "vestimenta", "proporciones"].includes(b));
   const subida = async (id: string, rol: ReferenceRole, etiqueta: string) => {
-    try { poner(await cx.rutaSubida(s.ownerId, id), rol, etiqueta); } catch { avisos.push(`${etiqueta}: la imagen ya no existe y no se usará.`); }
+    try { poner(await cx.rutaSubida(s.ownerId, id), rol, etiqueta); } catch {
+      // Con la identidad bloqueada, generar sin la referencia del personaje rompería lo que la persona pidió mantener: la escena se bloquea.
+      if (identidad && rol === "personaje") throw new ErrorBloqueo(`${etiqueta}: la imagen ya no existe (o no es tuya) y la guía bloquea la identidad; no se genera sin ella. Vuelve a subirla o quita el bloqueo.`);
+      avisos.push(`${etiqueta}: la imagen ya no existe y no se usará.`);
+    }
   };
   for (const r of e.referencias.slice(0, MAX_REFERENCIAS_ESCENA)) {
     if (r.tipo === "subida") await subida(r.id, rolGrafo(r.rol), `Referencia de la escena (${r.rol})`);
@@ -79,7 +84,6 @@ export async function reunirReferencias(cx: ContextoRefs, s: Secuencia, e: Escen
     }
   }
   const g = s.guia;
-  const identidad = g.bloqueos.some((b) => ["identidad", "rostro", "vestimenta", "proporciones"].includes(b));
   for (const p of g.personajesInfo) for (const id of p.subidas.slice(0, 2)) await subida(id, "personaje", `Personaje «${p.nombre}»`);
   for (const r of g.referencias.filter((x) => x.rol === "personaje")) await subida(r.subidaId, "personaje", `Referencia de personaje${r.nombre ? ` «${r.nombre}»` : ""}`);
   // Escenas aprobadas como referencia de continuidad (las más cercanas en orden); nunca la propia.

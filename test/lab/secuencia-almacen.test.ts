@@ -125,3 +125,37 @@ test("planificación: 7 escenas por reglas (fuente declarada), escenas explícit
   assert.equal(cae.fuente, "reglas"); assert.ok(cae.aviso);
   assert.ok(versionDeEscena(E.escenaNueva("x")) === null);
 });
+
+// ---- F2: archivo dañado y limpieza de cerrojos ----------------------------------------------------------------------------------
+test("almacén: un secuencia.json dañado NO es «inexistente»: leer/modificar lanzan «dañada», el archivo no se toca; ausente sigue siendo null; listar sigue con las demás", async () => {
+  const { datos, s } = await con7();
+  const otra = await crear(datos, "ana", { titulo: "Otra" });
+  const ruta = join(datos, "secuencias", "ana", s.id, "secuencia.json");
+  const { writeFile } = await import("node:fs/promises");
+  await writeFile(ruta, '{"id": "truncado", "escenas": [');
+  const antes = await readFile(ruta, "utf8");
+  const { ErrorSecuenciaDanada } = await import("../../lib/lab/secuencia/almacen.ts");
+  await assert.rejects(leer(datos, "ana", s.id), (e: unknown) => e instanceof ErrorSecuenciaDanada && /dañada/.test((e as Error).message));
+  await assert.rejects(modificar(datos, "ana", s.id, (x) => { x.titulo = "nuevo"; }), /dañada/);
+  await assert.rejects(agregarVersion(datos, "ana", s.id, "e", pngUnico(), { calidad: "Normal", origen: "generada", semilla: 1, modelo: null, loras: [] }), /dañada/);
+  assert.equal(await readFile(ruta, "utf8"), antes, "el archivo dañado no se reescribió");
+  assert.equal(await leer(datos, "ana", "no-existe-nunca"), null, "ausente = null");
+  assert.deepEqual((await listar(datos, "ana")).map((x) => x.id), [otra.id], "listar omite la dañada y conserva las demás");
+  // Estructura inválida (JSON válido pero no una secuencia) también cuenta como dañada; el JSON de OTRO dueño sigue siendo «no existe».
+  await writeFile(ruta, "[]");
+  await assert.rejects(leer(datos, "ana", s.id), /dañada/);
+  // Borrarla es una orden expresa de la persona y debe poder hacerse.
+  assert.equal(await eliminarSecuencia(datos, "ana", s.id), true);
+  assert.equal(await leer(datos, "ana", s.id), null);
+});
+
+test("almacén: el mapa de cerrojos se vacía cuando termina el trabajo (sin crecer con cada secuencia)", async () => {
+  const { cerrojosActivos } = await import("../../lib/lab/secuencia/almacen.ts");
+  const datos = await mkdtemp(join(tmpdir(), "nx-sqc-"));
+  const ids: string[] = [];
+  for (let i = 0; i < 5; i++) ids.push((await crear(datos, "ana", { titulo: `S${i}` })).id);
+  await Promise.all(ids.flatMap((id) => [modificar(datos, "ana", id, (x) => { x.titulo = "a"; }), modificar(datos, "ana", id, (x) => { x.titulo = "b"; }), modificar(datos, "ana", id, () => { throw new Error("falla"); }).catch(() => null)]));
+  await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r));
+  assert.equal(cerrojosActivos(), 0);
+  assert.equal((await leer(datos, "ana", ids[0]))!.titulo, "b", "la serialización se mantiene: gana la última");
+});

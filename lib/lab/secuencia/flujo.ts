@@ -1,8 +1,7 @@
 // Secuencia cinematográfica — plantilla de FLUJO de la secuencia (etapas, no nodos del editor de Motion). Módulo PURO.
-// Decisión (2026-12-04): NO se añaden tipos a `lib/lab/motion/flujos/tipos.ts`: ese catálogo es del editor visual de Motion Graphics
-//   (20+ tipos con puertos de guion/escenas/clips, 23 esperados por sus pruebas) y mezclar etapas de imagen secuencial rompería su
-//   semántica de puertos. Aquí queda el flujo declarado como datos: lo pinta la pantalla («Flujo de la secuencia») con el estado real
-//   de cada etapa y lo puede importar el editor visual cuando se unifiquen los catálogos (docs/lab/secuencia/ARQUITECTURA_SECUENCIA.md).
+// Actualizado (2026-12-04): los nodos del editor visual SÍ existen: `lib/lab/motion/flujos/tipos-secuencia.ts` declara los 15 tipos «sq-*» (categoría
+//   «Secuencia») y `lib/lab/secuencia/nodos.ts` los ejecuta. Este archivo NO es ese catálogo: solo declara las ETAPAS que pinta la pantalla
+//   «Flujo de la secuencia» con el estado real de cada una (datos puros, sin ejecución). Ver docs/lab/secuencia/NODOS_SECUENCIA.md.
 // Cada etapa dice qué parte es automática (código real) y qué parte es manual (revisión del usuario). Nada se declara hecho sin evidencia.
 import { resumen } from "./escenas.ts";
 import type { Secuencia } from "./tipos.ts";

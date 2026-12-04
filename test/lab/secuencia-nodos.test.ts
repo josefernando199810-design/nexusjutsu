@@ -43,12 +43,13 @@ async function crearPool(dir: string) {
   return { buenas, oscura: new Uint8Array(await readFile(o)) };
 }
 type Pool = Awaited<ReturnType<typeof crearPool>>;
-function comfyPropio(pool: Pool, o: { oscuraEn?: number; fallaEn?: number } = {}) {
+function comfyPropio(pool: Pool, o: { oscuraEn?: number; fallaEn?: number; retener?: Promise<void> } = {}) {
   let n = 0; const llamadas: number[] = [];
   const cliente = () => ({
     async ejecutar(_g: unknown, op: { senal?: AbortSignal }) {
       const k = ++n; llamadas.push(k);
       await new Promise((r) => setTimeout(r, 5));
+      if (o.retener) await o.retener; // pruebas: mantiene viva la ejecución hasta que la prueba lo libera
       if (o.fallaEn === k) throw new Error("Corte simulado de ComfyUI.");
       if (op.senal?.aborted) throw new Error("cancelado");
       return [{ nombre: "x.png", mime: "image/png", datos: k === o.oscuraEn ? pool.oscura : pool.buenas[k % 3] }];
@@ -58,7 +59,7 @@ function comfyPropio(pool: Pool, o: { oscuraEn?: number; fallaEn?: number } = {}
 }
 
 type Sesion = { cookie: string; csrf: string; id: string };
-async function entorno(pool: Pool, o: { oscuraEn?: number; fallaEn?: number } = {}) {
+async function entorno(pool: Pool, o: { oscuraEn?: number; fallaEn?: number; retener?: Promise<void> } = {}) {
   const datos = await mkdtemp(join(tmpdir(), "nx-sqn-"));
   await mkdir(join(datos, "tablas"), { recursive: true });
   await writeFile(join(datos, "tablas", "recursos.json"), JSON.stringify([CKPT, LORA]));
@@ -447,4 +448,37 @@ test("Chromium: la paleta muestra «Secuencia», el nodo se añade y se arrastra
     await movil.close();
     assert.deepEqual(errores, [], `sin errores de consola: ${errores.join(" | ")}`);
   } finally { await nav.close(); await e.cerrar(); }
+});
+
+// ---- F2: no se edita un flujo mientras su ejecución de secuencia está viva ---------------------------------------------------------
+test("edición durante la ejecución: guardar el grafo o un nodo se rechaza (409/aviso) sin subir la versión; al terminar, se puede y reanudar sigue siendo posible", async () => {
+  const dirPool = await mkdtemp(join(tmpdir(), "nx-sqp-"));
+  const pool = await crearPool(dirPool);
+  let soltar!: () => void;
+  const retener = new Promise<void>((r) => { soltar = r; });
+  const e = await entorno(pool, { retener });
+  try {
+    const ana = await e.entrar("ana");
+    const id = await desdePlantilla(e, ana, "secuencia-completa");
+    await editar(e, ana, id, CAMBIOS_COMPLETA);
+    const v0 = ((await tablaFlujos(e.datos).get(id)) as any).version;
+    assert.equal((await api(e, ana, `/api/motion/flujos/${id}/ejecutar`, {})).status, 202);
+    await esperarCondicion("ejecución viva", async () => (await estado(e, ana, id)).viva === true);
+    const d = await datosDe(e, ana, id);
+    const g = await api(e, ana, `/api/motion/flujos/${id}/grafo`, { version: d.version, nombre: d.nombre, nodos: d.nodos, conexiones: d.conexiones });
+    assert.equal(g.status, 409);
+    const jg = await g.json() as any;
+    assert.equal(jg.ok, false); assert.match(jg.error, /El flujo se está ejecutando: detenlo o espera a que termine/);
+    const n = await form(e, ana, `${B}/flujo/${id}/nodo/idea`, { idea: "otra idea distinta" });
+    assert.equal(n.status, 303);
+    assert.match(decodeURIComponent(n.headers.get("set-cookie") ?? ""), /se está ejecutando/);
+    assert.equal(((await tablaFlujos(e.datos).get(id)) as any).version, v0, "la versión no subió: la ejecución sigue reanudable");
+    soltar();
+    const fin = await terminal(id, e, ana);
+    assert.equal(fin.trabajo.estado, "completado", JSON.stringify(fin.trabajo));
+    // Terminada la ejecución, editar vuelve a funcionar.
+    const d2 = await datosDe(e, ana, id);
+    const ok = await api(e, ana, `/api/motion/flujos/${id}/grafo`, { version: d2.version, nombre: d2.nombre, nodos: d2.nodos, conexiones: d2.conexiones });
+    assert.equal(ok.status, 200, await ok.clone().text());
+  } finally { soltar(); await e.cerrar(); await rm(dirPool, { recursive: true, force: true }); }
 });

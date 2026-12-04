@@ -239,14 +239,35 @@ export type VivoFn = (pid: number) => boolean;
 export const procesoVivo: VivoFn = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === "EPERM"; } };
 export async function adquirirCerrojo(salida: string, o: { pid: number; vivo?: VivoFn; ahora?: () => Date }): Promise<{ ok: true; huerfano: number | null } | { ok: false; pid: number; desde: string }> {
   const ruta = rutasAud(salida).cerrojo, vivo = o.vivo ?? procesoVivo, ahora = o.ahora ?? (() => new Date());
+  const guardia = `${ruta}.reemplazo`;
   await mkdir(salida, { recursive: true });
   const contenido = JSON.stringify({ pid: o.pid, desde: ahora().toISOString() });
-  try { await writeFile(ruta, contenido, { flag: "wx" }); return { ok: true, huerfano: null }; }
-  catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
-  const previo = await leerJson<{ pid?: number; desde?: string } | null>(ruta, null);
-  if (previo?.pid && previo.pid !== o.pid && vivo(previo.pid)) return { ok: false, pid: previo.pid, desde: previo.desde ?? "?" };
-  await writeFile(ruta, contenido); // cerrojo huérfano (proceso muerto): se reemplaza
-  return { ok: true, huerfano: previo?.pid ?? null };
+  for (let intento = 0; intento < 40; intento++) {
+    try { await writeFile(ruta, contenido, { flag: "wx" }); return { ok: true, huerfano: null }; }
+    catch (e) { if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e; }
+    const previo = await leerJson<{ pid?: number; desde?: string } | null>(ruta, null);
+    if (previo?.pid && previo.pid !== o.pid && vivo(previo.pid)) return { ok: false, pid: previo.pid, desde: previo.desde ?? "?" };
+    if (!previo?.pid && intento < 5) { await new Promise((ok) => setTimeout(ok, 20)); continue; } // vacío/ilegible: quizá otro lo está escribiendo ahora mismo
+    // Cerrojo huérfano (proceso muerto). Reemplazo ATÓMICO y exclusivo: solo quien crea la guardia (`wx`) puede reemplazar; reescribe el
+    // cerrojo con temporal + rename (nunca queda a medias) tras volver a comprobar que sigue huérfano. Dos supervisores simultáneos: uno
+    // gana y el otro, al re-leer, ve a un propietario vivo y devuelve ok:false.
+    try { await writeFile(guardia, JSON.stringify({ pid: o.pid }), { flag: "wx" }); }
+    catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      const g = await leerJson<{ pid?: number } | null>(guardia, null); // guardia abandonada por un supervisor muerto a mitad de reemplazo
+      if (g?.pid && g.pid !== o.pid && !vivo(g.pid)) { const retirada = `${guardia}.${o.pid}.${Date.now()}`; await rename(guardia, retirada).then(() => rm(retirada, { force: true }), () => undefined); }
+      else await new Promise((ok) => setTimeout(ok, 25));
+      continue;
+    }
+    try {
+      const actual = await leerJson<{ pid?: number; desde?: string } | null>(ruta, null);
+      if (actual?.pid && actual.pid !== o.pid && vivo(actual.pid)) return { ok: false, pid: actual.pid, desde: actual.desde ?? "?" };
+      const tmp = `${ruta}.${o.pid}.${Date.now()}.tmp`;
+      await writeFile(tmp, contenido, { flag: "wx" }); await rename(tmp, ruta);
+      return { ok: true, huerfano: actual?.pid ?? previo?.pid ?? null };
+    } finally { await rm(guardia, { force: true }); }
+  }
+  throw new Error("No se pudo adquirir el cerrojo de la auditoría (reemplazo concurrente que no termina).");
 }
 export async function liberarCerrojo(salida: string, pid: number): Promise<void> {
   const ruta = rutasAud(salida).cerrojo;

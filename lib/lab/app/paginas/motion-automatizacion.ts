@@ -27,11 +27,11 @@ import { actores, volver, type Ctx, type Rutas } from "../servidor.ts";
 import { TIPO_FLUJO } from "../ejecutores/motion-flujo.ts";
 import { LIMITES } from "../ejecutores/motion.ts";
 import { readFile } from "node:fs/promises";
-import { openAiCompatibleLocal } from "../../prompts/adaptador.ts";
 import { binario } from "../nucleo/http.ts";
 import type { TrabajoFila } from "../nucleo/trabajos.ts";
 import { ejecucionNueva, ejecutarFlujoSecuencia, esFlujoSecuencia, problemasFlujoSecuencia, resumenEjecucion, type ContextoNodos, type EjecucionSecuencia, type TrabajoMin } from "../../secuencia/nodos.ts";
 import type { ChatPlan } from "../../secuencia/planificar.ts";
+import { chatLocal } from "./secuencia.ts"; // asistente local para planificar: el mismo de la pantalla de Secuencia (una sola copia)
 import type { PersonajeGuia } from "../../secuencia/tipos.ts";
 import {
   aplicarEdicion, camposEditables, nodoEditable, ErrorFlujo, LIMITES_FLUJO, catalogoEditor, compatibilidadPuertos, estadosEditor, validarGrafoEditor,
@@ -202,22 +202,10 @@ async function informeUltimo(c: Ctx, fila: FilaFlujo): Promise<string | null> {
 
 // ---- Flujos de «Secuencia»: ejecución nodo a nodo (lib/lab/secuencia/nodos.ts) ---------------------------------------------------
 const vivas = new Map<string, { ctl: AbortController; ownerId: string }>();
+/** Editar (guardar el grafo o un nodo) sube la versión del flujo y con ello impide reanudar la ejecución viva: se rechaza mientras corre. */
+const MENSAJE_EJECUTANDO = "El flujo se está ejecutando: detenlo o espera a que termine.";
 const MAX_CORRIDAS_POR_USUARIO = 3;
 const PASO_A_VISUAL: Record<string, "ejecutado" | "omitido" | "en-curso" | "error" | "pendiente-motor"> = { hecho: "ejecutado", omitido: "omitido", "en-curso": "en-curso", error: "error", "pendiente-motor": "pendiente-motor" };
-
-/** Asistente local para planificar (mismo criterio que la pantalla de Secuencia): null si no hay modelo de lenguaje disponible. */
-async function chatLocal(c: Ctx): Promise<ChatPlan | null> {
-  const e = await c.s.motor.estado().catch(() => null);
-  if (!e || !e.llm.ok) return null;
-  const a = await c.s.ajustes();
-  let modelo;
-  try { modelo = openAiCompatibleLocal({ baseUrl: a.llmUrl, model: a.llmModelo ?? e.llm.modelos[0], timeoutMs: 60_000 }); } catch { return null; }
-  return async (sistema, usuarioTxt, senal) => {
-    let t = "";
-    for await (const ch of modelo.chat([{ role: "system", content: sistema }, { role: "user", content: usuarioTxt }], { signal: senal, maxTokens: 2500, temperature: 0.4 })) if (ch.type === "text") t += ch.text;
-    return t;
-  };
-}
 
 /** Servicios de la aplicación que necesitan los nodos, siempre con la identidad del dueño del flujo (lo ajeno no se ve ni se toca). */
 function contextoNodos(c: Ctx, senal: AbortSignal, chat: ChatPlan | null): ContextoNodos {
@@ -437,6 +425,7 @@ export function registrarAutomatizacion(r: Rutas) {
     const fila = await filaPropia(c, p.params.id); // solo el dueño: lo ajeno = «no encontrado»
     const destino = `${BASE}/flujo/${fila.id}`;
     const form = await p.formulario();
+    if (vivas.has(fila.id)) return volver(destino, "error", MENSAJE_EJECUTANDO);
     try {
       const flujo = cargarFlujo(fila.json);
       const valores: Record<string, string> = {};
@@ -492,6 +481,7 @@ export function registrarAutomatizacion(r: Rutas) {
     return enSerie(`grafo:${id}`, async () => {
       const fila = await filaPropia(c, id);
       const actual = fila.version ?? 0;
+      if (vivas.has(fila.id)) return json({ ok: false, error: MENSAJE_EJECUTANDO, version: actual, ejecutando: true }, 409);
       const res = validarGrafoEditor(texto, cargarFlujo(fila.json));
       if (!res.valido) return json({ ok: false, error: "El grafo no es válido; no se ha guardado.", version: actual, problemas: res.problemas }, 422);
       if (res.version === undefined) return json({ ok: false, error: "Falta la versión del flujo que estás editando.", version: actual }, 400);

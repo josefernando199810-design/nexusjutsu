@@ -251,3 +251,25 @@ test("Chromium REAL: lista y editor (7 escenas con imagen) a 1440, 1024 y 390 px
     assert.deepEqual(problemas, []);
   } finally { await nav.close(); await a.cerrar(); }
 });
+
+// ---- F2: secuencia dañada y aviso de escena ----------------------------------------------------------------------------------------
+test("REAL HTTP: una secuencia dañada se dice «dañada» al dueño (no 404), no se reescribe y se puede eliminar; la ajena sigue siendo 404", async () => {
+  const a = await arrancar();
+  try {
+    const ana = await a.entrar("ana", "admin"), beto = await a.entrar("beto", "guest");
+    const id = await crearSec(a, ana);
+    const ruta = join(a.datos, "secuencias", ana.id, id, "secuencia.json");
+    const { writeFile, readFile } = await import("node:fs/promises");
+    await writeFile(ruta, '{"id":"roto",');
+    const r = await a.pedir(ana, `${BASE}/${id}`);
+    assert.equal(r.status, 409);
+    assert.match(await r.text(), /dañada/);
+    assert.equal(await readFile(ruta, "utf8"), '{"id":"roto",', "el archivo dañado no se reescribió");
+    assert.equal((await a.pedir(beto, `${BASE}/${id}`)).status, 404, "para otro usuario no existe");
+    const lista = await a.pedir(ana, BASE);
+    assert.equal(lista.status, 200, "la lista sigue funcionando");
+    const del = await a.pedir(ana, `${BASE}/${id}/eliminar`, { post: {} });
+    assert.equal(del.status, 303);
+    assert.equal(await leer(a.datos, ana.id, id), null);
+  } finally { await a.cerrar(); }
+});

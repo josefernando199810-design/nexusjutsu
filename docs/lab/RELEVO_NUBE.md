@@ -1012,3 +1012,65 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente: HTTP, ffmpeg, Chromium, aislamiento y sha256. Verificado mediante simulación: ComfyUI (servidor HTTP falso). Pendiente de GPU: Wan I2V real, SAM 2 con puntos reales, RIFE y SeedVR2.
 - **Commit:** «GENJUTSU: puntos, topología… (T58)».
 - **Siguiente tarea exacta:** integrar U2 (nodos de secuencia en el editor). En el PC: `test/lab/pc/video-real.test.ts` con ComfyUI real y comprobar `format.codec` frente a `codec`.
+
+### T59 · 2026-12-04 · Nodos «Secuencia cinematográfica» en el editor visual, plantillas versionadas y enlace desde la biblioteca de workflows (Bloque U2)
+- **Objetivo:** añadir al editor visual (Motion) los nodos y workflows del punto 6.5: planificación, prompts por escena, referencias, paleta, generación secuencial, evaluación, regeneración selectiva, mejora, montaje y exportación. Deben poder editarse, guardarse, reutilizarse, exportarse y versionarse.
+- **Archivos creados:** `lib/lab/motion/flujos/{tipos-secuencia,plantillas-secuencia}.ts` · `lib/lab/secuencia/{nodos,nodos-metricas}.ts` · `test/lab/secuencia-nodos.test.ts` · `docs/lab/secuencia/NODOS_SECUENCIA.md`.
+- **Archivos modificados:**
+  - `lib/lab/motion/flujos/{tipos,persistencia,editor,index}.ts`
+  - `lib/lab/app/paginas/{motion-automatizacion,workflows-lab}.ts`
+  - `lib/lab/app/estatico/nodos.{js,css}`
+  - `test/lab/{motion-flujos,editor-nodos-validador,editor-nodos-http}.test.ts`: solo el recuento de catálogo, que pasa de 23 a 38 (23 Motion + 15 Secuencia). Se añaden comprobaciones por categoría y de ids únicos; no se debilita ninguna aserción.
+  - `docs/lab/arquitectura/CONEXIONES.md` (3 filas)
+- **Funciones y responsabilidades:**
+  - **Nodos.** 15 nodos `sq-*`: crear, abrir, continuar, planificar, prompt-escena, guía+bloqueos, paleta, referencias, generar, evaluar, regenerar, mejorar, ordenar, montaje y exportar. Puertos nuevos: `secuencia` y `evaluacion`.
+  - **Ejecución.** `ejecutarFlujoSecuencia` recorre el flujo en orden topológico y encola los trabajos reales (`secuencia-imagenes`, `secuencia-mejora`, `secuencia-video`) a nombre del dueño. Es reanudable y no repite lo ya hecho. Si falta un motor, el paso queda «pendiente de motor» y la ejecución «pausada».
+  - **Evaluar.** Mide píxeles decodificados con ffmpeg: nitidez, exposición, ΔE entre escenas y desvío de la paleta. No juzga rostros ni la narrativa.
+  - **Plantillas con versión.** `secuencia-completa` v1 y `continuar-secuencia` v1.
+  - **Exportar e importar.** JSON `nexusjutsu-flujo` v1 con validación estricta (rechaza `__proto__`, versión futura, etc.), historial de instantáneas y restauración.
+  - **Biblioteca de workflows.** La de ComfyUI no admite tareas de Nexusjutsu, así que `/workflows` enlaza a estos flujos con una tarjeta (`NODOS_SECUENCIA.md` §7).
+- **Seguridad:** solo secuencias propias (la ajena da «Secuencia no encontrada»), CSRF, confirmación antes de ejecutar y máximo 3 ejecuciones por flujo y usuario.
+- **Pruebas:**
+  - Coordinador: `npx tsc --noEmit` limpio.
+  - Agente: `secuencia-nodos` 9/9 (flujo completo de 7 escenas; 1 rechazada por medidas reales; 13 llamadas a ComfyUI falso; montaje con ffmpeg real medido con ffprobe: 720p, 24 fps; Chromium a 1440 y 390 px sin desbordamiento).
+  - Agente, relacionadas: `motion-*` 57/57 · `editor-nodos-*` 17/17 · `workflows*` 35/35 · `app-workflows*` 5/5 · `secuencia-*` 45/45.
+  - La batería completa del coordinador va en la ficha siguiente.
+- **Limitaciones:**
+  - Umbrales de evaluación estimados y sin calibrar (nitidez 5, exposición 25–230, salto 60 ΔE, desvío 70 ΔE).
+  - Reinicio real del servidor no probado (se simuló una fila huérfana).
+  - `chatLocal` está duplicado en `motion-automatizacion.ts`.
+  - El comentario de `lib/lab/secuencia/flujo.ts` («no se añaden tipos a `tipos.ts`») quedó desactualizado.
+- **Estado real:** verificado mediante simulación (ComfyUI falso) con ffmpeg, HTTP y Chromium reales. Pendiente de GPU: calidad Ultra real y calibración de umbrales.
+- **Commit:** «Nodos de Secuencia cinematográfica en el editor visual… (T59)».
+- **Siguiente tarea exacta:** batería completa (`test/lab`, `npm test`, build), auditoría de la interfaz, demo, revisión independiente y documentación final.
+
+### T60 · 2026-12-04 · Batería completa, revisión independiente de T51–T59 y correcciones (bloques F1 y F2)
+- **Objetivo:** pasar la batería completa tras T51–T59, hacer una revisión independiente de solo lectura (agente revisor) y corregir todos sus hallazgos.
+- **Batería previa a las correcciones** (coordinador, HEAD de T59):
+  - `node --test --experimental-strip-types test/lab/*.test.ts` → 1597/1601 (4 omitidas: 3 del buscador en vivo y 1 de `pwsh`).
+  - `npm test` → 409/409 más `tsc`.
+  - `npm run build` → 0.
+- **Revisión independiente:** 0 hallazgos críticos. Sin rutas que borren modelos, sin acceso ajeno, sin path traversal, sin inyección de comandos y nada fuera de 127.0.0.1. 13 hallazgos medios y bajos; todos corregidos.
+- **F1 · auditoría de modelos y ejecutor**
+  - **Archivos:** `lib/lab/auditoria-modelos/{consolidar,no-util,restaurar,manifiesto,cli}.ts`, `lib/lab/pruebas-pc/{orquestador,fases-auditoria}.ts`, `test/lab/auditoria-modelos-seguridad.test.ts` (nuevo, 15 pruebas; 11 fallaban antes de corregir) y `test/lab/auditoria-modelos-no-util.test.ts`. En esta última, la prueba «copia verificada» se reescribió para el comportamiento nuevo y `crearArbol` envejece el archivo incompleto 2 h. También documentación.
+  - **Consolidar ya no aparta el original por defecto.** `--apartar-originales` exige una segunda confirmación y excluye SIEMPRE los LoRA y los modelos con referencias activas, conforme a la orden del usuario de conservar todos los LoRA, también los duplicados.
+  - **Idempotencia por SHA-256 y estado «moviendo»** en el manifiesto antes de mover. Se reconcilia con el disco al restaurar y en los scripts autónomos. Nuevo estado `restaurado-hash-distinto`.
+  - **Descargas en curso.** Un archivo «Incompleto» modificado hace menos de 30 min, o con temporales de descarga (`.part`, `.crdownload`, `.aria2`…), no se mueve.
+  - **Mover sin sobrescribir** con `link` atómico y `unlink` tras comprobar inode y tamaño; donde no hay enlaces (FAT/exFAT) se usa `rename` como riesgo aceptado.
+  - **Cerrojo huérfano del ejecutor** reemplazado de forma atómica (guardia `wx`), probado con dos procesos reales en 10 rondas, repetido 3 veces.
+  - Quitadas las etiquetas obsoletas «T55+ en curso».
+- **F2 · Secuencia cinematográfica y flujos de nodos**
+  - **Archivos:** `lib/lab/secuencia/{almacen,referencias,flujo}.ts`, `lib/lab/app/ejecutores/secuencia.ts`, `lib/lab/app/paginas/{secuencia,motion-automatizacion}.ts` y `lib/lab/app/estatico/nodos.js`. Se añaden 8 pruebas en `secuencia-{almacen,ejecutores,nodos,app}` (sin cambiar las existentes) y `docs/lab/secuencia/CORRECCIONES_F2.md`.
+  - **Reanudar con calidad Medio/Ultra** ejecuta solo la mejora que faltaba, sin regenerar la base ni duplicar versiones. El fallo era más amplio de lo descrito: también en una reanudación normal la escena quedaba en Normal en silencio.
+  - **Editar el grafo o un nodo con la ejecución viva** se rechaza (409 o aviso) y el editor conserva el borrador.
+  - **`secuencia.json` dañado** da «Secuencia dañada»: nunca se reescribe y el dueño puede borrarlo de forma expresa. Para otros usuarios sigue siendo 404.
+  - Limpieza del mapa de cerrojos.
+  - **Referencia de personaje borrada:** con bloqueo de identidad (el valor por defecto) la escena queda bloqueada con su motivo; sin bloqueo, el aviso se muestra en la escena.
+  - `chatLocal` ya no está duplicado.
+- **Pruebas:**
+  - Coordinador: `node --test --experimental-strip-types test/lab/auditoria-*.test.ts test/lab/pruebas-pc.test.ts` → 88/89 (1 omitida: `pwsh`).
+  - `npx tsc --noEmit` limpio.
+  - F2: `secuencia-*`, `editor-nodos-*`, `motion-*`, `asistente-secuencia` y `eliminar-usuario-secuencias` dieron 153/153 según el agente; la cifra del coordinador está en la ficha siguiente. Las pruebas nuevas fallan sin la corrección.
+- **Estado real:** verificado realmente en Linux (disco, procesos, HTTP y ffmpeg); ComfyUI simulado. Pendiente de Windows: FAT/exFAT, PowerShell y concurrencia entre procesos de la app.
+- **Commit:** «Correcciones de la revisión independiente… (T60)».
+- **Siguiente tarea exacta:** auditoría de la interfaz (todas las pantallas y botones), demo actualizada (PC, tablet y móvil), documentación final y batería final.

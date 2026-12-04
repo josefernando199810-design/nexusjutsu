@@ -2,7 +2,7 @@
 //   ubicaciones [--anadir RUTA [--etiqueta T] [--prioridad N] [--raiz-unidad R]] [--sugeridas USUARIO]
 //   inventario | duplicados | rutas [--escribir-en CARPETA_COMFY --confirmo]
 //   probar [--fase rapida|calidad|ambas] [--solo ID|NOMBRE] [--reanudar] [--ollama | --ollama-modelos a,b] [--comfy-url U] [--ollama-url U]
-//   clasificar | no-util (--plan | --aplicar [--confirmo]) | consolidar (--plan | --aplicar [--confirmo]) --destino RUTA | restaurar <manifiesto> | informe
+//   clasificar | no-util (--plan | --aplicar [--confirmo]) | consolidar (--plan | --aplicar [--confirmo] [--apartar-originales [--yaml-apunta-al-destino]]) --destino RUTA | restaurar <manifiesto> | informe
 // Opciones comunes: --salida DIR (por defecto D:\NexusjutsuData\auditoria; en Linux un directorio temporal), --ubicacion RUTA (repetible, solo esta ejecución).
 // Código de salida: 0 correcto · 1 con fallos · 2 argumentos inválidos.
 import { mkdir, writeFile } from "node:fs/promises";
@@ -149,18 +149,24 @@ export async function ejecutarCli(argv: readonly string[], io: EntradaSalida): P
         if (!isAbsolute(destino) && !/^[A-Za-z]:[\\/]/.test(destino)) { io.err("El destino debe ser una ruta absoluta."); return 2; }
         const ctx = await contexto(); const cl = await clasificarContexto(ctx);
         const libreSim = uno(a, "espacio-libre-bytes");
-        const plan = await planificarConsolidacion({ elementos: ctx.inv.elementos, clasificaciones: cl, ubicaciones: ctx.config.ubicaciones, desconectadas: ctx.desconectadas, dependencias: ctx.dep, workflows: ctx.inv.workflows,
+        const plan = await planificarConsolidacion({ elementos: ctx.inv.elementos, clasificaciones: cl, ubicaciones: ctx.config.ubicaciones, desconectadas: ctx.desconectadas, dependencias: ctx.dep, workflows: ctx.inv.workflows, referencias: ctx.referencias, ...(flag(a, "yaml-apunta-al-destino") ? { destinoEnRutas: true } : {}),
           destino: { ruta: destino, ...(uno(a, "raiz-unidad") ? { raizUnidad: uno(a, "raiz-unidad")! } : {}) }, plataforma,
           ...(uno(a, "reserva-gb") !== undefined ? { reservaBytes: Math.round(Number(uno(a, "reserva-gb")) * 1024 ** 3) } : {}), ...(libreSim !== undefined ? { espacioLibre: async () => Number(libreSim) } : {}) });
         await escribir("consolidacion-plan.json", plan);
         io.out(`Consolidación en ${destino}: ${plan.mover.length} a copiar y verificar · ${plan.seQuedan.length} se quedan · ${plan.yaEnDestino.length} ya en la unidad destino\n${plan.avisos.map((x) => `  aviso: ${x}`).join("\n")}${plan.seQuedan.map((s) => `\n  SE QUEDA ${s.ruta}: ${s.motivo}`).join("")}`);
         if (!flag(a, "aplicar")) return 0;
         if (!plan.mover.length) { io.out("Nada que consolidar."); return 0; }
-        if (!(await confirmar(`Se copiarán y verificarán ${plan.mover.length} modelos en ${destino} y los originales se apartarán en NO_UTIL de su unidad (sin borrar).`))) { io.err("Sin confirmación: no se hizo nada."); return 1; }
-        const r = await aplicarConsolidacion(plan, { salida, confirmado: true, cache: ctx.cache, plataforma });
-        io.out(`Consolidados ${r.movidos}. Manifiesto: ${r.manifiesto}`);
+        if (!(await confirmar(`Se copiarán y verificarán ${plan.mover.length} modelos en ${destino}. Los originales se QUEDAN en su sitio (no se borra ni se aparta nada).`))) { io.err("Sin confirmación: no se hizo nada."); return 1; }
+        const apartar = flag(a, "apartar-originales");
+        if (apartar) {
+          const n = plan.mover.filter((x) => x.apartable).length;
+          if (!(await confirmar(`SEGUNDA CONFIRMACIÓN: se apartarán a NO_UTIL (rename en su unidad, sin borrar) los originales de hasta ${n} modelos ya copiados; los LoRA y los que tienen referencias activas se conservan.`))) { io.err("Sin confirmación para apartar originales: se copia pero no se aparta ninguno."); return 1; }
+        }
+        const r = await aplicarConsolidacion(plan, { salida, confirmado: true, cache: ctx.cache, plataforma, ...(apartar ? { apartarOriginales: true, confirmadoApartar: true } : {}) });
+        io.out(`Copiados y verificados ${r.movidos} · ya consolidados ${r.yaConsolidados} · originales apartados ${r.apartados} · originales conservados ${r.conservados.length}. Manifiesto: ${r.manifiesto}`);
+        for (const c of r.conservados) io.out(`  CONSERVADO ${c.origen}: ${c.motivo}`);
         for (const f of r.fallos) io.err(`  FALLO ${f.id}: ${f.motivo}`);
-        if (r.movidos) {
+        if (r.movidos + r.yaConsolidados) {
           if (!cfg.ubicaciones.some((u) => u.id === idDeRuta(destino))) { const w = await anadirUbicacion(cfg, { ruta: destino, etiqueta: "Consolidado", prioridad: 5, ...(uno(a, "raiz-unidad") ? { raizUnidad: uno(a, "raiz-unidad")! } : {}) }, plataforma); if (w.ok) { cfg.destinoConsolidacion = destino; await guardarConfiguracion(salida, cfg); } }
           const despues = await prepararContexto({ salida, ubicacionesExtra: extra });
           for (const v of revalidarWorkflows(plan.workflowsAfectados.map((w) => despues.inv.workflows.find((x) => x.ruta === w.ruta)).filter((x) => !!x), despues.inv.elementos)) io.out(`  workflow ${v.ruta}: ${v.rotos.length ? `ROTO (faltan ${v.rotos.join(", ")})` : "sigue resolviendo sus modelos"}`);

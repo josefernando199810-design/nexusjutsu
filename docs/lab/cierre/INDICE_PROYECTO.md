@@ -10,8 +10,8 @@
 | Secuencia cinematográfica | `lib/lab/secuencia/**` | `test/lab/secuencia-*.test.ts`, `test/lab/pc/secuencia-real.test.ts` | `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` |
 | Vídeo | `lib/lab/video/**`, `lib/lab/app/ejecutores/` | `test/lab/app-video.test.ts`, `test/lab/pc/video-real.test.ts` | `docs/lab/motores/CATALOGO_MOTORES_NODOS.md` |
 | Motion graphics y Doodle 2D | `lib/lab/motion/**` | `test/lab/motion-*.test.ts`, `test/lab/pc/motion-real.test.ts` | `docs/lab/motion/` |
-| GENJUTSU (etapas, workflows) | `lib/lab/genjutsu/**`, `lib/lab/etapas/**` | `test/lab/pc/genjutsu-workflows.test.ts`, `genjutsu-real.test.ts` **(T55+ en curso)** | `docs/lab/genjutsu/ETAPAS_IMPLEMENTACION.md` **(T55+ en curso)** |
-| Asistente (chat, memoria, motores) | `lib/lab/asistente/**` | `test/lab/asistente-*.test.ts`, `test/lab/pc/asistente-real.test.ts` **(T55+ en curso)** | `docs/lab/asistente/*.md` |
+| GENJUTSU (etapas, workflows) | `lib/lab/genjutsu/**`, `lib/lab/etapas/**` | `test/lab/pc/genjutsu-workflows.test.ts`, `genjutsu-real.test.ts` (16 etapas, T56/T58) | `docs/lab/genjutsu/ETAPAS_IMPLEMENTACION.md` |
+| Asistente (chat, memoria, motores) | `lib/lab/asistente/**` | `test/lab/asistente-*.test.ts`, `test/lab/pc/asistente-real.test.ts` (T55) | `docs/lab/asistente/*.md` |
 | Recursos, sensores y gestor | `lib/lab/recursos/**` | `test/lab/recursos-*.test.ts`, `test/lab/pc/recursos-real.test.ts` | `docs/lab/recursos/CONTRATO_GESTOR.md` |
 | Modelos, ubicaciones, multidisco | `lib/lab/modelos/**` | `test/lab/modelos-*.test.ts` | `docs/lab/cierre/MULTIDISCO_VERIFICACION.md` |
 | Auditoría de modelos (CLI) | `scripts/auditoria/modelos.mjs`, `lib/lab/auditoria-modelos/**` | `test/lab/auditoria-modelos*.test.ts` | `docs/lab/auditoria/AUDITORIA_MODELOS.md` |
