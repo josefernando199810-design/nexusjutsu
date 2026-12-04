@@ -764,6 +764,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/http.test.ts` | Archivo de ts |
 | `test/jobs.test.ts` | next/server has no exports map, so Node's ESM resolver needs the file name. |
 | `test/lab/acceso.test.ts` | Archivo de ts |
+| `test/lab/anatomia-etapas-cableado.test.ts` | Cableado T29: la anatomía (ave/serpentiforme/otro, mapeo explícito) llega a extraccion_pose y a la petición del trabajo. |
 | `test/lab/anatomia-pantalla.test.ts` | Pruebas HTTP REALES (servidor, disco, ffmpeg) del selector de anatomía y del editor de correspondencias de GENJUTSU. |
 | `test/lab/anatomia-topologias.test.ts` | Pruebas de lib/lab/genjutsu/anatomia/topologias.ts y plan-etapas.ts. SIMULADO/puro: no hay detectores ni GPU. |
 | `test/lab/anatomia-transferencia.test.ts` | Pruebas de lib/lab/genjutsu/anatomia/transferencia.ts: compatibilidad, rechazo de mapeos implícitos y mapeo explícito. |
@@ -848,6 +849,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/modelos-ayuda.ts` | Ayudas SINTÉTICAS para las pruebas de lib/lab/modelos: crean archivos pequeños (o dispersos) en un directorio temporal. |
 | `test/lab/modelos-cabeceras.test.ts` | Pruebas SINTÉTICAS de cabeceras.ts (archivos pequeños generados en un directorio temporal). |
 | `test/lab/modelos-clasificar.test.ts` | Pruebas de clasificar.ts con cabeceras SINTÉTICAS (formas/nombres inventados según las firmas heurísticas documentadas). No prueban nada sobre archivos reales: las firmas deben verificarse con modelos del PC del usuario. |
+| `test/lab/modelos-defectos-d1-d2.test.ts` | Defectos D1 (verificar con tamaño cambiado conservaba un SHA-256 antiguo) y D2 (carpetas conocidas existentes sin registrar). |
 | `test/lab/modelos-hash.test.ts` | Pruebas de hash.ts con archivos sintéticos pequeños. |
 | `test/lab/modelos-inventario.test.ts` | Pruebas de inventario.ts y carpetas-conocidas.ts con árboles SINTÉTICOS en un directorio temporal. |
 | `test/lab/modelos-multicarpeta.test.ts` | Pruebas de la biblioteca universal de modelos (varias carpetas, clases, firmas, workflows, escaneo con límites) con |
