@@ -729,7 +729,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/app-workflows.test.ts` | Pruebas de /workflows. REAL: servicios y servidor sobre disco temporal, HTTP real, reinicio. SIMULADO: el /object_info de ComfyUI es un servidor local falso (no hay ComfyUI, GPU ni modelos). |
 | `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
-| `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas: espera por CONDICIÓN (no por tiempo fijo). Evita carreras bajo carga: p. ej. la cola marca el trabajo |
+| `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |
 | `test/lab/biblioteca.test.ts` | Pruebas simuladas (datos en memoria, sin GPU ni disco real) de la biblioteca central de recursos. |
