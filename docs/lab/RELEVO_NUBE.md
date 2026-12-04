@@ -461,3 +461,11 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Limitaciones:** salidas reales de nvidia-smi y PowerShell sin verificar; nombres de nodo RIFE/FILM/SeedVR2 sin contrastar; benchmark real bloqueado (no hay ejecutor en el repo); la fase gpu mide antes/después, no el pico.
 - **Estado real:** verificado mediante simulación (más ejecución real parcial en Linux); pendiente de Windows y GPU.
 - **Siguiente tarea exacta:** en el PC, primera ejecución rápida y después la completa; guardar el informe de 32 GB para comparar tras ampliar a 64 GB.
+
+### T26 · 2026-12-04 · Perfil de memoria «automático» sin bajar la precisión (cierre definitivo, punto 5)
+- **Objetivo:** que el perfil automático nunca pase a fp8/int8 ni a fp8 del codificador de texto sin decisión explícita del usuario.
+- **Archivos creados:** `test/lab/seleccion-perfil-automatico.test.ts` (5). **Modificados:** `lib/lab/recursos/perfiles.ts` (`conservaCalidad`, `ResolveOptions.precisionAceptada`; en automático solo palancas de ejecución: tiling, descarga a RAM, caché; si no cabe, `fits:false` con `suggestedProfile` y motivo; nota veraz sobre la precisión), `lib/lab/recursos/admision.ts` (coordinador: pasa `precisionAceptada` a `resolveProfile` y ofrece la opción «bajar precisión» con confirmación), `test/lab/recursos-admision.test.ts` (+1 prueba nueva; ninguna existente cambiada), `docs/lab/cierre/SELECCION_AUTOMATICA.md` §5.
+- **Errores encontrados:** el automático escalaba a «equilibrado»/«económico» (fp8/int8) y la nota afirmaba que la precisión no cambiaba. **Soluciones aplicadas:** filtro de estrategias y sugerencia con confirmación; un perfil elegido a mano se respeta tal cual.
+- **Pruebas:** nuevas 5/5 (4 fallan sin la corrección); la prueba de admisión en automático falla sin el cambio de `admision.ts` (14/15) y pasa con él (15/15); archivos de recursos y selección 102/102.
+- **Estado real:** verificado mediante simulación (cifras de memoria ESTIMADAS; sin GPU).
+- **Siguiente tarea exacta:** en el PC, comprobar con la RTX 5070 Ti qué trabajos caben en automático sin bajar la precisión.

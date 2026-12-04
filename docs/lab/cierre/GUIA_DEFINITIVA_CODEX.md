@@ -45,8 +45,8 @@ algo se contradice, prevalece esta guía en el **orden** y el documento de detal
 | Selección automática sin degradar | `docs/lab/cierre/SELECCION_AUTOMATICA.md` |
 | Pruebas locales del PC | `docs/lab/cierre/PRUEBAS_LOCALES_PC.md` |
 | Cobertura del plan (no implementadas, discrepancias, pendientes) | `docs/lab/cierre/COBERTURA_PLAN.md` |
-| Seguridad (auditoría T3, revisión T14, revisión T16–T19) | `docs/SEGURIDAD.md`, fichas T3, T14, T15 y T26 de `docs/lab/RELEVO_NUBE.md` |
-| Qué hizo cada tarea | `docs/lab/RELEVO_NUBE.md` (fichas T0–T26) |
+| Seguridad (auditoría T3, revisión T14, revisión T16–T19) | `docs/SEGURIDAD.md`, fichas T3, T14, T15 y T27 de `docs/lab/RELEVO_NUBE.md` |
+| Qué hizo cada tarea | `docs/lab/RELEVO_NUBE.md` (fichas T0–T27) |
 
 ## 2. Orden exacto de integración
 
@@ -86,7 +86,7 @@ Cada paso termina con:
   - X2/X3: carreras TOCTOU de baja gravedad. X3 incluye ahora `escribirExtraModelPaths`.
   - X4: URLs loopback en `image_path`.
   - Junctions y FIFO en Windows sin probar.
-  - Estado de M1 y B1–B6: ficha T26.
+  - Estado de M1 y B1–B6: ficha T27.
 - **Cola:** hasta el paso 6, las dos colas no comparten árbitro.
 - **No implementado** (`COBERTURA_PLAN.md`):
   - regeneración real por tramo;

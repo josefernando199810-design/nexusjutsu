@@ -23,16 +23,14 @@ export type DepsServicioModelos = {
   gestor: GestorUbicaciones;
   recursos: AlmacenMin<RegistroCatalogo>;
   vigilante?: Pick<DepsVigilante, "intervaloMs" | "programar" | "ahora">;
-  /** Antigüedad máxima (ms) de un sondeo para fiarse de él antes de lanzar un trabajo (por defecto 3000 ms: evita lanzar una comprobación completa por cada trabajo/GET). */
+  /** Antigüedad máxima (ms) de un sondeo para fiarse de él antes de lanzar un trabajo (por defecto 0: siempre se vuelve a sondear al lanzar un trabajo; las pantallas públicas ya no sondean). */
   frescuraMs?: number;
 };
-
-export const FRESCURA_POR_DEFECTO_MS = 3000;
 
 export function crearServicioModelos(d: DepsServicioModelos) {
   const { gestor } = d;
   const bloqueoDescargas = crearBloqueoDescargas();
-  const frescura = d.frescuraMs ?? FRESCURA_POR_DEFECTO_MS; // sondeo reciente (≤ 3 s) reutilizable; 0 = siempre volver a sondear
+  const frescura = d.frescuraMs ?? 0; // por trabajo (no por GET: `disponible()` sin trabajo ya no sondea) se vuelve a sondear siempre: un disco desenchufado hace segundos no debe darse por conectado; subir para ahorrar sondeos
   const plataforma = gestor.plataforma;
 
   async function sincronizarInventario(): Promise<{ marcados: number; restaurados: number }> {

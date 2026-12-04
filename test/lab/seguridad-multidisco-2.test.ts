@@ -66,7 +66,9 @@ test("M1 HTTP: un invitado NO ve el disco ni el modelo del trabajo de otro en /c
     const ver = async (c: string, ruta: string) => (await fetch(url + ruta, { headers: { cookie: c } })).text();
     const SECRETOS = /SSD Samsung de Ana|cara-de-ana-garcia/;
     const rutas = ["/cola", "/recursos", "/motion-graphics"];
+    let sondeos = 0; const comprobarReal = s.modelosMultidisco.gestor.comprobar; s.modelosMultidisco.gestor.comprobar = (async (...a: Parameters<typeof comprobarReal>) => { sondeos++; return comprobarReal(...a); }) as typeof comprobarReal;
     const antes = await Promise.all(rutas.map((r) => ver(cb, r)));
+    assert.equal(sondeos, 0, "las pantallas públicas no lanzan comprobar() (cmd vol/PowerShell por unidad) en cada GET");
     antes.forEach((h, i) => assert.ok(!SECRETOS.test(h), `Beto ve datos de Ana en ${rutas[i]} (mientras el tipo está ocupado)`));
     soltar();
     const fila = await hasta(async () => { const x = await s.almacenes.trabajos.get(t2.id); return x && x.estado === "pendiente-validacion" ? x : null; });
@@ -91,15 +93,21 @@ test("M1 unidad: la guardia sin trabajo no consulta modelos ni revela nada; con 
   assert.match((await disp({ parametros: { modeloId: "m1" } })) ?? "", /SECRETO/);
 });
 
-test("M1 frescura: por defecto un sondeo de ≤ 3 s se reutiliza (no se lanza comprobar() completo por cada trabajo/GET); pasado ese tiempo se repite", async () => {
-  let comprobaciones = 0; let t = 0;
-  const gestor = { plataforma: "linux" as NodeJS.Platform, listar: async () => [], comprobar: async () => { comprobaciones++; return { estados: [], cambios: [], avisos: [] }; }, ultimoEstado: () => null, estados: () => new Map(), sondear: async () => ({}) };
-  const sv = crearServicioModelos({ gestor: gestor as never, recursos: almacenMem() as never, vigilante: { ahora: () => t } });
-  await sv.comprobarModelos(["a"]); assert.equal(comprobaciones, 1);
-  t += 1; await sv.comprobarModelos(["a"]); t += 1000; await sv.comprobarModelos(["a"]);
-  assert.equal(comprobaciones, 1, "dentro de 3 s no se vuelve a sondear");
-  t += 4000; await sv.comprobarModelos(["a"]);
-  assert.equal(comprobaciones, 2);
+test("M1 frescura: con frescuraMs se reutiliza un sondeo reciente; por defecto (0) se sondea siempre antes de lanzar un trabajo (un disco recién desenchufado no cuenta como conectado)", async () => {
+  const montar = (frescuraMs?: number) => {
+    const c = { n: 0, t: 0 };
+    const gestor = { plataforma: "linux" as NodeJS.Platform, listar: async () => [], comprobar: async () => { c.n++; return { estados: [], cambios: [], avisos: [] }; }, ultimoEstado: () => null, estados: () => new Map(), sondear: async () => ({}) };
+    const sv = crearServicioModelos({ gestor: gestor as never, recursos: almacenMem() as never, vigilante: { ahora: () => c.t }, ...(frescuraMs === undefined ? {} : { frescuraMs }) });
+    return { c, sv };
+  };
+  const a = montar(3000);
+  await a.sv.comprobarModelos(["a"]); a.c.t += 1000; await a.sv.comprobarModelos(["a"]);
+  assert.equal(a.c.n, 1, "dentro de la frescura no se vuelve a sondear");
+  a.c.t += 4000; await a.sv.comprobarModelos(["a"]);
+  assert.equal(a.c.n, 2);
+  const b = montar();
+  await b.sv.comprobarModelos(["a"]); b.c.t += 1; await b.sv.comprobarModelos(["a"]);
+  assert.equal(b.c.n, 2, "por defecto siempre se vuelve a sondear");
 });
 
 // ---------- B1: ubicaciones anidadas y carpetas compartidas ----------
