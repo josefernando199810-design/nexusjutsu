@@ -822,3 +822,52 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Requiere Windows:** pasos 1–7 de `AUDITORIA_MODELOS.md`, incluido `restaurar.ps1`, que no se ejecutó.
 - **Limitación:** de ComfyUI solo traen workflow incluido texto→imagen, imagen→imagen y LoRA. El resto se completa en el bloque del ejecutor único.
 - **Commit:** ver `git log --grep "T53"`.
+
+### T54 · 2026-12-04 · Secuencia cinematográfica: módulo propio con guía visual, editor de escenas, generación secuencial, «Mejorar secuencia a Ultra» y conexión al montaje
+- **Archivos nuevos:**
+  - `lib/lab/secuencia/{tipos,almacen,escenas,guia,referencias,mejora,planificar,flujo,puente-montaje}.ts`
+  - `lib/lab/app/ejecutores/secuencia.ts` (trabajos `secuencia-imagenes` y `secuencia-mejora`; `secuencia-video` vía T52)
+  - `lib/lab/app/paginas/secuencia.ts` y `lib/lab/app/estatico/secuencia.{js,css}`
+  - `docs/lab/secuencia/ARQUITECTURA_SECUENCIA.md`
+  - pruebas `test/lab/secuencia-{almacen,ejecutores,app}.test.ts` y el ayudante `test/lab/ayudantes/secuencia-fake.ts`
+  - capturas `docs/lab/app/capturas/secuencia-*.jpg`
+  - del coordinador: `test/lab/eliminar-usuario-secuencias.test.ts`
+- **Archivos modificados:**
+  - `lib/lab/app/ejecutores/index.ts`, `lib/lab/app/paginas/index.ts`, `lib/lab/app/nucleo/recursos.ts`
+  - `lib/lab/interfaz/menu.ts`: entrada entre «Crear imagen» y «Crear video»
+  - `lib/lab/app/servicios.ts`: motor por tipo y, por parte del coordinador, la baja de usuario («borrar» elimina sus secuencias; «reasignar» las pasa a la administración sin sobrescribir ninguna existente)
+  - `test/lab/app-navegador.test.ts`: la pantalla nueva entra en el recorrido de accesibilidad
+- **Funciones:**
+  - **Entrada:** ruta propia `/secuencia-cinematografica`; menú en el orden pedido, comprobado por una prueba.
+  - **Crear una secuencia:** de 1 a 24 escenas (7 por defecto) con:
+    - personajes de la biblioteca;
+    - referencias subidas con su rol (personaje, estilo o ambiente);
+    - imágenes existentes transformadas al estilo común (img2img);
+    - opción de continuar una secuencia anterior.
+  - **Guía visual:** 12 bloqueos, LoRA, paleta, iluminación, dirección y semilla derivada por escena.
+    - Las referencias usan IP-Adapter solo si existe en el ComfyUI conectado.
+    - Lo que no se aplica (Redux, PuLID, InstantID, ControlNet) se declara.
+  - **Planificación:** con el asistente local si responde y, si no, por reglas; la fuente se indica siempre.
+  - **Editor completo de escenas.** Las aprobadas nunca cambian; se comprueba por sha256.
+  - **Generación:** una escena a la vez; cada imagen se guarda al terminar; se puede pausar, reanudar y recuperar tras un corte.
+  - **Mejora a Medio o Ultra:** reutiliza los perfiles existentes y conserva la versión original.
+  - **Montaje:** la sección «Unir imágenes y crear video» encola `secuencia-video` (T52).
+  - **«Animar escena»:** oculto con su motivo, porque «Crear video» no admite todavía una imagen inicial subida.
+  - **Mis proyectos:** cada secuencia crea un elemento de proyecto.
+- **Pruebas:**
+  - Agente: `secuencia-*` 45/45 (23 suyas) y 113/113 relacionadas.
+  - Coordinador:
+    - `secuencia-*`, `eliminar-usuario*`, menú, `controles-conectados`, `app-navegador`, `app-imagen*`: 72/72;
+    - baja de usuario con secuencias: 2/2;
+    - `tsc` limpio.
+- **Estado real:**
+  - Verificado realmente: almacén, aislamiento, HTTP con CSRF, menú y Chromium a 1440, 1024 y 390 px.
+  - Verificado mediante simulación (ComfyUI falso): grafos, reanudación, calidad y escenas aprobadas intactas.
+  - **Requiere el PC:**
+    - ComfyUI real con IP-Adapter y escaladores;
+    - calidad visual de los denoise de mejora (Medio 0,25; Ultra 0,30 y 0,20), que son estimados;
+    - asistente real.
+- **Pendiente:**
+  - nodos de secuencia en el editor de Motion (no añadidos para no romper sus 23 plantillas; la página muestra su flujo de 11 etapas);
+  - «Animar escena».
+- **Commit:** ver `git log --grep "T54"`.

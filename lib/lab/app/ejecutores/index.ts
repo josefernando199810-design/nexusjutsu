@@ -8,6 +8,7 @@ import { ejecutoresMotion } from "./motion.ts";
 import { ejecutoresMotionFlujo } from "./motion-flujo.ts";
 import { ejecutoresImagen } from "./imagen.ts";
 import { ejecutoresVideo } from "./video.ts";
+import { ejecutoresSecuencia } from "./secuencia.ts";
 import type { BuscarPlantilla } from "./plantillas.ts";
 
 export type ContextoEjecutores = {
@@ -22,5 +23,5 @@ export type ContextoEjecutores = {
 };
 
 export function crearEjecutores(c: ContextoEjecutores): Record<string, Ejecutor> {
-  return { ...ejecutoresMotion(c), ...ejecutoresMotionFlujo(c), ...ejecutoresImagen(c), ...ejecutoresVideo(c) };
+  return { ...ejecutoresMotion(c), ...ejecutoresMotionFlujo(c), ...ejecutoresImagen(c), ...ejecutoresVideo(c), ...ejecutoresSecuencia(c) };
 }

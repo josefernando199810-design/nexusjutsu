@@ -15,6 +15,7 @@ import { registrar as cola } from "./cola.ts";
 import { registrar as modelos } from "./modelos.ts";
 import { registrar as carpetasVigiladas } from "./carpetas-vigiladas.ts";
 import { registrar as buscador } from "./buscador.ts";
+import { registrar as secuencia } from "./secuencia.ts";
 
 export function registrarPaginas(r: Rutas) {
   registrarAcceso(r);
@@ -32,4 +33,5 @@ export function registrarPaginas(r: Rutas) {
   modelos(r);
   carpetasVigiladas(r);
   buscador(r);
+  secuencia(r);
 }

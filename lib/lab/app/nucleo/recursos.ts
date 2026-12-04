@@ -25,6 +25,10 @@ export const NECESIDADES_POR_TIPO: Record<string, NecesidadTipo> = {
   "crear-video": { clase: "pesado", needs: PESADO_MINIMO, discoTemporalMB: 4096 },
   "editar-video-ia": { clase: "pesado", needs: PESADO_MINIMO, discoTemporalMB: 4096 },
   genjutsu: { clase: "pesado", needs: PESADO_MINIMO, discoTemporalMB: 4096 },
+  // Secuencia cinematográfica: generar y mejorar usan ComfyUI (una escena a la vez dentro del trabajo); el montaje es ligero (ffmpeg/Remotion).
+  "secuencia-imagenes": { clase: "pesado", needs: PESADO_MINIMO, discoTemporalMB: 1024 },
+  "secuencia-mejora": { clase: "pesado", needs: PESADO_MINIMO, discoTemporalMB: 2048 },
+  "secuencia-video": { clase: "ligero", discoTemporalMB: 4096 },
 };
 const LIGERO: NecesidadTipo = { clase: "ligero", discoTemporalMB: 1024 };
 
