@@ -16,6 +16,7 @@ export type SolicitudConcesion = {
   clase: ClaseTrabajo;
   motor: string; // "comfyui" | "lightx2v" | "ffmpeg" …
   trabajoId?: string;
+  tipo?: string; // tipo de trabajo de la cola (solo informativo: lo muestra el panel de recursos)
   prioridad?: number; // mayor = antes (por defecto 0)
   caducidadMs?: number; // sin renovar durante este tiempo, la concesión caduca
 };
@@ -44,7 +45,7 @@ export const CADUCIDAD_POR_DEFECTO_MS = 30 * 60 * 1000; // ESTIMADO: 30 min sin 
 export const ENVEJECIMIENTO_POR_DEFECTO_MS = 30_000; // ESTIMADO: +1 de prioridad cada 30 s de espera
 
 export class Arbitro {
-  private readonly opts: Required<Pick<OpcionesArbitro, "ahora" | "maxPesados" | "maxLigeros" | "caducidadMs" | "envejecimientoMs">> & OpcionesArbitro;
+  private opts: Required<Pick<OpcionesArbitro, "ahora" | "maxPesados" | "maxLigeros" | "caducidadMs" | "envejecimientoMs">> & OpcionesArbitro;
   private cola: Espera[] = [];
   private activas = new Map<number, Activa>();
   private preparando = 0; // pesados reservados cuyo gancho aún se está ejecutando
@@ -55,6 +56,30 @@ export class Arbitro {
   constructor(opts: OpcionesArbitro) {
     this.opts = { maxPesados: 1, maxLigeros: 3, caducidadMs: CADUCIDAD_POR_DEFECTO_MS, envejecimientoMs: ENVEJECIMIENTO_POR_DEFECTO_MS, ...opts };
     if (this.opts.maxPesados < 1 || this.opts.maxLigeros < 1) throw new Error("El árbitro necesita al menos 1 hueco pesado y 1 ligero.");
+  }
+
+  private bloqueoPesadosMotivo: string | null = null;
+  /** Motivo vigente del bloqueo de pesados nuevos (null = sin bloqueo). */
+  get bloqueoPesados(): string | null { return this.bloqueoPesadosMotivo; }
+  /** Con motivo: no se admiten NUEVOS pesados (esperan en cola con ese motivo); null lo levanta. Nunca interrumpe lo que ya está en marcha. */
+  bloquearPesados(motivo: string | null): void {
+    this.bloqueoPesadosMotivo = motivo && motivo.trim() ? motivo.trim() : null;
+    if (!this.bloqueoPesadosMotivo) this.bombear();
+  }
+  /** Hueco pesado máximo vigente (configurable en caliente; mínimo 1). */
+  get maxPesados(): number { return this.opts.maxPesados; }
+  fijarMaxPesados(n: number): void {
+    if (!Number.isInteger(n) || n < 1) throw new Error("El máximo de trabajos pesados simultáneos debe ser un entero de al menos 1.");
+    this.opts = { ...this.opts, maxPesados: n };
+    this.bombear();
+  }
+  /** Quién espera ahora (solo lectura, para el panel): una entrada por solicitud en cola, en orden de servicio. */
+  colaEspera(): { trabajoId: string | null; tipo: string | null; motor: string; clase: ClaseTrabajo; esperaDesde: number; motivo: string | null }[] {
+    return this.ordenada().map((e) => ({ trabajoId: e.solicitud.trabajoId ?? null, tipo: e.solicitud.tipo ?? null, motor: e.solicitud.motor, clase: e.solicitud.clase, esperaDesde: e.encoladoEn, motivo: this.motivoEspera(e.solicitud.clase) }));
+  }
+  /** Concesiones vigentes (solo lectura, para el panel). */
+  concesionesActivas(): { id: number; motor: string; clase: ClaseTrabajo; trabajoId: string | null }[] {
+    return [...this.activas.values()].map((a) => ({ id: a.concesion.id, motor: a.concesion.motor, clase: a.concesion.clase, trabajoId: a.concesion.trabajoId }));
   }
 
   estado() {
@@ -72,6 +97,7 @@ export class Arbitro {
     // Solo el motor: el motivo lo ve el dueño del trabajo que espera y no debe revelar trabajos de otros usuarios.
     const de = (a: Activa) => `«${a.concesion.motor}»`;
     if (clase === "pesado") {
+      if (this.bloqueoPesadosMotivo) return this.bloqueoPesadosMotivo;
       if (this.pesadosOcupados() < this.opts.maxPesados) return this.cola.some((e) => e.solicitud.clase === "pesado") ? "hay otros trabajos pesados esperando turno antes" : null;
       return activas.length ? `otro trabajo pesado usa la GPU ahora: ${activas.map(de).join(", ")}` : "se está liberando la memoria del motor anterior";
     }
@@ -113,6 +139,9 @@ export class Arbitro {
   }
   tick(): number { const n = this.expirar(); this.bombear(); return n; }
 
+  /** Punto de extensión (lo amplía el gestor de motores): por defecto solo el gancho de las opciones. */
+  protected async antesDePesado(ctx: ContextoGancho): Promise<void> { if (this.opts.antesDeConcederPesado) await this.opts.antesDeConcederPesado(ctx); }
+
   private limpiar(e: Espera) { if (e.signal && e.onAbort) e.signal.removeEventListener("abort", e.onAbort); }
 
   private pesadosOcupados() { return [...this.activas.values()].filter((a) => a.concesion.clase === "pesado").length + this.preparando; }
@@ -128,6 +157,7 @@ export class Arbitro {
     this.expirar();
     for (const e of this.ordenada()) {
       const pesado = e.solicitud.clase === "pesado";
+      if (pesado && this.bloqueoPesadosMotivo) continue;
       if (pesado ? this.pesadosOcupados() >= this.opts.maxPesados : this.ligerosOcupados() >= this.opts.maxLigeros) continue;
       this.cola.splice(this.cola.indexOf(e), 1);
       if (pesado) { this.preparando += 1; void this.concederPesado(e); }
@@ -137,10 +167,8 @@ export class Arbitro {
 
   private async concederPesado(e: Espera) {
     try {
-      if (this.opts.antesDeConcederPesado) {
-        try { await this.opts.antesDeConcederPesado({ solicitud: e.solicitud, motorAnterior: this.motorAnterior }); }
-        catch (error) { this.avisos.push(`El gancho previo a un trabajo pesado falló (${error instanceof Error ? error.message : String(error)}); se continúa y la admisión volverá a medir la memoria.`); }
-      }
+      try { await this.antesDePesado({ solicitud: e.solicitud, motorAnterior: this.motorAnterior }); }
+      catch (error) { this.avisos.push(`El gancho previo a un trabajo pesado falló (${error instanceof Error ? error.message : String(error)}); se continúa y la admisión volverá a medir la memoria.`); }
     } finally { this.preparando -= 1; }
     if (e.abortada) { this.limpiar(e); e.reject(e.abortError); this.bombear(); return; }
     this.entregar(e);

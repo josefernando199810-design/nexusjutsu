@@ -1,0 +1,18 @@
+/* Panel de recursos: sin desbordamiento horizontal en PC ni en teléfono (390 px). */
+#rec-vivo, #rec-vivo .nx-tarjeta { min-width: 0; }
+#rec-vivo table.nx-tabla { min-width: 0; }
+#rec-vivo .nx-tabla th, #rec-vivo .nx-tabla td { overflow-wrap: anywhere; }
+.rec-avisos { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 6px; }
+.rec-graficas { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); margin-bottom: 12px; }
+.rec-grafica { margin: 0; min-width: 0; color: var(--nx-azul, #7aa7ff); }
+.rec-grafica svg { width: 100%; height: 44px; display: block; border: 1px solid var(--nx-linea, #2a3350); border-radius: 8px; background: rgb(12 16 32 / .6); }
+.rec-grafica figcaption { color: var(--nx-texto-2, #9aa4c7); }
+.nx-fila { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
+@media (max-width: 600px) {
+  #rec-vivo .nx-tabla-envoltura { overflow-x: visible; border: 0; }
+  #rec-vivo table.nx-tabla, #rec-vivo .nx-tabla thead, #rec-vivo .nx-tabla tbody, #rec-vivo .nx-tabla tr, #rec-vivo .nx-tabla th, #rec-vivo .nx-tabla td { display: block; width: 100%; }
+  #rec-vivo .nx-tabla thead { position: absolute; left: -9999px; }
+  #rec-vivo .nx-tabla tr { border: 1px solid var(--nx-linea, #2a3350); border-radius: 10px; margin-bottom: 8px; padding: 4px 0; }
+  #rec-vivo .nx-tabla td, #rec-vivo .nx-tabla th[scope="row"] { border-bottom: 0; padding: 4px 12px; }
+  #rec-vivo .nx-tabla th[scope="row"] { font-size: 14px; text-transform: none; letter-spacing: 0; color: var(--nx-texto, #e8ecff); background: transparent; }
+}

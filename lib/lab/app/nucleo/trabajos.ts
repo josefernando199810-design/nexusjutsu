@@ -206,6 +206,14 @@ export function crearTrabajos(deps: {
       const e = tracker.estimate(null);
       return e.kind === "estimado" ? `quedan ~${formatDuration(e.remainingMs)} (estimado a partir de lo medido)` : e.kind === "calculando" ? "Calculando…" : null;
     };
+    // Vigilancia del gestor de recursos (recursos/motores.ts): si la concesión se bloquea (sin latido o tiempo máximo del motor), el
+    // ejecutor colgado se abandona, el trabajo queda «pendiente de validación» (recuperable con Reintentar) y se libera el turno.
+    let bloqueo: string | null = null;
+    const vigilado = <T,>(c: Concesion | null, p: Promise<T>): Promise<T> => {
+      const alBloquear = (c as unknown as { alBloquear?: Promise<string> } | null)?.alBloquear;
+      if (!alBloquear) return p;
+      return Promise.race([p, alBloquear.then((m) => { bloqueo = m; control.abort(); throw new Error(m); })]);
+    };
     let concesionActual: Concesion | null = null; // se renueva con cada latido de progreso y se libera SIEMPRE en el finally
     const avisar = (etapa: string) => { concesionActual?.renovar(); enVuelo(actualizar(id, { etapa, progreso: null })); };
     const contexto = (estrategia?: MemoryStrategy, intento?: number): ContextoEjecucion => ({
@@ -252,9 +260,9 @@ export function crearTrabajos(deps: {
             if (intento === 1) { rechazo = await admision(); if (rechazo) throw new Error(rechazo); }
             else { reintentos = intento - 1; tracker = createTracker(reloj(), 1000); avisar(`Reintento ${reintentos} de ${MAX_RETRIES} tras falta de memoria (estrategia más conservadora dentro del perfil elegido)`); }
             cancelado();
-            return ej!.ejecutar(trabajo, contexto(estrategia, intento));
+            return vigilado(c, ej!.ejecutar(trabajo, contexto(estrategia, intento)));
           }, plan.estrategia, plan.request, {
-            arbitro, solicitud: { clase: "pesado", motor, trabajoId: id }, medir: rec.medir, signal: control.signal,
+            arbitro, solicitud: { clase: "pesado", motor, trabajoId: id, tipo: trabajo.tipo }, medir: rec.medir, signal: control.signal,
             liberarMotor: async () => { concesionActual = null; avisar("Liberando memoria tras la falta de memoria…"); await rec.liberarMotor(); },
             esperar: async (ms, senal) => { avisar("Esperando: la memoria debe bajar antes de reintentar"); await (rec.esperar ?? dormir)(ms, senal); },
             guardarProgreso: async (p) => { await rec.guardarProgreso?.(p); }, obtenerProgreso: () => ({ trabajoId: id, etapa: trabajo.etapa ?? "ejecucion" }),
@@ -274,12 +282,12 @@ export function crearTrabajos(deps: {
             return;
           }
         } else {
-          const c = await arbitro.adquirir({ clase: info.clase, motor, trabajoId: id }, control.signal);
+          const c = await arbitro.adquirir({ clase: info.clase, motor, trabajoId: id, tipo: trabajo.tipo }, control.signal);
           concesionActual = c;
           try {
             rechazo = await admision();
             cancelado();
-            if (!rechazo) salidas = await ej!.ejecutar(trabajo, contexto());
+            if (!rechazo) salidas = await vigilado(c, ej!.ejecutar(trabajo, contexto()));
           } finally { c.liberar(); }
         }
       }
@@ -295,7 +303,8 @@ export function crearTrabajos(deps: {
     } catch (e) {
       // Apagado del servidor: el trabajo queda «ejecutando» en disco y recuperar() lo reanuda en el próximo arranque.
       if (detenido) return;
-      if (control.signal.aborted) await actualizar(id, { estado: "cancelado", terminadoEn: ahora(), mensaje: "Cancelado por el usuario.", progreso: null, eta: null });
+      if (bloqueo) await actualizar(id, { estado: "pendiente-validacion", mensaje: `${bloqueo} El motor se liberó y se detuvo con cuidado (no se cerró ningún proceso ajeno). Pulsa «Reintentar»: lo ya guardado de las etapas no se repite.`.slice(0, 2000), progreso: null, etapa: null, eta: null, intentos: Math.max(0, trabajo.intentos - 1) });
+      else if (control.signal.aborted) await actualizar(id, { estado: "cancelado", terminadoEn: ahora(), mensaje: "Cancelado por el usuario.", progreso: null, eta: null });
       else await actualizar(id, { estado: "fallido", terminadoEn: ahora(), mensaje: (e as Error).message?.slice(0, 2000) || "Error desconocido.", progreso: null, eta: null });
     } finally {
       concesionActual?.liberar(); // idempotente: garantiza la liberación en éxito, error, cancelación y apagado

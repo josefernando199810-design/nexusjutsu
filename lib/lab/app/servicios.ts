@@ -12,10 +12,12 @@ import { crearAlmacenArchivo, limpiarTemporales, olvidarAlmacenesAbiertos, type 
 import { crearMotor, URL_LOCAL, type Ajustes } from "./nucleo/motor.ts";
 import { crearSesiones, type SesionFila, type Usuario, type UsuarioFila } from "./nucleo/sesion.ts";
 import { crearTrabajos, type Ejecutor, type TrabajoFila } from "./nucleo/trabajos.ts";
-import { clasificarTipo, crearGuardianRecursos, type GuardianRecursos } from "./nucleo/recursos.ts";
-import { Arbitro } from "../recursos/arbitro.ts";
+import { clasificarTipo, crearGuardianRecursos, runnerNodo, type GuardianRecursos } from "./nucleo/recursos.ts";
+import type { Arbitro } from "../recursos/arbitro.ts";
+import { GestorRecursos, esGestor, type OpcionesGestor } from "../recursos/motores.ts";
+import { normalizarConfig } from "../recursos/inactividad.ts";
 import { registrarPuntoProgreso } from "../etapas/ejecutar.ts";
-import { inventarioASnapshot } from "../recursos/hardware.ts";
+import { inventarioASnapshot, readGpuProcesses } from "../recursos/hardware.ts";
 import { limpiarMotionDeUsuario } from "./ejecutores/motion-limpieza.ts";
 import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
 import type { ContextoEjecutores } from "./ejecutores/index.ts";
@@ -81,13 +83,15 @@ export const MOTOR_POR_TIPO: Readonly<Record<string, string>> = {
 export const motorPorDefecto = (tipo: string): string => MOTOR_POR_TIPO[tipo] ?? (clasificarTipo(tipo).clase === "pesado" ? "comfyui" : "local");
 /** Cuántos avisos de recursos se conservan (los más recientes). */
 export const MAX_AVISOS_RECURSOS = 50;
-const crearArbitro = (liberar: () => Promise<void>, liberarAsistente?: () => Promise<unknown>) => new Arbitro({ ahora: Date.now, antesDeConcederPesado: async (ctx) => {
-  if (liberarAsistente) { try { await liberarAsistente(); } catch { /* el asistente no es imprescindible */ } }
-  if (ctx.motorAnterior === "comfyui" && ctx.solicitud.motor !== "comfyui") await liberar();
-} });
-function arbitroDelProceso(liberar: () => Promise<void>, liberarAsistente?: () => Promise<unknown>): Arbitro {
+/**
+ * El árbitro del proceso ES el gestor de recursos (recursos/motores.ts, que amplía a Arbitro): además de los turnos, registra los motores,
+ * los carga bajo demanda, los libera por inactividad o cuando otro pesado necesita la memoria y vigila los bloqueos. La descarga del
+ * asistente (Ollama, keep_alive 0) y la de ComfyUI (POST /free) son ahora la liberación de los motores «asistente» y «comfyui».
+ */
+const crearArbitro = (o: Omit<OpcionesGestor, "ahora">) => new GestorRecursos({ ahora: Date.now, ...o });
+function arbitroDelProceso(o: Omit<OpcionesGestor, "ahora">): Arbitro {
   const g = globalThis as unknown as Record<symbol, Arbitro | undefined>;
-  return (g[CLAVE_ARBITRO] ??= crearArbitro(liberar, liberarAsistente));
+  return (g[CLAVE_ARBITRO] ??= crearArbitro(o));
 }
 
 export type Servicios = Awaited<ReturnType<typeof crearServicios>>;
@@ -199,19 +203,55 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
       if (ok === false) avisarRecursos("ComfyUI no confirmó la liberación de memoria (no responde o no hay motor); se continúa.");
     } catch (e) { avisarRecursos(`No se pudo liberar la memoria del motor (${(e as Error)?.message ?? e}); se continúa.`); }
   };
+  // Liberación de ComfyUI como motor del gestor: aquí SÍ falla si no se confirma (el gestor lo anota en su historial); el aviso sigue en avisosRecursos.
+  const liberarComfyGestor = async () => {
+    const url = (await ajustes()).comfyUrl;
+    let texto = "";
+    try {
+      const f = opciones.liberarMotor ?? ((u: string) => liberarComfy(u));
+      if ((await f(url)) === false) texto = "ComfyUI no confirmó la liberación de memoria (no responde o no hay motor); se continúa.";
+    } catch (e) { texto = `No se pudo liberar la memoria del motor (${(e as Error)?.message ?? e}); se continúa.`; }
+    if (texto) { avisarRecursos(texto); throw new Error(texto); }
+  };
   const liberarAsistente = opciones.liberarAsistente ?? (async () => {
     const a = await ajustes();
     return (await import("../asistente/ollama.ts")).crearLiberadorOllama({ baseUrl: a.llmUrl, modelo: a.llmModelo })();
   });
-  const arbitro = opciones.arbitro === false ? null : opciones.arbitro === "global" ? arbitroDelProceso(liberarMotor, liberarAsistente) : (opciones.arbitro ?? crearArbitro(liberarMotor, liberarAsistente));
   const medir = opciones.medirMemoria ?? (guardian ? async () => inventarioASnapshot(await guardian.medir()) : null);
+  // Configuración persistida del gestor (inactividad global/por motor, máximo de pesados, márgenes) en el MISMO almacén de ajustes (fila «gestor-recursos»).
+  const configGestor = normalizarConfig(await almacenes.ajustes.get("gestor-recursos").catch(() => null));
+  const guardarConfigGestor = async (c: import("../recursos/inactividad.ts").ConfigGestor) => {
+    const fila = { ...c, id: "gestor-recursos", actualizadoEn: new Date().toISOString() } as unknown as AjustesFila;
+    if (await almacenes.ajustes.get("gestor-recursos")) await almacenes.ajustes.update("gestor-recursos", fila); else await almacenes.ajustes.insert(fila);
+  };
+  const opcionesGestor: Omit<OpcionesGestor, "ahora"> = {
+    config: configGestor.config, guardarConfig: guardarConfigGestor,
+    ...(medir ? { medir: async () => { try { return await medir(); } catch { return null; } } } : {}),
+    // Aplicaciones externas que usan la GPU: solo con el guardián real (nvidia-smi); sin nvidia-smi → null («sin dato»).
+    ...(guardian ? { leerProcesosGpu: async () => { const r = await readGpuProcesses(runnerNodo); return r.error ? null : r.value; } } : {}),
+  };
+  const arbitro = opciones.arbitro === false ? null : opciones.arbitro === "global" ? arbitroDelProceso(opcionesGestor) : (opciones.arbitro ?? crearArbitro(opcionesGestor));
+  const gestorRecursos: GestorRecursos | null = arbitro && esGestor(arbitro) ? arbitro : null;
+  for (const e of configGestor.avisos) avisarRecursos(e);
+  if (gestorRecursos) {
+    // Solo se registra lo que falta: si el singleton ya lo tiene (otra instancia de servicios), vale la primera definición.
+    const ya = new Set(gestorRecursos.motoresRegistrados());
+    const motoresBase: Parameters<GestorRecursos["registrar"]>[0][] = [
+      { id: "comfyui", nombre: "ComfyUI", clase: "pesado-gpu", ramMB: 8192, vramMB: 12288, cargar: async () => { /* ComfyUI carga sus modelos al ejecutar el grafo */ }, liberar: liberarComfyGestor },
+      // Ollama carga el modelo por su cuenta: no se sabe si está cargado, así que se descarga (keep_alive 0) antes de cada pesado.
+      { id: "asistente", nombre: "Asistente local (Ollama)", clase: "ligero-gpu", ramMB: 2048, vramMB: 8192, liberarAntesDePesado: true, cargar: async () => { /* se carga en la primera petición */ }, liberar: async () => { await liberarAsistente(); } },
+    ];
+    for (const m of motoresBase) if (!ya.has(m.id)) gestorRecursos.registrar(m);
+  }
+  // Tras un OOM, la liberación pasa por el gestor (queda en su historial); si no pudo, se hace directamente (la recuperación lo necesita).
+  const liberarMotorOOM = async () => { const r = gestorRecursos ? await gestorRecursos.liberar("comfyui") : null; if (!r?.liberado) await liberarMotor(); };
   const ejecutoresCrudos = opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {};
   const trabajos = crearTrabajos({
     almacen: almacenes.trabajos,
     ...(guardian ? { recursos: guardian } : {}),
     ...(arbitro ? {
       arbitro, clasificar: (tipo: string) => clasificarTipo(tipo), motorDe: opciones.motorDe ?? motorPorDefecto,
-      ...(medir ? { recuperacion: { perfil: async () => (await ajustes()).perfil, medir, liberarMotor, ...(opciones.esperar ? { esperar: opciones.esperar } : {}),
+      ...(medir ? { recuperacion: { perfil: async () => (await ajustes()).perfil, medir, liberarMotor: liberarMotorOOM, ...(opciones.esperar ? { esperar: opciones.esperar } : {}),
         // Punto de progreso antes de liberar/reintentar tras un OOM: junto al manifiesto de etapas del trabajo (etapas/ejecutar.ts).
         guardarProgreso: async (p: import("../recursos/recuperacion.ts").PuntoProgreso) => {
           const t = await almacenes.trabajos.get(p.trabajoId);
@@ -301,6 +341,7 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     };
     await sesiones.purgarCaducadas();
     void trabajos.iniciar();
+    gestorRecursos?.iniciarVigilancia();
     if (opciones.vigilarUbicaciones !== false) { modelosMultidisco.vigilante.iniciar(); void modelosMultidisco.vigilante.tick(); }
     if (opciones.carpetasVigiladas !== false) void carpetas.vigilante.iniciar(); // también procesa lo que llegó con la app cerrada
     ultimoArranque = { en: new Date().toISOString(), informe };
@@ -308,8 +349,8 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   }
 
   // `trabajos.detener()` (lo que ya llaman el arranque y las pruebas) apaga también el vigilante de carpetas: nada queda vivo.
-  const trabajosConVigilante = { ...trabajos, async detener() { await carpetas.vigilante.detener(); await trabajos.detener(); } };
-  const servicios = { buscador, datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos: trabajosConVigilante, carpetas, detener: () => trabajosConVigilante.detener(), subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, modelosMultidisco, ubicaciones: modelosMultidisco.gestor, ultimoArranque: () => ultimoArranque };
+  const trabajosConVigilante = { ...trabajos, async detener() { await carpetas.vigilante.detener(); await trabajos.detener(); await gestorRecursos?.apagar(); } };
+  const servicios = { buscador, datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos: trabajosConVigilante, carpetas, detener: () => trabajosConVigilante.detener(), subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, gestorRecursos, avisosRecursos, modelosMultidisco, ubicaciones: modelosMultidisco.gestor, ultimoArranque: () => ultimoArranque };
   yo = servicios;
   return servicios;
 }
