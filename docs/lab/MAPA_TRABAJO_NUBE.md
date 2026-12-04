@@ -1,6 +1,6 @@
 # Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17)
 
-> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (cabecera añadida tras recuperar el ZIP 65766f9) · Tipo: vivo
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (cabecera añadida tras recuperar el ZIP 65766f9; sección T51–T60 añadida) · Tipo: vivo
 
 **Rama local:** `lab/nube-fases-5-17` (reconstruida, sin push) · **Base del incremental:** etiqueta local `base-relevo-32`
 **Estado de Codex al empezar:** 614 pruebas originales + 247 del laboratorio, cero fallos; fases 5 y 6 parcialmente integradas; 7 a 17 aisladas.
@@ -21,6 +21,25 @@ Leyenda: **Hecho** (con pruebas) · **En curso** · **Pendiente** · **PC** = ne
 | 10 | Bibliotecas personales y compartidas | **Hecho** (24 pruebas simuladas; `lib/store` real y rutas API en PC) | `lib/lab/compartir/` | Propiedad, permisos y copias entre usuarios. |
 | 11 | Pruebas de seguridad y recuperación | **Hecho** | `test/lab/transversal-*.test.ts` | 60 pruebas adversariales; encontraron **13 fallos reales (1 alto), todos corregidos** con prueba que lo demuestra (mutación detectada). Ver [pruebas/F16_TRANSVERSAL.md](pruebas/F16_TRANSVERSAL.md). |
 | 12 | Nexus Worker | **Hecho** (simulado) | `lib/lab/worker/` | Respuestas firmadas, estado persistente, nonces tras reinicio, rotación/revocación, límites. 42/42. PC: dos equipos reales con Tailscale. |
+
+## Recuentos tras «Cierre definitivo del desarrollo» (2026-12-04, T51–T60)
+- Batería de T60 (coordinador, HEAD de T59, antes de las correcciones): `test/lab` **1597/1601** (4 omitidas: 3 del buscador en vivo y 1 de `pwsh`); `npm test` **409/409** (incluye `tsc`); `npm run build` correcto. Tras las correcciones de T60 solo se repitieron las suites afectadas (88/89 y 153/153; ver su ficha). Archivos de prueba contados con Grep: 197 en `test/lab/*.test.ts` (más 10 en `test/lab/pc/`, que ese glob no incluye) y 47 en `test/*.test.ts`.
+- Los 12 puntos de la tabla siguiente son módulos y rutas nuevos; todas las rutas se comprobaron con Glob. Estado y límites en las fichas T51–T60 de [RELEVO_NUBE.md](RELEVO_NUBE.md) y en [cierre/AUDITORIA_ESTADO_REAL.md](cierre/AUDITORIA_ESTADO_REAL.md).
+
+| Área | Dónde | Ficha | Estado |
+| --- | --- | --- | --- |
+| Secuencia cinematográfica: módulo, almacén, guía visual, escenas, planificación, mejora Medio/Ultra | `lib/lab/secuencia/{tipos,almacen,escenas,guia,referencias,mejora,planificar,flujo,puente-montaje}.ts` | T54, T60 | Verificado realmente (almacén, HTTP, Chromium) · mediante simulación (ComfyUI falso) |
+| Montaje de la secuencia (ffmpeg o Remotion) | `lib/lab/secuencia/montaje/{tipos,plan,ritmo,movimiento,ffmpeg}.ts`, `remotion/src/SecuenciaFotos.tsx`, `docs/lab/secuencia/MONTAJE.md` | T52 | Verificado realmente en Linux; Windows pendiente |
+| Pantalla `/secuencia-cinematografica` (menú bajo «Crear imagen») | `lib/lab/app/paginas/secuencia.ts`, `lib/lab/app/estatico/secuencia.{js,css}`, `lib/lab/interfaz/menu.ts` | T54, T58 | Verificado realmente (Chromium 1440/1024/390 px) |
+| Ejecutores `secuencia-imagenes`, `secuencia-mejora` y `secuencia-video` | `lib/lab/app/ejecutores/{secuencia,secuencia-montaje}.ts` | T52, T54 | Cola real · ComfyUI simulado |
+| Nodos `sq-*` en el editor visual (15; catálogo 23 + 15 = 38) y plantillas versionadas | `lib/lab/motion/flujos/{tipos-secuencia,plantillas-secuencia}.ts`, `lib/lab/secuencia/{nodos,nodos-metricas}.ts` | T59 | Verificado mediante simulación; umbrales de evaluación sin calibrar |
+| Auditoría de modelos multidisco (inventario, motor reanudable, clasificación, `NO_UTIL_NEXUSJUTSU`, consolidación, restauración) | `lib/lab/auditoria-modelos/**` (30 archivos + `casos/*.json`), `scripts/auditoria/modelos.mjs` | T53, T60 | Verificado realmente con árboles reales en Linux; ComfyUI, Ollama y GPU simulados |
+| Ejecutor único de 17 fases para Codex | `scripts/auditoria/{Auditar-Nexusjutsu.ps1,auditar.mjs,generar-workflows.mjs}`, `lib/lab/pruebas-pc/{orquestador,fases-auditoria}.ts`, `lib/lab/auditoria-modelos/generar-casos.ts` | T57, T60 | Verificado mediante simulación; Windows, PowerShell y GPU pendientes |
+| Pruebas del PC | `test/lab/pc/**` (`ayudantes-pc`, `servicios-falsos` y 10 `*-real` / `genjutsu-workflows` / `imagen-arquitecturas`) | T56, T57 | Se omiten sin motores reales; se ejecutan en el PC |
+| GENJUTSU: 16 etapas con manejador | `lib/lab/etapas/{comfy-ejecucion,manejadores-comfy,manejadores-instrucciones}.ts`, `lib/lab/motores/adaptadores/fragmento-comfy.ts`, `lib/lab/genjutsu/{control-pose,poses}.ts`, `lib/lab/genjutsu/workflows/` | T56, T58 | CPU y ffmpeg verificados realmente · SAM 2, DWPose, VACE, LatentSync, RIFE y SeedVR2 mediante simulación · GPU pendiente |
+| Imagen por arquitectura y validación de grafos | `lib/lab/modelos/firmas-familias.ts`, `lib/lab/workflows/plantillas-imagen.ts`, `lib/lab/seleccion/componentes-imagen.ts`, `lib/lab/motores/validar-workflow.ts` | T51 | Verificado mediante simulación (`/object_info` falso) |
+| «Animar escena» (imagen inicial → vídeo) | `lib/lab/workflows/plantillas-video.ts`, `lib/lab/app/ejecutores/video.ts` (`imagenInicial`) | T58 | HTTP, ffmpeg y Chromium reales · ComfyUI simulado |
+| Asistente conectado: planificar secuencias, destinos, explicar errores, diagnóstico, motores en el gestor | `lib/lab/prompts/{destinos,secuencia-plan}.ts`, `lib/lab/asistente/{explicar-error,diagnostico,uso-motores}.ts`, `lib/lab/motores/registro-asistente.ts` | T55 | Verificado mediante simulación (Ollama, whisper y ComfyUI falsos) |
 
 ## Recuentos tras «Asistente inteligente, optimización global y revisión visual» (2026-12-04, T45–T50)
 - `test/lab`: **1393/1396** en una pasada completa (3 omitidas a propósito: `buscador-vivo`, requiere red y `NX_BUSCADOR_VIVO=1`); `npm test`: **409/409** (incluye `tsc --noEmit`); `npm run build` correcto. Archivos de prueba: 174 en `test/lab`, 47 en `test/`.

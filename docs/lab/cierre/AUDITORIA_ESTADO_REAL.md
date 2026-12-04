@@ -2,6 +2,8 @@
 
 > Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: informe
 
+> Actualizada tras el encargo «Cierre definitivo del desarrollo» (T51–T60): §1 (bloque G), §2 (filas de `secuencia/`, `auditoria-modelos/`, `genjutsu/`, `etapas/`, `motores/`, `pruebas-pc/`), §3, §4 y §5.
+
 Encargo del usuario «Asistente inteligente, optimización global y revisión visual», punto 18. Se clasifica **por el código**
 (existencia de manejador, motor y prueba), no por lo que dicen las fichas. Fuentes: lectura del código (agente Explore, con
 rutas y líneas) y comprobaciones del coordinador (`grep motorFragmentos`, `ls lib/lab`, recuento de pruebas). Ningún motor
@@ -64,45 +66,51 @@ con un motivo legible. Sin ComfyUI, la etapa queda bloqueada con «No hay motor 
 | `diseno/` | componentes visuales | ✅ Chromium | — |
 | `edicion/` | imagen/vídeo, regiones, máscaras, GENJUTSU CONTROL | ◐: ✅ sin IA (ffmpeg) · 🧪/🎮 con IA | ComfyUI |
 | `edicion-inteligente/` | silencios, cortes, reencuadre, clips, subtítulos, música | ✅ ffmpeg · 🎮 transcripción y seguimiento | ffmpeg, Whisper |
-| `etapas/` | ejecutor con manifiesto, reanudación, cancelación | ✅ · 🎮 manejadores GPU (§1) | ffmpeg |
-| `genjutsu/` | plan de 16 etapas, anatomías, esqueletos | 🧪 · 🎮 detección real | DWPose, AP-10K, SAM 2, Wan/VACE |
+| `etapas/` | ejecutor con manifiesto, reanudación, cancelación; **16 manejadores** (ffmpeg, ComfyUI, instrucciones; T56) | ✅ ffmpeg/CPU · 🧪 manejadores de ComfyUI (ComfyUI falso con esquema oficial) · 🎮 con GPU (§1) | ffmpeg, ComfyUI |
+| `genjutsu/` | plan de 16 etapas, anatomías, esqueletos, `control-pose`, `poses`, 9 plantillas ComfyUI en `workflows/` (T56, T58) | ✅ asignación de poses y seguimiento · 🧪 plantillas y detección · 🎮 DWPose, AP-10K, SAM 2, Wan/VACE reales | DWPose, AP-10K, SAM 2, Wan/VACE |
+| `secuencia/` (+ `montaje/`) | secuencia cinematográfica: almacén, guía visual, escenas, planificación, generación secuencial, mejora Medio/Ultra, montaje, nodos `sq-*` (T52, T54, T58, T59, T60) | ✅ almacén, HTTP, Chromium, montaje con ffmpeg 6.1.1 y Remotion · 🧪 generación y mejora (ComfyUI falso) · 🎮 calidad Ultra y calibración de umbrales · 🪟 ffmpeg «full», fuentes, 4K | ffmpeg, Remotion, ComfyUI |
+| `auditoria-modelos/` | inventario multidisco sin copiar, motor reanudable, clasificación, `NO_UTIL_NEXUSJUTSU`, consolidación, restauración (T53, T60) | ✅ árboles reales en Linux (SIGKILL, restauración byte a byte) · 🧪 ComfyUI, Ollama y GPU simulados · 🪟 FAT/exFAT, `restaurar.ps1` | disco, ComfyUI, Ollama |
 | `importador/` | importación segura de modelos | 🧪 · 🪟 junctions y `D:\` | — |
 | `interfaz/` | menú | 🧪 | — |
 | `largos/` | escenas 5–12, calidades, reanudación | ✅ detección ffmpeg · 🎮 generación de 5 min | ffmpeg |
 | `mantenimiento/` | limpieza segura (T47) | ✅ árbol real en Linux · 🪟 OneDrive/antivirus/SSD externo | disco |
 | `modelos/` | inventario, multidisco, descargas únicas (T18, T32, T42) | ✅ disco y HTTP locales · 🪟 `vol`/`Get-Volume` | Windows |
 | `motion/` | historias (también Doodle 2D, T48), publicidad, creativa, flujos, editor de nodos, Remotion | ✅ render ffmpeg/librsvg y Remotion en Linux, editor en Chromium · ✗ TTS, Blender · 🪟 ffmpeg con librsvg | ffmpeg, Remotion |
-| `motores/` | catálogo, selector, canalización, adaptadores, registro en el gestor | 🧪 · ✅ adaptador ffmpeg · 🎮 ComfyUI, LightX2V, RIFE, SeedVR2 | ComfyUI, LightX2V |
+| `motores/` | catálogo, selector, canalización, adaptadores (incl. `fragmento-comfy`), `validar-workflow` contra `/object_info` (T51), registro en el gestor y `registro-asistente` (T55) | 🧪 · ✅ adaptador ffmpeg · 🎮 ComfyUI, LightX2V, RIFE, SeedVR2 reales | ComfyUI, LightX2V |
 | `progreso/` | ETA | 🧪 | — |
-| `prompts/` | creación de prompts, borradores con confirmación, seguridad | 🧪 (Ollama falso) · 🎮 | Ollama |
-| `pruebas-pc/` | baterías para el PC | 🪟 🎮 (se ejecutan en el PC) | PowerShell |
+| `prompts/` | creación de prompts, borradores con confirmación, seguridad; destinos `motion-historias` y `secuencia-cinematografica` y planificar secuencias (T55) | 🧪 (Ollama falso) · 🎮 | Ollama |
+| `pruebas-pc/` | baterías para el PC y ejecutor único de 17 fases (`orquestador`, `fases-auditoria`; T57) más `test/lab/pc/**` | 🧪 supervisor, reanudación, cerrojo y señales reales en Linux con motores falsos · 🪟 🎮 PowerShell y motores reales (se ejecutan en el PC) | PowerShell |
 | `recursos/` | árbitro → gestor global (T46), OOM, sensores, perfiles, panel (T47) | 🧪 (motores falsos y nvidia-smi simulado) + servidor real · 🎮 nvidia-smi, liberación real · 🪟 temperatura de la CPU | nvidia-smi |
 | `seleccion/` | selección de modelo, LoRA y workflow sin degradar | 🧪 | — |
 | `video/` | ffmpeg/ffprobe, fragmentos | ✅ ffmpeg · 🎮 Wan | ffmpeg |
-| `workflows/` | biblioteca, conversión, validación | 🧪 (`/object_info` simulado) | ComfyUI |
+| `workflows/` | biblioteca, conversión, validación; plantillas por arquitectura de imagen y de vídeo (T51, T58) | 🧪 (`/object_info` simulado) | ComfyUI |
 | `worker/` | Nexus Worker (HMAC) | 🧪 · 🪟 dos equipos con Tailscale | Tailscale |
 
-## 3. Funciones nuevas de este encargo
+## 3. Funciones del encargo «Cierre definitivo del desarrollo» (T51–T60)
 
-| Punto del encargo | Estado |
-| --- | --- |
-| 2–7 Asistente central, chat completo y flotante, adjuntos, memoria, RAG, conexiones con confirmación | 🧪 + ✅ HTTP/Chromium (T43, T44, T49) · 🎮 modelos reales |
-| 8–11 Gestor global de recursos, carga y descarga, inactividad de 3 min, el asistente no compite por la GPU | 🧪 + servidor real (T46, T49) · 🎮 liberación real de VRAM |
-| 12 Perfiles 7800X3D / 5070 Ti / 32→64 GB | 🧪 cifras derivadas (T47) · 🪟🎮 validar |
-| 13–14 Temperaturas y panel `/recursos` | 🧪 nvidia-smi simulado; ✅ Chromium (T47) · 🪟🎮 sensores reales |
-| 15 Limpieza que nunca borra lo protegido; multidisco | ✅ Linux (T47, T18, T31) · 🪟 |
-| 16 Doodle 2D | ✅ render real en Linux (T48) · validación artística del usuario pendiente |
-| 17 Demostración visual | `docs/lab/demo/DEMO.md` |
-| 19 Privacidad y seguridad | 🧪 + ✅ (aislamiento por usuario con 404, CSRF, solo 127.0.0.1, adjuntos nunca ejecutados, sin descargas de modelos, sin entrenamiento) |
+> Sustituye a la tabla del encargo anterior («Asistente inteligente…», T43–T49), que sigue descrita en sus fichas y en `COBERTURA_PLAN.md`. Su perfil «32→64 GB» queda obsoleto: el hardware definitivo es de 32 GB.
+
+| Función | Ficha | Estado |
+| --- | --- | --- |
+| GENJUTSU: 16 etapas con manejador, plantillas ComfyUI validadas contra `/object_info`, etapa 10 conectada, puntos por personaje, topología, interpolar y restaurar en pantalla | T56, T58 | ✅ ffmpeg/CPU, app 1→16 y Chromium · 🧪 SAM 2, DWPose, AnimalPose, UniMatch, DepthAnything, VACE, LatentSync, RIFE, SeedVR2 · 🎮 `test/lab/pc/genjutsu-real.test.ts` |
+| Secuencia cinematográfica: pantalla `/secuencia-cinematografica`, guía visual, editor de escenas, generación secuencial, mejora Medio/Ultra, «Animar escena» | T54, T58, T60 | ✅ almacén, HTTP, Chromium · 🧪 generación y mejora · 🎮 calidad Ultra y denoise estimados |
+| Montaje «Unir imágenes y crear video» (ffmpeg o Remotion) | T52 | ✅ Linux (22 pruebas medidas) · 🪟 ffmpeg «full», fuentes, 4K, Remotion con Chrome/Edge |
+| Nodos `sq-*` en el editor visual y plantillas versionadas | T59 | 🧪 · umbrales de evaluación sin calibrar (🎮) |
+| Modelos de imagen por arquitectura, componentes separados y validador de grafos | T51 | 🧪 · 🎮 una generación por arquitectura |
+| Auditoría multidisco de modelos, clasificación, `NO_UTIL_NEXUSJUTSU`, consolidación | T53, T60 | ✅ árboles reales en Linux · 🧪 motores · 🪟 FAT/exFAT y `restaurar.ps1` |
+| Asistente conectado: planificar secuencias, reranker, explicar errores, motores en el gestor, «Detener» flotante, perfil de 32 GB, diagnóstico de dependencias | T55 | 🧪 + gestor/cola/HTTP/Chromium reales · 🎮 Ollama real · bloqueado: binarios de whisper.cpp para Windows |
+| Ejecutor único de auditoría local: 17 fases reanudables (`Auditar-Nexusjutsu.ps1`) | T57, T60 | 🧪 · 🪟 PowerShell · 🎮 motores reales |
+| Revisión independiente de T51–T59: 0 críticos, 13 medios y bajos corregidos con prueba | T60 | ✅ Linux |
+| Auditoría de la interfaz (todas las pantallas y botones) | bloque A, en curso | pendiente: `docs/lab/cierre/AUDITORIA_INTERFAZ.md` |
 
 ## 4. Pruebas
 
-- Archivos: `test/lab/*.test.ts` 174; `test/*.test.ts` 47.
-- Resultados de la última batería completa: ver la ficha T50 en `docs/lab/RELEVO_NUBE.md`.
+- Archivos (contados con Grep, 2026-12-04): `test/lab/*.test.ts` **197** (más 10 en `test/lab/pc/`, que ese glob no ejecuta); `test/*.test.ts` **47**.
+- Batería completa de T60 (coordinador, HEAD de T59, antes de las correcciones): `test/lab` **1597/1601** (4 omitidas: 3 del buscador en vivo y 1 de `pwsh`); `npm test` **409/409** (incluye `tsc --noEmit`); `npm run build` correcto. Tras las correcciones de T60 solo se repitieron suites (88/89 y 153/153); la batería completa final va en la ficha del último bloque.
+- Cifras anteriores (T50: 1393/1396 con 174 archivos) quedan como historia.
 
-## 5. Siguiente paso para cerrar las brechas reales (en el PC, Codex)
+## 5. Siguiente paso (en el PC, Codex)
 
-1. Plantilla `fragmento` de ComfyUI/LightX2V y `motorFragmentosDesdeEjecutor` pasado desde `video.ts` (desbloquea 10 → 11 → 13 → 16).
-2. Manejadores de las etapas 3 y 5 (pose y máscaras) con los modelos ya instalados en el PC, comprobando antes que existen (sin descargar).
-3. Conectar RIFE (14) y SeedVR2 (15) si están instalados.
-4. Validaciones del gestor y los sensores: `GUIA_DEFINITIVA_CODEX.md`, pasos 30 y siguientes.
+1. Abrir [`INICIO_RAPIDO_CODEX.md`](INICIO_RAPIDO_CODEX.md) y ejecutar `scripts\auditoria\Auditar-Nexusjutsu.ps1` (fases 1–4, después 5–17).
+2. Qué validar y qué no aplicar sin confirmación: `GUIA_DEFINITIVA_CODEX.md` §8 «Qué debe hacer Codex exactamente».
+3. Brechas que solo cierra el PC: GENJUTSU con GPU real (`test/lab/pc/genjutsu-real.test.ts`), `format.codec` frente a `codec`, calibración de umbrales y denoise de la secuencia, validaciones del gestor y los sensores (pasos 30 y siguientes de la guía).

@@ -1074,3 +1074,26 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente en Linux (disco, procesos, HTTP y ffmpeg); ComfyUI simulado. Pendiente de Windows: FAT/exFAT, PowerShell y concurrencia entre procesos de la app.
 - **Commit:** «Correcciones de la revisión independiente… (T60)».
 - **Siguiente tarea exacta:** auditoría de la interfaz (todas las pantallas y botones), demo actualizada (PC, tablet y móvil), documentación final y batería final.
+
+### T61 · 2026-12-04 · Documentación de cierre del encargo «Cierre definitivo» (bloque D)
+- **Objetivo:** dejar mapas, plan, reglas de agentes, cobertura, auditoría del estado real y guía de Codex al día con T51–T60.
+- **Archivos modificados:**
+  - `MAPA_PROYECTO.md`
+  - `docs/lab/{MAPA_TRABAJO_NUBE,PLAN_MAESTRO_NUBE}.md`
+  - `docs/continuidad/provisionales/REGLAS_AGENTES.md` (reglas 30–34)
+  - `docs/lab/cierre/{COBERTURA_PLAN,GUIA_DEFINITIVA_CODEX,AUDITORIA_ESTADO_REAL}.md`
+- **Cambios:**
+  - Mapas con los módulos y rutas de T51–T60.
+  - Estado de las 8 prioridades del encargo.
+  - Lo obsoleto se marca como tal y no se borra.
+  - Guía de Codex: recuadro «Empieza aquí: INICIO_RAPIDO_CODEX.md», hardware definitivo de 32 GB y §8 «Qué debe hacer Codex exactamente».
+  - Reglas nuevas:
+    - no eliminar ningún modelo;
+    - conservar todos los LoRA, también los duplicados;
+    - consolidar nunca aparta originales por defecto;
+    - validar contra `/object_info`;
+    - no degradar la calidad al reanudar.
+- **Pruebas:** no aplica (solo documentación). Cifras citadas: las de T60 (`test/lab` 1597/1601, `npm test` 409/409, build 0).
+- **Estado real:** documentación terminada. La prioridad 7 (auditoría de interfaz, bloque A) sigue en curso.
+- **Commit:** «Documentación de cierre… (T61)».
+- **Siguiente tarea exacta:** integrar el bloque A (auditoría de interfaz), actualizar la demo, ejecutar la batería final y redactar el informe final.
