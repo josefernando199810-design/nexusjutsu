@@ -51,7 +51,7 @@ for (const d of ARQUITECTURAS_CASOS) {
     }
     if (!GENERAR) { t.diagnostic("Generación desactivada (NX_AUD_GENERAR=0): solo se validó el grafo."); return; }
     const dir = await mkdtemp(join(tmpdir(), "nx-aud-img-"));
-    const refs = d.modo === "editar" ? { "imagen-base": (await datosFicticios(join(dir, "datos"))).png } : {};
+    const refs: Record<string, string> = d.modo === "editar" ? { "imagen-base": (await datosFicticios(join(dir, "datos"))).png } : {};
     const ej = crearEjecutorComfy({ url: COMFY_URL });
     const modelo = { id: d.casoId, nombre: sel.modelo!, ruta: null, identidad: null, motor: "comfyui" as const, funciones: [d.funcion], nombreMotor: sel.modelo! };
     const r = await ej.ejecutar({ modelo, caso, fase: "rapida", def: caso.rapida, workflow: g.grafo as Record<string, unknown>, repeticion: 1, referencias: refs, carpetaEvidencia: join(dir, "evidencia") });

@@ -15,7 +15,7 @@ test("REAL Ollama: el modelo por defecto del asistente es el esperado", () => { 
 
 test("REAL Ollama: disponibilidad del asistente", { skip }, async () => {
   const d = await cliente().disponibilidad();
-  assert.equal(d.disponible, true, d.mensaje);
+  assert.equal(d.disponible, true, d.disponible ? "" : d.mensaje);
 });
 
 test("REAL Ollama: respuesta en español, sin inventar datos del sistema", { skip, timeout: 300_000 }, async () => {
