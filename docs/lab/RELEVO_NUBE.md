@@ -193,3 +193,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (servidor HTTP real y almacén en disco; sin motores de IA).
 - **Commit:** ver `git log --grep "flujos de nodos"`.
 - **Siguiente tarea exacta:** ejecutor `motion-flujo` que lance los nodos «listo» con `construirHistoria/Publicidad/Creativa` y `renderizarProyecto`; limpiar `flujos-motion` al borrar usuario.
+
+### T5 · 2026-12-04 · Guía de integración con Codex y Windows (Prioridades 10–11, secciones 11 y 22 del encargo)
+- **Objetivo:** instrucciones exactas para integrar el laboratorio en la aplicación definitiva del PC sin eliminar funciones de Codex.
+- **Archivos creados:** `docs/lab/integracion/INTEGRACION_CODEX.md`. **Archivos modificados:** `docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md` (aviso de rama en §0 y §8), `.github/workflows/ci.yml` (CI ejecuta `test/lab/` con ffmpeg), `MAPA_PROYECTO.md`.
+- **Funciones y responsabilidades:** documento normativo: pares almacén↔`lib/store`, sesiones↔`lib/auth`, cola↔`lib/queue`, motores↔`lib/engine`, hardware↔`lib/system/hardware.ts` con conflictos y resolución; `D:\Nexusjutsu` / `D:\NexusjutsuData`; procedimiento de solo lectura y traslado verificado para `D:\lora` (nunca borrar ni sobrescribir); ciclo de vida del instalador con 19 pruebas manuales; Tailscale sin Funnel; lista de comprobación final; decisiones D1–D7.
+- **Conexiones entre módulos:** documentadas en el propio documento (adaptadores propuestos `almacen-store.ts`, `sesion-codex.ts`, árbitro común de GPU).
+- **Dependencias:** ninguna.
+- **Decisiones técnicas:** `lib/auth` única fuente de sesiones; un único supervisor de ComfyUI; árbitro de GPU común para las dos colas; contraseñas no se migran (cuentas nuevas con contraseña temporal).
+- **Errores encontrados (en el código existente, para Codex):** `electron/datos.ts:154-163` reescribe el puntero de datos si `D:` falta; `build/installer.nsh` rechaza carpetas con contenido sin marcador y el desinstalador con «Sí» borra `models\`; `lib/lab/app/servidor.ts` lee estáticos por `import.meta.url` y `build/prepare-server.mjs` no los copia; `npm test` y CI no ejecutaban `test/lab/`; documentación desfasada (puertos 8188/8189, longitud mínima de contraseña). **Soluciones aplicadas:** CI ya ejecuta `test/lab/`; el resto queda como pasos para Codex en el documento.
+- **Pruebas:** no aplica (documentación); `node scripts/continuidad/verificar.mjs` sin errores propios.
+- **Limitaciones:** la base de Codex `72deb3b` (613 pruebas) y los discos `D:` no se han visto desde la nube; nada validado en Windows ni con GPU.
+- **Estado real:** implementado sin validación real (documento).
+- **Commit:** ver `git log --grep "integración con Codex"`.
+- **Siguiente tarea exacta:** Prioridad 3 (árbitro + OOM en `lib/lab/app/nucleo/trabajos.ts`), con el árbitro diseñado para poder compartirse con `lib/queue/scheduler.ts` según §2.3 de `INTEGRACION_CODEX.md`.

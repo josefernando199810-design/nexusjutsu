@@ -23,4 +23,6 @@ jobs:
       - run: node scripts/continuidad/verificar.mjs
       - run: npm ci
       - run: npm test
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: node --test --experimental-strip-types test/lab/*.test.ts
       - run: npm run build

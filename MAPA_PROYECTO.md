@@ -82,6 +82,9 @@ Nada sale de `127.0.0.1` salvo las descargas de motor y modelos y las actualizac
 Punto de entrada para cualquier IA que continúe el trabajo de la nube. Todo vive en carpetas nuevas: `lib/lab/` (código), `test/lab/` (pruebas: `node --test --experimental-strip-types test/lab/*.test.ts`), `docs/lab/` (documentación).
 - Estado y siguiente paso exacto: [docs/lab/RELEVO_NUBE.md](docs/lab/RELEVO_NUBE.md) · Plan: [docs/lab/PLAN_MAESTRO_NUBE.md](docs/lab/PLAN_MAESTRO_NUBE.md) · Mapa de trabajo: [docs/lab/MAPA_TRABAJO_NUBE.md](docs/lab/MAPA_TRABAJO_NUBE.md) · Reglas: [docs/lab/REGLAS_LAB.md](docs/lab/REGLAS_LAB.md)
 - Conexiones entre módulos y motores: [docs/lab/arquitectura/CONEXIONES.md](docs/lab/arquitectura/CONEXIONES.md) · Investigación: [docs/lab/investigacion/](docs/lab/investigacion/)
+- Integración en la app definitiva (Codex/Windows): `docs/lab/integracion/INTEGRACION_CODEX.md` (pares almacén/sesiones/cola/motores/hardware, `D:\NexusjutsuData`, instalador, Tailscale).
+- Motion Graphics, automatización visual: `lib/lab/motion/flujos/` + pantalla `lib/lab/app/paginas/motion-automatizacion.ts`.
+- CI ejecuta también `test/lab/` (con ffmpeg) además de `npm test`.
 - Aplicación de laboratorio: `lib/lab/app/` (`node --experimental-strip-types lib/lab/app/iniciar.ts`, solo 127.0.0.1).
 - Nexus AI Engine: `lib/lab/motores/` · recursos: `lib/lab/recursos/` · modelos: `lib/lab/modelos/`, `lib/lab/importador/`, `lib/lab/biblioteca/` · calidad: `lib/lab/calidad/` · benchmark: `lib/lab/benchmark/` · GENJUTSU: `lib/lab/genjutsu/`, `lib/lab/edicion/`, plan `etapas.json` por anatomía en `lib/lab/app/ejecutores/genjutsu-etapas.ts` · vídeo largo: `lib/lab/video/`, `lib/lab/largos/`, `lib/lab/continuidad/` · etapas/caché: `lib/lab/etapas/` · workflows: `lib/lab/workflows/` · worker: `lib/lab/worker/`.
 

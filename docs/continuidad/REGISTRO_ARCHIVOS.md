@@ -276,6 +276,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/diseno/demo.html` | Archivo de html |
 | `docs/lab/diseno/generar-demo.ts` | Regenera docs/lab/diseno/demo.html desde los componentes del laboratorio. Uso: node --experimental-strip-types docs/lab/diseno/generar-demo.ts |
 | `docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md` | Documento: Instrucciones para Claude, Codex u otra IA — recuperar, reconstruir y continuar Nexusjutsu |
+| `docs/lab/integracion/INTEGRACION_CODEX.md` | Integración del laboratorio en la aplicación definitiva — instrucciones exactas para Codex (PC Windows) |
 | `docs/lab/investigacion/ASISTENTE_LOCAL.md` | Documento: Asistente local (español + imágenes + planes JSON) — comparación |
 | `docs/lab/investigacion/evidencia-comfyui-v0.47.0.txt` | Archivo de txt |
 | `docs/lab/investigacion/F13_MOTION.md` | Documento: F13: motion graphics y animación programada |
