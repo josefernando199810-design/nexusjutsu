@@ -1,11 +1,22 @@
 // Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar.
 // Nunca se ejecuta ni se interpreta un archivo de la carpeta; solo se lee como bytes. Los enlaces simbólicos no se siguen.
 import { createHash } from "node:crypto";
+import { execFile } from "node:child_process";
 import { link, lstat, mkdir, open, rename, rm, unlink } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { abrirArchivoRegular } from "../importador/rutas.ts";
+import { EXTENSIONES_MEDIO } from "./entradas.ts";
 
-const SUFIJOS_TEMPORALES = [".part", ".crdownload", ".tmp", ".temp", ".partial", ".download", ".filepart", ".swp", ".lock", ".lnk"];
+/** Sufijos de archivos temporales de descarga/copia (navegadores, gestores, torrents, Office...). Su presencia JUNTO al archivo = aún se está escribiendo. */
+const SUFIJOS_TEMPORALES = [".part", ".crdownload", ".tmp", ".temp", ".partial", ".download", ".filepart", ".swp", ".lock", ".lnk", ".!ut", ".!qb", ".opdownload", ".aria2"];
+/** Compañeros temporales que hacen que `nombre` NO se procese todavía (`nombre.part`, `nombre.crdownload`, `~$nombre`, `nombre.!ut`, `base.tmp`...). */
+export function tieneCompaneroTemporal(nombre: string, existentes: ReadonlySet<string>): boolean {
+  const n = nombre.toLowerCase();
+  const ext = extensionDe(nombre);
+  const base = ext ? n.slice(0, n.length - ext.length) : n;
+  for (const suf of SUFIJOS_TEMPORALES) if (existentes.has(n + suf) || (base !== n && existentes.has(base + suf))) return true;
+  return existentes.has(`~$${n}`);
+}
 const NOMBRES_SISTEMA = new Set(["thumbs.db", "desktop.ini", ".ds_store"]);
 
 /** Motivo (español) por el que un nombre se ignora siempre (temporal, oculto, de sistema), o null si puede ser candidato. */
@@ -24,6 +35,47 @@ export class ErrorArchivoInestable extends Error {
   constructor(m: string) { super(m); this.name = "ErrorArchivoInestable"; }
 }
 const BLOQUEO = new Set(["EBUSY", "EPERM", "EACCES", "ETXTBSY", "EAGAIN"]);
+
+/**
+ * Comprobación previa a copiar: el archivo se puede abrir para LEER y, si el sistema lo distingue (Windows: violación de uso compartido = EBUSY),
+ * también para ESCRIBIR (otro programa que aún lo escribe lo impide). Lanza ErrorArchivoInestable si está en uso o desapareció.
+ * En Linux/macOS no hay bloqueo obligatorio: allí solo cuentan la estabilidad de tamaño+fecha y los compañeros temporales.
+ */
+export async function comprobarAperturaExclusiva(ruta: string): Promise<void> {
+  try { const fh = await abrirArchivoRegular(ruta); await fh.close(); } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? "";
+    if (BLOQUEO.has(code)) throw new ErrorArchivoInestable("El archivo está en uso por otro programa.");
+    if (code === "ENOENT") throw new ErrorArchivoInestable("El archivo desapareció mientras se comprobaba.");
+    throw e;
+  }
+  try { const w = await open(ruta, "r+"); await w.close(); } catch (e) {
+    const code = (e as NodeJS.ErrnoException).code ?? "";
+    if (code === "EBUSY" || code === "ETXTBSY") throw new ErrorArchivoInestable("El archivo está abierto por otro programa que aún lo escribe.");
+    // EACCES/EPERM/EROFS: archivo de solo lectura legítimo; no es una señal de copia en curso.
+  }
+}
+
+export type ResultadoContenedor = { ok: true; duracionSeg: number | null } | { ok: false; motivo: string };
+export const EXTENSIONES_CON_CONTENEDOR: readonly string[] = [...EXTENSIONES_MEDIO.video, ...EXTENSIONES_MEDIO.audio].map((e) => `.${e}`);
+/**
+ * Vídeo/audio: ffprobe debe poder leer el contenedor (un mp4 a medio copiar suele no tener «moov»). Otras extensiones: siempre ok.
+ * Sin ffprobe instalado (ENOENT) no se puede validar: ok (la estabilidad de tamaño+fecha sigue vigente).
+ */
+export function validarContenedorMedio(ruta: string, nombre: string, timeoutMs = 30_000): Promise<ResultadoContenedor> {
+  if (!EXTENSIONES_CON_CONTENEDOR.includes(extensionDe(nombre))) return Promise.resolve({ ok: true, duracionSeg: null });
+  return new Promise((ok) => {
+    execFile("ffprobe", ["-v", "error", "-show_entries", "format=duration:stream=codec_type", "-of", "json", ruta], { timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 }, (e, out, err) => {
+      if (e && (e as NodeJS.ErrnoException).code === "ENOENT") return ok({ ok: true, duracionSeg: null }); // sin ffprobe: no se puede validar
+      if (e) return ok({ ok: false, motivo: `ffprobe no puede leer el contenedor (${String(err).trim().split("\n").pop()?.slice(0, 160) || "sin detalle"}).` });
+      try {
+        const d = JSON.parse(String(out)) as { streams?: { codec_type?: string }[]; format?: { duration?: string } };
+        const dur = Number(d.format?.duration);
+        if (!d.streams?.length) return ok({ ok: false, motivo: "El archivo no contiene ninguna pista de audio o vídeo legible." });
+        return ok({ ok: true, duracionSeg: Number.isFinite(dur) && dur > 0 ? dur : null });
+      } catch { return ok({ ok: false, motivo: "La respuesta de ffprobe no es válida." }); }
+    });
+  });
+}
 
 /**
  * Copia `origen` a `destino` (se crea nuevo: flag «wx») calculando el sha256 y devuelve también la cabecera (16 bytes).

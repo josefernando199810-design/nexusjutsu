@@ -470,6 +470,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/servidor.ts` | Aplicación de laboratorio — servidor HTTP (solo 127.0.0.1). Une enrutador, sesión, CSRF, archivos estáticos y páginas. Reglas comunes: sin usuarios → /bienvenida; sin sesión → /entrar (API → 401); todo POST exige token C |
 | `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
 | `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
+| `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
 | `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
 | `lib/lab/automatizacion/permisos.ts` | Carpetas vigiladas — qué carpetas puede vigilar cada usuario. |
 | `lib/lab/automatizacion/reglas.ts` | Carpetas vigiladas — tipos y validación PURA de las reglas (sin tocar el disco). |
@@ -811,6 +812,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/calidad-reintentos.test.ts` | Pruebas SIMULADAS de la política de reintentos (pura). |
 | `test/lab/canalizacion-real.test.ts` | Canalización con adaptadores reales. Etiquetas: REAL = ffmpeg/ffprobe de verdad sobre un clip sintético; SIMULADO = servidor HTTP FALSO |
 | `test/lab/carpetas-conocidas-descargas.test.ts` | Pruebas de la carpeta D:\descargas_nexusjutsu entre las carpetas conocidas de modelos (decisión del usuario, 2026-12-04). |
+| `test/lab/carpetas-entrada-nodos.test.ts` | Carpetas vigiladas → ENTRADA REAL de flujos y trabajos de edición. Disco real, cola real, ffmpeg/ffprobe reales (sin GPU ni IA). |
 | `test/lab/carpetas-vigiladas-pantalla.test.ts` | Pantalla «Carpetas vigiladas»: servidor HTTP real en 127.0.0.1:0, almacén JSON y carpetas reales en disco temporal. |
 | `test/lab/carpetas-vigiladas.test.ts` | Carpetas vigiladas — pruebas con DISCO REAL (carpetas temporales), almacén JSON real y la cola real con un ejecutor de prueba. |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |

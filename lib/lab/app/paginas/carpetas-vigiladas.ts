@@ -36,6 +36,8 @@ async function formRegla(c: Ctx, r: ReglaCarpeta | null, accion: string, boton: 
   const destinoFlujo = !r || r.flujoId !== null;
   const ext = new Set(r?.extensiones ?? [".png", ".jpg", ".mp4"]);
   const area = await c.s.carpetas.asegurarArea(usuario(c));
+  const tipos = c.s.carpetas.tiposConEntrada();
+  const tiposOpciones = (r?.tipoTrabajo && !tipos.includes(r.tipoTrabajo) ? [...tipos, r.tipoTrabajo] : tipos).map((t) => `<option value="${esc(t)}"${r?.tipoTrabajo === t ? " selected" : ""}>${esc(t)}</option>`).join("") || `<option value="">(no hay tipos de trabajo que usen archivos)</option>`;
   return `<form method="post" action="${esc(accion)}" class="nx-form" data-carpetas>${campoCsrf(c.v)}
 <label for="cv-nombre">Nombre de la regla<input id="cv-nombre" name="nombre" maxlength="80" required value="${esc(r?.nombre ?? "")}"></label>
 <label for="cv-carpeta">Carpeta a vigilar<input id="cv-carpeta" name="carpeta" maxlength="300" required value="${esc(r?.carpeta ?? "")}" placeholder="D:\\Entrada o /home/usuario/entrada"><span class="nx-ayuda">Ruta completa de una carpeta que ya exista. Tu área de datos: <code>${esc(area)}</code>.</span></label>
@@ -44,7 +46,7 @@ async function formRegla(c: Ctx, r: ReglaCarpeta | null, accion: string, boton: 
 <label class="cv-ext"><input type="radio" name="destino" value="flujo"${destinoFlujo ? " checked" : ""}> Un flujo de Automatización</label>
 <label for="cv-flujo" data-destino="flujo">Flujo<select id="cv-flujo" name="flujoId">${flujos.length ? flujos.map((f) => `<option value="${esc(f.id)}"${r?.flujoId === f.id ? " selected" : ""}>${esc(f.nombre)}</option>`).join("") : `<option value="">(no tienes flujos guardados)</option>`}</select></label>
 <label class="cv-ext"><input type="radio" name="destino" value="trabajo"${destinoFlujo ? "" : " checked"}> Un tipo de trabajo</label>
-<label for="cv-tipo" data-destino="trabajo">Tipo de trabajo<input id="cv-tipo" name="tipoTrabajo" maxlength="41" value="${esc(r?.tipoTrabajo ?? "")}" placeholder="p. ej. motion-historias"></label>
+<label for="cv-tipo" data-destino="trabajo">Tipo de trabajo<select id="cv-tipo" name="tipoTrabajo">${tiposOpciones}</select><span class="nx-ayuda">Solo aparecen los que usan el archivo detectado como entrada real (p. ej. «editar-video» recibe el vídeo; «motion-flujo» recibe cualquiera y necesita el parámetro <code>flujoId</code>). Los que no leen archivos no se ofrecen.</span></label>
 <label for="cv-param" data-destino="trabajo">Parámetros (JSON, opcional)<textarea id="cv-param" name="parametros" rows="3" maxlength="4000">${esc(r && r.tipoTrabajo && Object.keys(r.parametros).length ? JSON.stringify(r.parametros) : "")}</textarea><span class="nx-ayuda">El archivo se añade solo como «entrada».</span></label></fieldset>
 <label for="cv-mb">Tamaño máximo por archivo (MB)<input id="cv-mb" name="maxMb" type="number" min="1" max="2048" value="${Math.round((r?.maxBytes ?? MAX_BYTES_POR_DEFECTO) / 1048576)}"></label>
 <label for="cv-min">Máximo de trabajos por minuto<input id="cv-min" name="maxPorMinuto" type="number" min="1" max="60" value="${r?.maxPorMinuto ?? MAX_POR_MINUTO_POR_DEFECTO}"></label>

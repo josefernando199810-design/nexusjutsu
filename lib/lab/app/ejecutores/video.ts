@@ -31,6 +31,7 @@ import { validateRegions, type RegionSpec } from "../../edicion/regiones.ts";
 import { encodePNG, rasterShape, shapeAt } from "../../edicion/mascaras.ts";
 import { aplicarCortes, detectarClipsCompleto, detectarSilencios, extraerClips, proponerCortes, reencuadreVertical, validarOpcionesSilencio, validarOpcionesClips, validarPuntos, validarTramos, type PuntoInteres, type Tramo } from "../../edicion-inteligente/index.ts";
 import type { Exec } from "../../video/ffmpeg.ts";
+import { normalizarEntradaCarpeta, resolverRutaEntrada, tipoMedioDe, type EntradaCarpeta } from "../../automatizacion/entradas.ts";
 
 const BASE = ["-hide_banner", "-loglevel", "error", "-y"];
 const VIDEO_ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p"];
@@ -132,11 +133,16 @@ export function validarEditar(raw: unknown): ParamsEditar {
   const p = obj(raw);
   const op = p.op as OpEditar;
   if (!OPS_EDITAR.includes(op)) throw new Error("Operación de edición no válida.");
-  const lista = Array.isArray(p.entradas) ? p.entradas : p.entrada !== undefined ? [p.entrada] : [];
+  // `entrada` (objeto) = archivo que entregó una carpeta vigilada (solo lo pone el vigilante); `entrada` (texto) = id de subida, como siempre.
+  const deCarpeta: EntradaCarpeta | undefined = p.entrada !== null && typeof p.entrada === "object" && !Array.isArray(p.entrada) ? normalizarEntradaCarpeta(p.entrada) : undefined;
+  if (deCarpeta && tipoMedioDe(deCarpeta) !== "video") throw new Error(`«editar-video» necesita un vídeo, pero la carpeta entregó «${deCarpeta.nombre}» (${tipoMedioDe(deCarpeta) ?? "tipo no multimedia"}).`);
+  const lista = Array.isArray(p.entradas) ? p.entradas : p.entrada !== undefined && !deCarpeta ? [p.entrada] : [];
   const entradas = lista.map((x) => id(x));
   const varias = op === "unir" || op === "igualar-color";
-  if (varias ? entradas.length < 2 || entradas.length > 8 : entradas.length !== 1) throw new Error(varias ? "Elige entre 2 y 8 vídeos." : "Elige un vídeo.");
-  const r: ParamsEditar = { op, entradas };
+  if (deCarpeta && !varias && entradas.length) throw new Error("La regla ya fija un vídeo en «entradas»: quítalo para que se use el archivo de la carpeta.");
+  const total = entradas.length + (deCarpeta ? 1 : 0);
+  if (varias ? total < 2 || total > 8 : total !== 1) throw new Error(varias ? (deCarpeta ? "Con esta operación el archivo de la carpeta se une a otros vídeos: indica en «entradas» entre 1 y 7 más." : "Elige entre 2 y 8 vídeos.") : "Elige un vídeo.");
+  const r: ParamsEditar = { op, entradas, ...(deCarpeta ? { entrada: deCarpeta } : {}) };
   switch (op) {
     case "cortar": r.inicio = num(p.inicio, "El inicio", 0, 86400); r.fin = num(p.fin, "El final", 0, 86400); if ((r.fin as number) <= (r.inicio as number)) throw new Error("El final debe ser posterior al inicio."); break;
     case "unir": case "igualar-color": r.fundido = Math.round(num(p.fundido ?? 0, "El fundido", 0, 60)); break;
@@ -287,7 +293,9 @@ async function ejecutarInteligente(p: ParamsEditar, entrada: string, dir: string
 
 async function ejecutarEditar(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores): Promise<ArchivoSalida[]> {
   const p = validarEditar(t.parametros);
-  const rutas = await Promise.all(p.entradas.map((x) => c.rutaSubida(t.ownerId, x)));
+  // Archivo de una carpeta vigilada: ruta real verificada (dueño, área de entradas, sha256); va PRIMERO si la operación une varios vídeos.
+  const deCarpeta = p.entrada as EntradaCarpeta | undefined;
+  const rutas = [...(deCarpeta ? [await resolverRutaEntrada(c.datos, t.ownerId, deCarpeta, c.rutaSubida)] : []), ...(await Promise.all(p.entradas.map((x) => c.rutaSubida(t.ownerId, x))))];
   const entrada = rutas[0];
   const mp4 = join(dir, "salida.mp4");
   const salidas: ArchivoSalida[] = [];
