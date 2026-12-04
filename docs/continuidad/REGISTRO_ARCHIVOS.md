@@ -518,6 +518,10 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/etapas/manifiesto.ts` | Manifiesto de intermedios de un trabajo por etapas (Fase 5.4). Qué hace: describe cada intermedio (etapa, parámetros canónicos, dependencias, archivos con sha256, estado), escribe el manifiesto y los archivos de forma at |
 | `lib/lab/etapas/prompts-aux.ts` | Recuperación de prompts auxiliares (traducción/expansión de prompt, descripción de imagen) como intermedios de texto. Clave = sha256(tipo + modelo + sha256(prompt de entrada)). Si el archivo existe y su hash coincide se |
 | `lib/lab/etapas/reanudar.ts` | Reanudación de trabajos por etapas (Fase 5.4). Qué hace: dado el plan común y el manifiesto, decide por etapa reusar / repetir / esperar / recoger salidas. Solo propaga la invalidación hacia las dependientes; nunca repit |
+| `lib/lab/genjutsu/anatomia/formulario.ts` | Genjutsu Control · anatomía: editor de correspondencias (tabla hueso de origen -> hueso de destino) de la pantalla. |
+| `lib/lab/genjutsu/anatomia/plan-etapas.ts` | Genjutsu Control · anatomía: qué cambia en el plan de 16 etapas según la anatomía del sustituto. |
+| `lib/lab/genjutsu/anatomia/topologias.ts` | Genjutsu Control · anatomía: topologías de AVE, SERPENTIFORME y OTRO como datos. |
+| `lib/lab/genjutsu/anatomia/transferencia.ts` | Genjutsu Control · anatomía: reglas de transferencia entre estructuras corporales. |
 | `lib/lab/genjutsu/esqueletos.ts` | Genjutsu Control: topologías de esqueleto y transferencia de movimiento (exacta vs adaptada). Qué hace: describe tres topologías (humano COCO-17, humano DWPose-133 de cuerpo completo y cuadrúpedo genérico de 17 puntos ti |
 | `lib/lab/genjutsu/etapas.ts` | Genjutsu Control: grafo de 16 etapas de producción, claves de idempotencia e invalidación selectiva. Qué hace: define las 16 etapas (1 análisis de escena ... 16 exportación) para las dos herramientas ("video_con_referenc |
 | `lib/lab/genjutsu/personajes.ts` | Genjutsu Control: modelo de datos multipersonaje (origen -> destino). Qué hace: define los personajes del vídeo de origen (pista, intervalos visibles, ocluido, cajas/máscaras por fotograma como REFERENCIAS a archivos, nu |
@@ -730,6 +734,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/http.test.ts` | Archivo de ts |
 | `test/jobs.test.ts` | next/server has no exports map, so Node's ESM resolver needs the file name. |
 | `test/lab/acceso.test.ts` | Archivo de ts |
+| `test/lab/anatomia-pantalla.test.ts` | Pruebas HTTP REALES (servidor, disco, ffmpeg) del selector de anatomía y del editor de correspondencias de GENJUTSU. |
+| `test/lab/anatomia-topologias.test.ts` | Pruebas de lib/lab/genjutsu/anatomia/topologias.ts y plan-etapas.ts. SIMULADO/puro: no hay detectores ni GPU. |
+| `test/lab/anatomia-transferencia.test.ts` | Pruebas de lib/lab/genjutsu/anatomia/transferencia.ts: compatibilidad, rechazo de mapeos implícitos y mapeo explícito. |
 | `test/lab/app-archivo.test.ts` | servirArchivo (lib/lab/app/nucleo/archivo.ts): Range y envío en flujo. REAL: disco y HTTP real en 127.0.0.1. |
 | `test/lab/app-biblioteca.test.ts` | Pruebas de «Mis generaciones/personajes/proyectos» y «Cola» sobre servicios REALES en disco y servidor HTTP REAL en 127.0.0.1. El ejecutor "prueba" es un doble (SIMULADO) que escribe un PNG REAL; no usa GPU ni ComfyUI. |
 | `test/lab/app-calidad.test.ts` | [real: ffmpeg] Informe automático de calidad de la aplicación sobre vídeos reales generados con lavfi. |

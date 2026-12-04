@@ -498,3 +498,14 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación; búsqueda real en internet sin validación real.
 - **Commit:** ver `git log --grep "T28"`.
 - **Siguiente tarea exacta:** conectar con el gestor de descargas y el menú; en el PC, ajustar los analizadores con respuestas reales.
+
+### T29 · 2026-12-04 · Soporte anatómico para aves, serpientes y otras estructuras (funciones pendientes, punto 8)
+- **Objetivo:** soportar ave, serpentiforme y «otro» sin aplicar nunca el esqueleto humano de forma implícita.
+- **Archivos creados:** `lib/lab/genjutsu/anatomia/{topologias,transferencia,plan-etapas,formulario}.ts`, `test/lab/anatomia-{topologias,transferencia,pantalla}.test.ts` (19). **Modificados:** `lib/lab/genjutsu/esqueletos.ts` (modo «flujo», destino `sin_esqueleto`), `lib/lab/app/paginas/genjutsu.ts` (editor de correspondencias validado en el servidor), `lib/lab/app/estatico/genjutsu.css`; pruebas existentes ajustadas (no borradas): `genjutsu-esqueletos`, `genjutsu-etapas`, `app-genjutsu-etapas` afirmaban «ave/serpentiforme/otro → error», que era la conducta que el usuario pidió cambiar; ahora comprueban plan «flujo» sin esqueleto humano (cuadrúpedo→humano sigue siendo error).
+- **Funciones:** `ANATOMIA_AVE` (22 puntos, 21 huesos, 8 simetrías, límites articulares), `cadenaSerpentiforme`/`remuestrearCadena`/`puntosParaLongitud`, `definicionOtro`/`validarGrafoPartes`, `validarMapeoExplicito`, `planearTransferenciaAnatomica` (exacta, adaptada, explícita, remuestreada, flujo), `planDeEtapasPorAnatomia`, `mapeoDeFormulario`.
+- **Decisiones técnicas:** sin mapeo, ave/serpentiforme/otro usan máscaras + flujo (no error); humano↔ave/serpiente solo con mapeo explícito validado (puntos sin pareja libres o fijos, nunca inventados); detectores declarados «pendiente de modelo» sin nombres inventados; límites articulares de diseño, no medidos.
+- **Pruebas:** coordinador: `anatomia-*`, `genjutsu-*`, `app-genjutsu*` → 75/75.
+- **Limitaciones:** falta cablear `genjutsu/etapas.ts` (detector en `params.extraccion_pose`) y `ejecutores/genjutsu-etapas.ts` (leer `mapeos`); sin detectores reales.
+- **Estado real:** verificado mediante simulación y HTTP real; transferencia con modelos sin validación real (GPU).
+- **Commit:** ver `git log --grep "T29"`.
+- **Siguiente tarea exacta:** cablear `etapas.ts` y `genjutsu-etapas.ts` cuando termine el agente de unión/regeneración; en el PC, elegir y verificar detectores de aves y de cuerpos alargados.
