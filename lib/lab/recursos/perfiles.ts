@@ -182,7 +182,7 @@ export const ESTIMATED_PROFILE_BY_HARDWARE: HardwareClassEntry[] = [
   { vramGB: 8, ramGB: 16, profile: "economico", note: "ESTIMADO: poca VRAM y poca RAM; casi todo con descarga y teselas.", estimated: true },
   { vramGB: 12, ramGB: 32, profile: "equilibrado", note: "ESTIMADO: cabe lo mediano; los modelos grandes de vídeo necesitan descarga a RAM.", estimated: true },
   { vramGB: 16, ramGB: 32, profile: "equilibrado", note: "ESTIMADO: equipo del dueño (RTX 5070 Ti); la RAM limita la descarga de modelos grandes.", estimated: true },
-  { vramGB: 16, ramGB: 64, profile: "maxima-calidad-segura", note: "ESTIMADO: con 64 GB hay margen de RAM para descargar sin apretar el sistema.", estimated: true },
+  { vramGB: 16, ramGB: 64, profile: "maxima-calidad-segura", note: "ESTIMADO: equipo genérico con 64 GB (no es el del dueño): hay margen de RAM para descargar sin apretar el sistema.", estimated: true },
   { vramGB: 24, ramGB: 64, profile: "maxima-calidad-segura", note: "ESTIMADO: la mayoría de las etapas caben sin palancas.", estimated: true },
 ];
 
@@ -199,7 +199,7 @@ export function estimatedProfileFor(snapshot: MemorySnapshot): HardwareClassEntr
 //   calcula la reserva para el sistema, el presupuesto de RAM para descargar pesos (offloading), si conviene procesar por
 //   fragmentos, cuánta RAM dedicar a caché/reutilización y si la cuantización se PODRÍA ofrecer. La cuantización nunca se aplica
 //   sola: solo si el usuario ya aceptó bajar la precisión (`precisionAceptada`). Ejemplo de referencia del dueño: Ryzen 7 7800X3D,
-//   RTX 5070 Ti 16 GB, 32 GB de RAM (futura ampliación a 64 GB), Windows, SSD interno + externo; si el equipo detectado coincide
+//   RTX 5070 Ti 16 GB, 32 GB de RAM DEFINITIVOS (el usuario confirmó el 2026-12-04 que no ampliará a 64 GB), Windows, SSD interno + externo; si el equipo detectado coincide
 //   solo se indica, el cálculo es el mismo para cualquier equipo.
 // Falta verificar: todas las cifras son ESTIMADAS (fórmulas prudentes) y hay que calibrarlas con mediciones en el PC real.
 export type DeteccionEquipo = {
@@ -259,7 +259,7 @@ export function perfilHardware(snapshot: MemorySnapshot, deteccion: DeteccionEqu
   };
   const clave = estimatedProfileFor(snapshot);
   const perfilSugerido: ResolvedProfile | null = clave?.profile ?? null;
-  if (ramGB !== null && ramGB <= 32 && vramGB !== null && vramGB <= 16) notas.push("Con 32 GB de RAM y 16 GB de VRAM, descargar modelos grandes a la RAM deja poco margen: una ampliación a 64 GB sube el presupuesto de offloading y de caché.");
+  if (ramGB !== null && ramGB <= 32 && vramGB !== null && vramGB <= 16) notas.push("Con 32 GB de RAM y 16 GB de VRAM el presupuesto de offloading y de caché es el que hay (no se planifica ninguna ampliación): se prioriza procesar por fragmentos y descargar entre etapas antes que acumular modelos en RAM.");
   if (deteccion.plataforma === "win32") notas.push("Windows: la reserva de RAM incluye el uso del escritorio y el navegador; sin sensor de temperatura de CPU propio.");
   const cpu = deteccion.cpuModel ?? null, gpu = snapshot.gpuName;
   const discos = deteccion.discos ?? [];
@@ -278,7 +278,7 @@ export function resolverConPerfilHardware(snapshot: MemorySnapshot, needs: ToolN
   return { hardware, resolucion };
 }
 
-/** Qué cambia si la RAM instalada pasa a `ramNuevaGB` (p. ej. 32 → 64): sirve para mostrar el beneficio de ampliar sin comprar nada. */
+/** Función GENÉRICA de comparación: qué cambiaría si la RAM instalada fuera `ramNuevaGB`. La aplicación ya NO la usa para planificar ni mostrar ampliaciones (el equipo del usuario se queda en 32 GB); queda para comparar otros equipos. */
 export function proyeccionAmpliacion(snapshot: MemorySnapshot, ramNuevaGB: number, deteccion: DeteccionEquipo = {}): { antes: PerfilHardware; despues: PerfilHardware; cambios: string[] } {
   const antes = perfilHardware(snapshot, deteccion);
   const simulada: MemorySnapshot = { ...snapshot, ramInstalledNominalGB: ramNuevaGB, ramUsableMB: Math.round(ramNuevaGB * GB * 0.97), ramAvailableMB: Math.round(ramNuevaGB * GB * 0.97 - (snapshot.ramUsableMB - snapshot.ramAvailableMB)) };

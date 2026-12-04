@@ -20,7 +20,7 @@ import { LocalModelError, type ChatMessage, type LocalChatModel } from "./adapta
 import { validateDraft, type Borrador, type DraftValidation, type PrepareResult } from "./borradores.ts";
 import { fitContext, type ContextMessage, type FitOptions } from "./contexto.ts";
 import { MAX_CONTENT, type Actor, type ChatMessageRecord, type createConversations } from "./conversaciones.ts";
-import { buildSystemMessage, newNonce, runReadOnlyTool, wrapUntrusted, type ReadOnlyProviders } from "./seguridad.ts";
+import { buildSystemMessage, newNonce, runReadOnlyToolDetallado, wrapUntrusted, type ReadOnlyProviders } from "./seguridad.ts";
 
 type Conversaciones = ReturnType<typeof createConversations>;
 
@@ -70,6 +70,7 @@ export const PROTOCOLO_BLOQUES = [
   '{"destino": "crear-imagen", "prompt": "…", "referencias": [], "estilo": "Auto", "calidad": "Normal"}',
   "```",
   "Las referencias se numeran @1, @2… y cada una indica su papel. No digas que algo se ha generado: solo propones.",
+  "Destinos: crear-imagen, crear-video (se encolan al confirmar); editar-imagen, editar-video, genjutsu-control, motion-historias y secuencia-cinematografica (al confirmar se ABREN para completarlos allí). Para una secuencia de varias escenas usa la herramienta planificarSecuencia (genera el borrador por ti).",
 ].join("\n");
 
 const APERTURA = "```nexus-";
@@ -147,7 +148,7 @@ async function procesarBorrador(actor: Actor, json: string): Promise<EventoAsist
     let borrador: Borrador;
     try {
       const b = JSON.parse(json) as Partial<Borrador>;
-      borrador = { destino: b.destino as Borrador["destino"], prompt: String(b.prompt ?? ""), referencias: Array.isArray(b.referencias) ? b.referencias : [], estilo: (b.estilo ?? "Auto") as Borrador["estilo"], calidad: (b.calidad ?? "Normal") as Borrador["calidad"] };
+      borrador = { destino: b.destino as Borrador["destino"], prompt: String(b.prompt ?? ""), referencias: Array.isArray(b.referencias) ? b.referencias : [], estilo: (b.estilo ?? "Auto") as Borrador["estilo"], calidad: (b.calidad ?? "Normal") as Borrador["calidad"], ...(b.plan !== undefined ? { plan: b.plan } : {}) };
     } catch {
       const vacio: Borrador = { destino: "crear-imagen", prompt: "", referencias: [], estilo: "Auto", calidad: "Normal" };
       return { tipo: "borrador", borrador: vacio, validacion: { ok: false, errors: ["El borrador del modelo no es JSON válido."], warnings: [] }, preparado: null };
@@ -272,8 +273,12 @@ async function procesarBorrador(actor: Actor, json: string): Promise<EventoAsist
             try {
               const llamada = JSON.parse(b.json) as { name?: unknown };
               if (typeof llamada?.name === "string") nombre = llamada.name;
-              resultados.push(await runReadOnlyTool(llamada, deps.proveedores, nonce, { ...actor, conAdjuntos }));
+              const r = await runReadOnlyToolDetallado(llamada, deps.proveedores, nonce, { ...actor, conAdjuntos });
+              resultados.push(r.texto);
               yield { tipo: "herramienta", nombre, ok: true };
+              // `planificarSecuencia` solo PROPONE: su borrador pasa por la misma validación y confirmación del usuario que cualquier otro (nunca se ejecuta aquí).
+              const propuesto = r.nombre === "planificarSecuencia" ? (r.resultado as { borrador?: unknown } | null)?.borrador : undefined;
+              if (propuesto && typeof propuesto === "object") yield await procesarBorrador(actor, JSON.stringify(propuesto));
               if (nombre === "proponerRecuerdo") yield { tipo: "aviso", mensaje: "El asistente propone recordar algo. Queda PENDIENTE: revísalo y confírmalo en «Memoria del asistente»." };
             } catch (e) {
               const error = e instanceof SyntaxError ? "La consulta no es JSON válido." : (e as Error).message;

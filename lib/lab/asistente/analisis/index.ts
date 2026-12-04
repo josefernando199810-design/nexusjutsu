@@ -18,6 +18,8 @@ export type DepsAnalizador = DepsWorkflow & {
   herramientas?: Herramientas;
   vision: () => Promise<Vision | null>;
   pesado?: PesadoConContexto;
+  /** whisper-cli sin GPU (bandera `-ng`); coherente con la clase «cpu» del motor `whisper` del gestor. */
+  whisperSinGpu?: () => boolean;
 };
 
 export function crearAnalizador(deps: DepsAnalizador) {
@@ -26,7 +28,7 @@ export function crearAnalizador(deps: DepsAnalizador) {
   return {
     herramientas,
     async analizar(e: EntradaAnalisis, progreso: Progreso = () => {}, signal?: AbortSignal): Promise<ResultadoAnalisis> {
-      const m = { herramientas, vision: deps.vision, pesado: (<T,>(et: string, fn: () => Promise<T>) => pesadoDep(et, fn, { progreso, signal })) as EjecutarPesado, progreso, signal };
+      const m = { herramientas, vision: deps.vision, whisperSinGpu: deps.whisperSinGpu?.() === true, pesado: (<T,>(et: string, fn: () => Promise<T>) => pesadoDep(et, fn, { progreso, signal })) as EjecutarPesado, progreso, signal };
       try {
         let r: ResultadoAnalisis;
         switch (e.formato.tipo) {

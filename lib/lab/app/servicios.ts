@@ -243,6 +243,8 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
       { id: "asistente", nombre: "Asistente local (Ollama)", clase: "ligero-gpu", ramMB: 2048, vramMB: 8192, liberarAntesDePesado: true, cargar: async () => { /* se carga en la primera petición */ }, liberar: async () => { await liberarAsistente(); } },
     ];
     for (const m of motoresBase) if (!ya.has(m.id)) gestorRecursos.registrar(m);
+    // Motores del asistente (visión, embeddings, Whisper, Remotion) en el gestor: aparecen en /recursos y se liberan por inactividad o ante un pesado.
+    (await import("../motores/registro-asistente.ts")).registrarMotoresAsistente(gestorRecursos, { ajustes });
   }
   // Tras un OOM, la liberación pasa por el gestor (queda en su historial); si no pudo, se hace directamente (la recuperación lo necesita).
   const liberarMotorOOM = async () => { const r = gestorRecursos ? await gestorRecursos.liberar("comfyui") : null; if (!r?.liberado) await liberarMotor(); };

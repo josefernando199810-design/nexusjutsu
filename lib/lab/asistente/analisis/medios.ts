@@ -14,7 +14,7 @@ import type { Vision } from "./vision.ts";
 import { INSTRUCCION_IMAGEN } from "./vision.ts";
 import { recortar, POSPUESTO, type EjecutarPesado, type EntradaAnalisis, type Progreso, type ResultadoAnalisis } from "./tipos.ts";
 
-export type DepsMedios = { herramientas: Herramientas; vision: () => Promise<Vision | null>; pesado: EjecutarPesado; progreso: Progreso; signal?: AbortSignal };
+export type DepsMedios = { herramientas: Herramientas; vision: () => Promise<Vision | null>; pesado: EjecutarPesado; progreso: Progreso; signal?: AbortSignal; /** whisper-cli sin GPU (`-ng`): el motor del gestor es «cpu». */ whisperSinGpu?: boolean };
 
 const MOTIVO_POSPUESTO = "Hay una generación en curso y el análisis se pospuso para no interrumpirla. Vuelve a adjuntar el archivo cuando termine.";
 
@@ -153,7 +153,9 @@ export async function analizarVideo(e: EntradaAnalisis, d: DepsMedios): Promise<
 }
 
 // ---- Audio --------------------------------------------------------------------------------------------------------------
-async function transcribir(e: EntradaAnalisis, h: Herramientas, signal?: AbortSignal): Promise<string | null> {
+/** whisper.cpp: `-ng`/`--no-gpu` desactiva la GPU (verificado en examples/cli/cli.cpp de ggml-org/whisper.cpp); el motor `whisper` del gestor es «cpu» en ese caso. */
+export const BANDERA_SIN_GPU = "-ng";
+async function transcribir(e: EntradaAnalisis, h: Herramientas, signal?: AbortSignal, sinGpu = false): Promise<string | null> {
   const t = (await h.estado()).transcriptor;
   if (!t.disponible) return null;
   const dir = await mkdtemp(join(tmpdir(), "nx-asist-"));
@@ -162,7 +164,7 @@ async function transcribir(e: EntradaAnalisis, h: Herramientas, signal?: AbortSi
     const c = await h.ejecutar("ffmpeg", ["-hide_banner", "-loglevel", "error", "-y", "-i", localPath(e.ruta), "-ar", "16000", "-ac", "1", "-t", "1800", wav], { timeoutMs: 120_000, signal });
     if (c.code !== 0) return null;
     if (t.tipo === "whisper-cli") {
-      const r = await h.ejecutar("whisper-cli", ["-m", t.modelo!, "-f", wav, "-nt", "-np", "-l", "auto"], { timeoutMs: 900_000, signal });
+      const r = await h.ejecutar("whisper-cli", ["-m", t.modelo!, "-f", wav, "-nt", "-np", "-l", "auto", ...(sinGpu ? [BANDERA_SIN_GPU] : [])], { timeoutMs: 900_000, signal });
       return r.code === 0 ? r.stdout.toString("utf8").trim() : null;
     }
     const r = await h.ejecutar("whisper", [wav, "--model", "base", "--output_format", "txt", "--output_dir", dir, "--fp16", "False"], { timeoutMs: 900_000, signal });
@@ -179,7 +181,7 @@ export async function analizarAudio(e: EntradaAnalisis, d: DepsMedios): Promise<
   if (!t.disponible) return { estado: "no-disponible", resumen: tecnica, motivo: t.motivo ?? "No hay transcriptor local." };
   if (!(await d.herramientas.estado()).ffmpeg.disponible) return { estado: "no-disponible", resumen: tecnica, motivo: "Falta FFmpeg para preparar el audio de la transcripción." };
   d.progreso(0.4, "Esperando turno de memoria para la transcripción");
-  const r = await d.pesado("transcripcion", () => transcribir(e, d.herramientas, d.signal));
+  const r = await d.pesado("transcripcion", () => transcribir(e, d.herramientas, d.signal, d.whisperSinGpu === true));
   if (r === POSPUESTO) return { estado: "no-disponible", resumen: tecnica, motivo: MOTIVO_POSPUESTO };
   if (!r) return { estado: "error", resumen: tecnica, motivo: "El transcriptor local falló o no devolvió texto." };
   return { estado: "listo", resumen: `${tecnica}\nTranscripción local (${t.tipo}, puede contener errores):\n${recortar(r, 8000)}` };

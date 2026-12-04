@@ -871,3 +871,42 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
   - nodos de secuencia en el editor de Motion (no añadidos para no romper sus 23 plantillas; la página muestra su flujo de 11 etapas);
   - «Animar escena».
 - **Commit:** ver `git log --grep "T54"`.
+
+### T55 · 2026-12-04 · Asistente conectado: planificar secuencias, reranker, explicar errores, motores del asistente en el gestor, «Detener» flotante, perfil 32 GB y diagnóstico de dependencias
+- **Archivos nuevos:**
+  - `lib/lab/prompts/{destinos,secuencia-plan}.ts`
+  - `lib/lab/asistente/{explicar-error,diagnostico,uso-motores}.ts` y `lib/lab/asistente/conocimiento/reranker.ts`
+  - `lib/lab/motores/registro-asistente.ts`
+  - `docs/lab/asistente/MOTORES_ASISTENTE.md`
+  - pruebas `test/lab/{asistente-secuencia(8),asistente-reranker(5),registro-asistente(7),asistente-diagnostico(6),chat-flotante-detener(1, Chromium)}.test.ts`
+- **Archivos modificados:**
+  - `lib/lab/prompts/{borradores,seguridad,asistente}.ts`
+  - `lib/lab/app/paginas/{prompts,asistente-comun,asistente-api,recursos-panel}.ts` y `chat-flotante.js`
+  - `lib/lab/asistente/{skills,analisis/*,conocimiento/{embeddings,indice}}.ts`
+  - `lib/lab/recursos/perfiles.ts`
+  - `CONTRATO_CHAT.md`
+  - del coordinador: `lib/lab/app/servicios.ts` (`registrarMotoresAsistente`) y `lib/lab/app/paginas/secuencia.ts` (`crearDesdeAsistente`)
+- **Funciones:**
+  - **`planificarSecuencia`:** propone guía y prompts por escena como borrador con confirmación.
+    - Al confirmar se crea la secuencia real, se revalida paleta, bloqueos y semilla, y se abre su editor.
+    - Los personajes no se importan del plan: los elige el usuario de su biblioteca.
+  - **Destinos con modo «encolar» o «abrir»:** nuevos `motion-historias` y `secuencia-cinematografica`.
+    - Corregido: los borradores de crear-imagen y crear-video los rechazaba la validación real.
+  - **Reranker opcional:** coseno de embeddings de Ollama sobre el top-k; Ollama no tiene endpoint de reranking (verificado en su código). Si no hay modelo, se declara «sin reranker».
+  - **`explicarError`:** fuentes citadas y certeza medida, documentada o supuesta.
+  - **Motores del asistente en el gestor:**
+    - `vision` pesado-gpu, `embeddings` ligero-gpu, `whisper` cpu o ligero-gpu (con `-ng`, verificado), `remotion` cpu; memoria estimada.
+    - Siguen la inactividad global configurada. El coordinador quitó los tiempos propios que contradecían el ajuste del usuario.
+  - **Botón «Detener»** en el chat flotante.
+  - **Perfil de 32 GB definitivos:** no se planifica ninguna ampliación.
+  - **`GET /api/asistente/estado`:** `dependencias[]` con los comandos de Windows como texto, sin ejecutarlos.
+- **Pruebas:**
+  - Agente: 166/166 relacionadas.
+  - Coordinador: asistente, prompts, secuencia-app, registro, chat-flotante, perfiles, panel, sensores, gestor y sistema en verde tras integrar.
+  - Ajustes legítimos de pruebas:
+    - `gestor-recursos-app`: los motores registrados son ahora 6; se comprueba además que los del asistente siguen la inactividad global y no se cargan solos.
+    - `asistente-secuencia` nº 5: ahora la confirmación crea la secuencia real.
+- **Estado real:** verificado mediante simulación (Ollama, whisper y ComfyUI falsos). Gestor, cola, HTTP y Chromium reales.
+- **Requiere el PC:** Ollama real (`keep_alive:0`, `/api/embed` con bge-m3), whisper-cli con y sin GPU, VRAM real de los 4 motores.
+- **Bloqueado:** los nombres de los binarios de whisper.cpp para Windows (no se pudo acceder a sus releases).
+- **Commit:** ver `git log --grep "T55"`.

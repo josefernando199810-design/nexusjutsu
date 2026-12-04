@@ -53,7 +53,7 @@ export function registrarAsistenteApi(r: Rutas) {
     }
     const borradores = [...st.borradores.values()].filter((b) => b.actorId === u.id && b.chatId === chat.id && b.estado !== "descartado");
     const base = `/creacion-prompts/${chat.id}/adjunto`;
-    const vistaBorrador = (b: (typeof borradores)[number]) => ({ id: b.id, destino: b.borrador.destino, prompt: b.borrador.prompt, estado: b.estado, listo: b.vista.listo, coste: b.coste, jobId: b.jobId });
+    const vistaBorrador = (b: (typeof borradores)[number]) => ({ id: b.id, destino: b.borrador.destino, prompt: b.borrador.prompt, estado: b.estado, listo: b.vista.listo, coste: b.coste, jobId: b.jobId, abre: b.enlace ?? null });
     // Los borradores viven en memoria ligados a la conversación: se muestran en el último mensaje del asistente.
     const ultimoAsistente = [...mensajes].reverse().find((m) => m.role === "assistant")?.id;
     return json({

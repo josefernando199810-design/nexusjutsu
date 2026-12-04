@@ -13,6 +13,7 @@ import { escribirAtomico } from "../../app/nucleo/almacen.ts";
 import { aBase64, coseno, deBase64, type ProveedorEmbeddings } from "./embeddings.ts";
 import { fragmentarMarkdown, type Fragmento } from "./fragmentar.ts";
 import { crearBM25, tokenizar } from "./texto.ts";
+import type { InfoReranker, Reranker } from "./reranker.ts";
 
 /** Documentos fijos y carpetas recorridas (relativos a la raíz del repositorio). Solo .md; nada fuera de estas rutas. */
 export const FUENTES_FIJAS = ["MAPA_PROYECTO.md", "docs/continuidad/MAPA_DEL_PROYECTO.md", "docs/lab/arquitectura/CONEXIONES.md", "docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md", "docs/continuidad/REGLAS_DE_DOCUMENTACION.md"] as const;
@@ -25,8 +26,8 @@ type RegistroArchivo = { tam: number; mtime: number; hash: string; ids: string[]
 type FormaIndice = { version: 1; archivos: Record<string, RegistroArchivo>; fragmentos: Record<string, Fragmento> };
 type FormaEmb = { version: 1; modelo: string | null; dim: number; vectores: Record<string, string> };
 export type InformeReindexado = { archivosLeidos: number; archivosSinCambios: number; archivosEliminados: number; fragmentosNuevos: number; fragmentosConservados: number; fragmentosEliminados: number; total: number; ms: number };
-export type ResultadoBusqueda = { fuente: string; titulo: string; texto: string; puntuacion: number };
-export type RespuestaBusqueda = { modo: "hibrido" | "palabras"; aviso: string | null; resultados: ResultadoBusqueda[] };
+export type ResultadoBusqueda = { fuente: string; titulo: string; texto: string; puntuacion: number; /** Coseno consulta↔pasaje si el reranker lo reordenó. */ similitud?: number };
+export type RespuestaBusqueda = { modo: "hibrido" | "palabras"; aviso: string | null; resultados: ResultadoBusqueda[]; /** Qué hizo el reranker (si hay uno configurado): aplicado, o por qué «sin reranker». */ reranker?: InfoReranker };
 
 async function listarMd(raiz: string, rel: string, acc: string[], prof = 0): Promise<void> {
   if (prof > 6 || acc.length >= MAX_ARCHIVOS) return;
@@ -50,6 +51,8 @@ export function crearConocimiento(op: {
   gpuOcupada?: () => string | null | Promise<string | null>;
   /** Espera mínima entre comprobaciones de cambios en disco (ms); 0 = comprobar siempre. */
   revisarCadaMs?: number;
+  /** Reranker opcional (embeddings por coseno sobre el top-k); sin él o sin modelo de embeddings, BM25+RRF siguen igual. */
+  reranker?: (v: { vectorDe: (id: string) => ArrayLike<number> | undefined }) => Reranker | null;
 }) {
   const raiz = resolve(op.raiz);
   const dirIdx = join(resolve(op.dir), "indice.json");
@@ -177,7 +180,7 @@ export function crearConocimiento(op: {
     return enEmbeddings;
   }
 
-  async function buscar(consulta: string, opciones: { limite?: number; signal?: AbortSignal } = {}): Promise<RespuestaBusqueda> {
+  async function buscar(consulta: string, opciones: { limite?: number; signal?: AbortSignal; /** false = sin reranker aunque haya uno (por defecto, se usa). */ reranker?: boolean } = {}): Promise<RespuestaBusqueda> {
     await asegurar();
     const idx = indice!;
     const limite = Math.max(1, Math.min(opciones.limite ?? 4, 10));
@@ -208,7 +211,16 @@ export function crearConocimiento(op: {
         } catch { aviso = "Búsqueda por palabras: falló el modelo de embeddings local en esta consulta."; }
       }
     }
-    return { modo, aviso, resultados: ranking.slice(0, limite).map((r) => { const f = idx.fragmentos[r.id]; return { fuente: f.fuente, titulo: f.titulo, texto: f.texto.slice(0, 1200), puntuacion: Math.round(r.puntuacion * 1000) / 1000 }; }) };
+    const rr = op.reranker && opciones.reranker !== false ? op.reranker({ vectorDe: (id) => vectores.get(id) }) : null;
+    let infoRr: InfoReranker | undefined;
+    let sim = new Map<string, number>();
+    if (rr && ranking.length) {
+      const cand = ranking.slice(0, Math.max(limite * 2, 10)).filter((r) => idx.fragmentos[r.id]).map((r) => ({ id: r.id, titulo: idx.fragmentos[r.id].titulo, texto: idx.fragmentos[r.id].texto, puntuacion: r.puntuacion }));
+      const o = await rr.reordenar(consulta, cand, opciones.signal);
+      infoRr = o.reranker; sim = o.similitud;
+      if (o.reranker.aplicado) ranking = [...o.resultados.map((c) => ({ id: c.id, puntuacion: c.puntuacion })), ...ranking.slice(cand.length)];
+    }
+    return { modo, aviso, ...(infoRr ? { reranker: infoRr } : {}), resultados: ranking.slice(0, limite).map((r) => { const f = idx.fragmentos[r.id]; return { fuente: f.fuente, titulo: f.titulo, texto: f.texto.slice(0, 1200), puntuacion: Math.round(r.puntuacion * 1000) / 1000, ...(sim.has(r.id) ? { similitud: sim.get(r.id)! } : {}) }; }) };
   }
 
   async function estado() {

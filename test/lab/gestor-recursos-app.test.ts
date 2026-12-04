@@ -50,13 +50,15 @@ test("cola real: asistente → crear-video (libera el asistente) → liberación
     ejecutores: () => ({ "crear-video": ok }),
   });
   const g = s.gestorRecursos!;
-  assert.deepEqual(g.motoresRegistrados().sort(), ["asistente", "comfyui"]);
+  // T55: además de los dos motores base, servicios registra los del asistente (visión, embeddings, Whisper, Remotion).
+  assert.deepEqual(g.motoresRegistrados().sort(), ["asistente", "comfyui", "embeddings", "remotion", "vision", "whisper"]);
   (await g.usar("asistente")).liberar(); // el asistente estaba en uso
   const t = await s.trabajos.encolar(actor, { tipo: "crear-video", titulo: "v", parametros: {} });
   await esperarCondicion("el trabajo termina", async () => (await estadoDe(s, t.id)()) === "completado");
   assert.deepEqual(llamadas, ["asistente"], "el asistente se descargó antes del pesado; ComfyUI aún no (acaba de usarse)");
   let e = g.estado();
-  assert.deepEqual(e.motores.map((m) => [m.id, m.estado]), [["comfyui", "cargado"], ["asistente", "descargado"]]);
+  assert.deepEqual(e.motores.filter((m) => m.id === "comfyui" || m.id === "asistente").map((m) => [m.id, m.estado]), [["comfyui", "cargado"], ["asistente", "descargado"]]);
+  assert.ok(e.motores.filter((m) => !["comfyui", "asistente"].includes(m.id)).every((m) => m.estado === "descargado"), "los motores del asistente no se cargan solos");
   assert.ok(e.historial.some((h) => h.motor === "asistente" && h.tipo === "liberando"));
   assert.equal(e.motores[0].inactividadMs, 180_000);
   assert.ok(e.motores[0].liberaEn);
@@ -82,7 +84,9 @@ test("la configuración del gestor se persiste en el almacén de ajustes existen
   const c = s.gestorRecursos!.configuracion();
   assert.deepEqual([c.inactividadMs, c.porMotor.comfyui, c.maxPesados], [90_000, 45_000, 2]);
   assert.equal(s.gestorRecursos!.estado().maxPesados, 2);
-  assert.deepEqual(s.gestorRecursos!.estado().motores.map((m) => m.inactividadMs), [45_000, 90_000]);
+  assert.deepEqual(s.gestorRecursos!.estado().motores.filter((m) => m.id === "comfyui" || m.id === "asistente").map((m) => m.inactividadMs), [45_000, 90_000]);
+  // los motores del asistente siguen la inactividad global configurada (no traen una propia que la contradiga)
+  assert.ok(s.gestorRecursos!.estado().motores.filter((m) => m.id !== "comfyui").every((m) => m.inactividadMs === 90_000));
   assert.equal((await s.ajustes()).comfyUrl, "http://127.0.0.1:8188");
   await s.detener();
 });
