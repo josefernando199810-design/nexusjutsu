@@ -1,6 +1,6 @@
 # docs/REGLAS_AGENTES.md — PROVISIONAL (versión de la nube)
 
-> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo (reglas 17–20 añadidas el 2026-12-04, tras T28–T35)
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo (reglas 17–20 añadidas el 2026-12-04, tras T28–T35; reglas 21–25 añadidas el mismo día, tras T38–T44)
 > **PROVISIONAL.** El `docs/REGLAS_AGENTES.md` real solo existe en el PC del usuario y no se ha visto. Este archivo
 > reúne las reglas de agentes vigentes en la nube para conciliarlas con el real; no lo sustituye.
 
@@ -52,6 +52,21 @@ Fuentes que reúne: `docs/lab/REGLAS_LAB.md` (reglas 1–15 del laboratorio), `.
     implícita; sin mapeo explícito validado van por máscaras y flujo.
 20. **No sustituir un motor en silencio** (T30): si Remotion o FFmpeg no están disponibles, la operación queda «no
     disponible» o pide decisión al usuario; nunca se cambia de motor sin avisar ni se baja la calidad.
+
+21. **Esperas por condición, nunca por tiempo fijo** (T43): toda prueba que espere un resultado usa
+    `esperarCondicion` (`test/lab/ayudantes/esperar.ts`) o una señal del propio sistema, no `setTimeout`/`sleep` de
+    duración fija (una espera fija de 300 ms falló bajo carga en T43). Refuerza la regla 12.
+22. **El turno del asistente no depende de la conexión del cliente** (T43, T44): cerrar la pestaña, navegar o perder la
+    conexión no cancela ni duplica el turno. Se cancela solo con una orden explícita (`POST /api/prompts/:id/cancelar`) y
+    el cliente recupera la respuesta en curso sin lanzar otra llamada al modelo.
+23. **Ningún componente sobrescribe ni borra LoRA ni archivos finales de modelos** (T42, decisión del usuario del
+    2026-12-04): descargas, reparaciones, escaneos, instalador y limpiezas no borran, mueven ni sustituyen un LoRA ni un
+    archivo final de modelo ya existente; un archivo con hash distinto se marca o se pone en cuarentena, no se reemplaza.
+24. **Gestos táctiles con eventos sintéticos = «verificado mediante simulación»** (T41): solo un dispositivo físico permite
+    «verificado realmente». Igual con Safari/Firefox si no se probaron.
+25. **Formatos de API externas: solo «verificados» con respuesta real** (T38): lo contrastado con código o documentación
+    oficial es «verificado en fuente oficial»; hasta tener una respuesta real guardada, no se declara verificado y nunca
+    se inventan campos.
 
 ## Especialidades → skill a cargar
 
