@@ -980,3 +980,35 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (supervisor, reanudación, cerrojo y señales reales en Linux; motores falsos). Pendiente de Windows y de GPU.
 - **Commit:** «Ejecutor único de auditoría local… (T57)».
 - **Siguiente tarea exacta:** en el PC, `scripts\auditoria\Auditar-Nexusjutsu.ps1 -Fases 1,2,3,4`; después las demás fases. En la nube: integrar U1 y U2.
+
+### T58 · 2026-12-04 · GENJUTSU: puntos por personaje, topología, interpolar/restaurar y estado de etapas en pantalla; «Animar escena» en Secuencia (Bloque U1)
+- **Objetivo:**
+  - Que la pantalla de GENJUTSU envíe lo que el ejecutor ya acepta: `topologiaOrigen`, `puntos`, `interpolar`/`fpsInterpolado` y `restaurar`.
+  - Que muestre el estado de las etapas.
+  - Habilitar «Animar escena» (imagen → vídeo) desde Secuencia cinematográfica.
+- **Archivos creados:** `lib/lab/workflows/plantillas-video.ts` · `test/lab/genjutsu-pantalla-puntos.test.ts` · `test/lab/secuencia-animar.test.ts`.
+- **Archivos modificados:** `lib/lab/app/paginas/{genjutsu,secuencia}.ts` · `lib/lab/app/estatico/genjutsu.{js,css}` · `lib/lab/app/ejecutores/video.ts` (solo la entrada `imagenInicial` de `crear-video`) · `docs/lab/secuencia/ARQUITECTURA_SECUENCIA.md` y `docs/lab/genjutsu/ETAPAS_IMPLEMENTACION.md` (secciones añadidas) · `docs/lab/arquitectura/CONEXIONES.md` (2 filas).
+- **Funciones y responsabilidades:**
+  - **Opciones de GENJUTSU** (`POST /genjutsu-control/:id/opciones` → `Flujo.opciones`):
+    - El fotograma 0 se extrae con ffmpeg real y solo lo ve su dueño.
+    - Con JS, un clic sobre el fotograma marca el punto; sin JS, se escriben X/Y en %.
+    - Validación en servidor: rango, personaje existente, topología con transferencia posible (`planearTransferencia`) y fps de interpolación mayor que el del vídeo y ≤ 240.
+    - Tarjeta «Etapas de GENJUTSU»: lee `estado-etapas.json` y muestra el motivo legible, sin rutas internas.
+  - **`crear-video` con `imagenInicial`** (`{tipo:"subida",id}` o `{tipo:"secuencia",secuenciaId,escenaId,version}`):
+    - La imagen se resuelve con el dueño del trabajo y su sha256.
+    - Lo ajeno falla con «no existe o no es tuya».
+    - El primer fragmento usa `WanImageToVideo`, validado contra `/object_info` antes de enviar.
+    - El manifiesto conserva la imagen, de modo que regenerar no cae en silencio a texto→vídeo.
+    - Sin `imagenInicial`, el comportamiento es idéntico al anterior (comprobado con `deepEqual`).
+  - **«Animar escena»** por escena (`POST /secuencia-cinematografica/:id/escena/:eid/animar`): prompt de movimiento, 1–10 s y calidad.
+- **Nodos verificados** (comfyanonymous/ComfyUI · master): `WanImageToVideo` (`comfy_extras/nodes_wan.py`) y `CreateVideo`/`SaveVideo` (`comfy_extras/nodes_video.py`).
+  - En `SaveVideo`, `format` es un DynamicCombo con `codec` anidado, y además hay un `codec` oculto opcional de compatibilidad (el coordinador lo comprobó en el código).
+  - La plantilla nueva usa `format.codec`; el `grafoFragmento` existente usa `codec` suelto. Hay que confirmar en el PC cuál acepta el ComfyUI instalado.
+- **Decisión:** con varios personajes y puntos incompletos se avisa, pero no se bloquea el encolado (la etapa 2 quedará bloqueada con su motivo). Así se conserva el comportamiento que comprueba `app-genjutsu.test.ts`.
+- **Pruebas:**
+  - Coordinador: `node --test --experimental-strip-types test/lab/{genjutsu-pantalla-puntos,secuencia-animar,app-genjutsu*,secuencia-*,app-video*,controles-conectados}.test.ts` → 91/91.
+  - Agente: relacionadas 162/162 y regresión 57/57.
+  - Chromium real con JS y sin JS.
+- **Estado real:** verificado realmente: HTTP, ffmpeg, Chromium, aislamiento y sha256. Verificado mediante simulación: ComfyUI (servidor HTTP falso). Pendiente de GPU: Wan I2V real, SAM 2 con puntos reales, RIFE y SeedVR2.
+- **Commit:** «GENJUTSU: puntos, topología… (T58)».
+- **Siguiente tarea exacta:** integrar U2 (nodos de secuencia en el editor). En el PC: `test/lab/pc/video-real.test.ts` con ComfyUI real y comprobar `format.codec` frente a `codec`.

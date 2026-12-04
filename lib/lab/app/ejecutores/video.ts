@@ -34,6 +34,9 @@ import { encodePNG, rasterShape, shapeAt } from "../../edicion/mascaras.ts";
 import { aplicarCortes, detectarClipsCompleto, detectarSilencios, extraerClips, proponerCortes, reencuadreVertical, validarOpcionesSilencio, validarOpcionesClips, validarPuntos, validarTramos, type PuntoInteres, type Tramo } from "../../edicion-inteligente/index.ts";
 import type { Exec } from "../../video/ffmpeg.ts";
 import { normalizarEntradaCarpeta, resolverRutaEntrada, tipoMedioDe, type EntradaCarpeta } from "../../automatizacion/entradas.ts";
+import { leer as leerSecuencia, rutaArchivo as rutaArchivoSecuencia } from "../../secuencia/almacen.ts";
+import { grafoImagenAVideo, normalizarFrames, validarGrafoImagenAVideo } from "../../workflows/plantillas-video.ts";
+import { createHash } from "node:crypto";
 
 const BASE = ["-hide_banner", "-loglevel", "error", "-y"];
 const VIDEO_ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p"];
@@ -367,10 +370,26 @@ export function recolectorEstrategia(x: ConEstrategia) {
 // ---------- crear-video (IA) ----------
 export const ESTILOS = ["Auto", "Live Action", "Anime 2.5D", "Animación 3D"] as const;
 export const CALIDADES_CREAR = [360, 480, 720, 1080] as const;
+/**
+ * Imagen inicial OPCIONAL de «crear-video» (imagen→vídeo, p. ej. «Animar escena»): una subida propia o la versión de una escena de una
+ * secuencia propia. Se resuelve y valida SIEMPRE en el servidor con el dueño del trabajo (nunca una ruta del cliente).
+ */
+export type ImagenInicial = { tipo: "subida"; id: string } | { tipo: "secuencia"; secuenciaId: string; escenaId: string; version: number };
 export type ParamsCrear = {
   prompt: string; negativo: string; estilo: (typeof ESTILOS)[number]; calidad: number; duracion: number; fps: number;
   escenas: string[]; referencias: string[]; memoria: "bajo" | "medio" | "alto"; semilla: number | null;
+  imagenInicial?: ImagenInicial;
 };
+export function validarImagenInicial(v: unknown): ImagenInicial {
+  const o = obj(v);
+  if (o.tipo === "subida") return { tipo: "subida", id: id(o.id, "La imagen inicial") };
+  if (o.tipo === "secuencia") {
+    const version = o.version;
+    if (typeof version !== "number" || !Number.isInteger(version) || version < 1 || version > 99999) throw new Error("La versión de la escena no es válida.");
+    return { tipo: "secuencia", secuenciaId: id(o.secuenciaId, "La secuencia"), escenaId: id(o.escenaId, "La escena"), version };
+  }
+  throw new Error("La imagen inicial debe ser una subida propia o una escena de una secuencia propia.");
+}
 /** Escenas admitidas por vídeo (decisión del usuario): 5 por defecto en el formulario, ampliable hasta 12. Sin escenas = una sola. */
 export const MAX_ESCENAS = 12;
 export function validarCrear(raw: unknown): ParamsCrear {
@@ -395,7 +414,31 @@ export function validarCrear(raw: unknown): ParamsCrear {
   const memoria = (p.memoria ?? "medio") as ParamsCrear["memoria"];
   if (!["bajo", "medio", "alto"].includes(memoria)) throw new Error("Perfil de memoria no válido.");
   const semilla = p.semilla === null || p.semilla === undefined || p.semilla === "" ? null : Math.round(num(p.semilla, "La semilla", 0, 2 ** 31));
-  return { prompt, negativo: texto(p.negativo, "el prompt negativo", 1000, false), estilo, calidad, duracion, fps, escenas, referencias, memoria, semilla };
+  const imagenInicial = p.imagenInicial === undefined || p.imagenInicial === null ? undefined : validarImagenInicial(p.imagenInicial);
+  return { prompt, negativo: texto(p.negativo, "el prompt negativo", 1000, false), estilo, calidad, duracion, fps, escenas, referencias, memoria, semilla, ...(imagenInicial ? { imagenInicial } : {}) };
+}
+
+/** Imagen inicial resuelta: ruta absoluta del archivo (dentro de las subidas o de la carpeta de la secuencia del dueño) y su aspecto. */
+export type ImagenInicialResuelta = { ruta: string; ext: "png" | "jpg" | "webp"; aspecto: { width: number; height: number }; origen: string };
+const EXT_IMAGEN = /\.(png|jpe?g|webp)$/i;
+export async function resolverImagenInicial(c: ContextoEjecutores, ownerId: string, ini: ImagenInicial): Promise<ImagenInicialResuelta> {
+  if (ini.tipo === "subida") {
+    const ruta = await c.rutaSubida(ownerId, ini.id); // la propia comprobación de dueño de las subidas
+    const m = EXT_IMAGEN.exec(ruta);
+    if (!m) throw new Error("La imagen inicial no es una imagen (PNG, JPEG o WebP).");
+    return { ruta, ext: m[1].toLowerCase().replace("jpeg", "jpg") as "jpg", aspecto: { width: 16, height: 9 }, origen: `subida ${ini.id}` };
+  }
+  const sec = await leerSecuencia(c.datos, ownerId, ini.secuenciaId); // lee solo de <datos>/secuencias/<dueño>/: lo ajeno no existe
+  if (!sec) throw new Error("La secuencia de la imagen inicial no existe o no es tuya.");
+  const esc = sec.escenas.find((e) => e.id === ini.escenaId);
+  if (!esc) throw new Error("La escena de la imagen inicial no existe en esa secuencia.");
+  const ver = esc.versiones.find((v) => v.n === ini.version);
+  if (!ver) throw new Error(`La escena no tiene la versión v${ini.version}.`);
+  const ruta = rutaArchivoSecuencia(c.datos, ownerId, sec.id, ver.archivo);
+  const bytes = await readFile(ruta).catch(() => { throw new Error("No se pudo leer la imagen de la escena (¿se borró?)."); });
+  if (createHash("sha256").update(bytes).digest("hex") !== ver.sha256) throw new Error("La imagen de la escena no coincide con su huella (sha256): el archivo cambió y no se usa.");
+  const [w, h] = sec.aspecto.split(":").map(Number);
+  return { ruta, ext: ver.archivo.split(".").pop() as "png", aspecto: w > 0 && h > 0 ? { width: w, height: h } : { width: 16, height: 9 }, origen: `escena ${esc.orden} (v${ver.n}) de «${sec.titulo}»` };
 }
 /** Plan por fragmentos + contrato de continuidad (puro). Las escenas dividen la duración a partes iguales. */
 export function planCrear(p: ParamsCrear, modelo: { nombre: string; maxFrames?: number }) {
@@ -430,12 +473,16 @@ export function grafoFragmento(o: { unet: string; clip: string; vae: string; pro
 }
 
 /** Parámetros guardados por fragmento en `fragmentos-manifiesto.json` (lo que hace falta para REGENERARLO sin repetir el plan entero). */
-type ParamsFragmento = { prompt: string; negativo: string; estilo: string; semilla: number; frames: number; fps: number; ancho: number; alto: number; modo: string; continuaDe: string | null; indiceReferencia: number | null; archivoReferencia: string | null };
+type ParamsFragmento = { prompt: string; negativo: string; estilo: string; semilla: number; frames: number; fps: number; ancho: number; alto: number; modo: string; continuaDe: string | null; indiceReferencia: number | null; archivoReferencia: string | null;
+  /** Solo si el fragmento arranca de una imagen inicial (imagen→vídeo): archivo copiado en la carpeta del trabajo, para poder REGENERARLO con la misma imagen. */
+  imagenInicialArchivo?: string | null };
 
 /** Genera UN fragmento con ComfyUI y lo escribe en `salida`. NO PROBADO contra ComfyUI real (sin GPU aquí). */
 async function generarFragmentoComfy(o: {
   cli: ReturnType<typeof clienteComfy>; modelo: FilaRecurso; codificador: FilaRecurso; vae: FilaRecurso; trabajoId: string; dir: string; senal: AbortSignal;
   memoria: ReturnType<typeof recolectorEstrategia>; progreso: (fr: number | null, e?: string) => void; params: ParamsFragmento; previo: string | null; salida: string;
+  /** Validación previa del grafo contra el /object_info (solo imagen→vídeo): lanza si no se puede enviar. */
+  validarGrafo?: (grafo: Record<string, unknown>) => Promise<void>;
 }): Promise<void> {
   const { params: q } = o;
   let entradas: { nombre: string; ruta: string }[] | undefined, imagenInicial: string | undefined;
@@ -445,7 +492,15 @@ async function generarFragmentoComfy(o: {
     imagenInicial = `${o.trabajoId}_${q.archivoReferencia}`;
     entradas = [{ nombre: imagenInicial, ruta: png }];
   }
-  const grafo = grafoFragmento({ unet: nombreArchivo(o.modelo), clip: nombreArchivo(o.codificador), vae: nombreArchivo(o.vae), prompt: `${q.estilo !== "Auto" ? `${q.estilo}. ` : ""}${q.prompt}`, negativo: q.negativo, ancho: q.ancho, alto: q.alto, frames: q.frames, fps: q.fps, semilla: q.semilla, imagenInicial });
+  const prompt = `${q.estilo !== "Auto" ? `${q.estilo}. ` : ""}${q.prompt}`;
+  let grafo: Record<string, unknown>;
+  if (q.imagenInicialArchivo) {
+    // Imagen→vídeo (plantilla de workflows/plantillas-video.ts): la imagen inicial se sube a ComfyUI y el grafo se valida con el /object_info real.
+    const nombre = `${o.trabajoId}_inicial.${q.imagenInicialArchivo.split(".").pop()}`;
+    entradas = [{ nombre, ruta: join(o.dir, q.imagenInicialArchivo) }];
+    grafo = grafoImagenAVideo({ unet: nombreArchivo(o.modelo), clip: nombreArchivo(o.codificador), vae: nombreArchivo(o.vae), prompt, negativo: q.negativo, imagen: nombre, ancho: q.ancho, alto: q.alto, frames: q.frames, fps: q.fps, semilla: q.semilla });
+    await o.validarGrafo?.(grafo);
+  } else grafo = grafoFragmento({ unet: nombreArchivo(o.modelo), clip: nombreArchivo(o.codificador), vae: nombreArchivo(o.vae), prompt, negativo: q.negativo, ancho: q.ancho, alto: q.alto, frames: q.frames, fps: q.fps, semilla: q.semilla, imagenInicial });
   const sal = await o.cli.ejecutar(grafo, o.memoria.opciones({ senal: o.senal, entradas, progreso: o.progreso }));
   const video = sal.find((s) => s.mime.startsWith("video/"));
   if (!video) throw new Error("ComfyUI no devolvió un vídeo para el fragmento.");
@@ -462,7 +517,14 @@ async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, pr
   const { plan, contratos } = planCrear(p, { nombre: String(r.modelo.name ?? "modelo") });
   const url = (await c.ajustes()).comfyUrl;
   const cli = clienteComfy(url);
-  const tam = sizeForQuality({ width: 16, height: 9 }, p.calidad);
+  // Imagen inicial opcional (imagen→vídeo): se resuelve y valida aquí con el dueño del trabajo y se copia a la carpeta del trabajo.
+  const inicial = p.imagenInicial ? await resolverImagenInicial(c, t.ownerId, p.imagenInicial) : null;
+  let imagenInicialArchivo: string | null = null;
+  if (inicial) {
+    imagenInicialArchivo = `imagen-inicial.${inicial.ext}`;
+    await writeFile(join(dir, imagenInicialArchivo), await readFile(inicial.ruta));
+  }
+  const tam = sizeForQuality(inicial?.aspecto ?? { width: 16, height: 9 }, p.calidad);
   const ancho = redondea16(tam.width), alto = redondea16(tam.height);
   const archivos: string[] = [];
   const guardados: ParamsFragmento[] = [];
@@ -474,8 +536,10 @@ async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, pr
     const idxPrevio = ref ? plan.fragments.findIndex((x) => x.id === ref.deFragmentoId) : -1;
     const q: ParamsFragmento = { prompt: k.prompt, negativo: p.negativo, estilo: p.estilo, semilla: k.semilla ?? Math.floor(Math.random() * 2 ** 31), frames: f.frames, fps: p.fps, ancho, alto, modo: k.modo,
       continuaDe: ref ? ref.deFragmentoId : null, indiceReferencia: ref ? ref.indiceLocal : null, archivoReferencia: ref ? ref.archivo : null };
+    // Solo el PRIMER fragmento arranca de la imagen inicial; los siguientes continúan desde el último fotograma del anterior (como siempre).
+    if (i === 0 && imagenInicialArchivo) { q.imagenInicialArchivo = imagenInicialArchivo; q.modo = "inicial"; }
     const ruta = join(dir, `${f.id}.mp4`);
-    await generarFragmentoComfy({ cli, modelo: r.modelo, codificador: r.codificador, vae: r.vae, trabajoId: t.id, dir, senal, memoria, params: q, previo: idxPrevio >= 0 ? archivos[idxPrevio] : null, salida: ruta,
+    await generarFragmentoComfy({ cli, modelo: r.modelo, codificador: r.codificador, vae: r.vae, trabajoId: t.id, dir, senal, memoria, params: q, previo: idxPrevio >= 0 ? archivos[idxPrevio] : null, salida: ruta, validarGrafo: validadorGrafo(c),
       progreso: (fr, e) => progreso(fr === null ? null : base + parte * fr, e ?? `Fragmento ${i + 1}`) });
     archivos.push(ruta);
     guardados.push(q);
@@ -491,11 +555,31 @@ async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, pr
   m.union = { archivo: "salida.mp4", sha256: await sha256Archivo(join(dir, "salida.mp4")), generadoEn: new Date().toISOString(), desactualizada: false };
   await guardarManifiestoFragmentos(dir, m);
   await writeFile(join(dir, "plan.json"), JSON.stringify({ plan, contratos }, null, 1));
+  const extraAnimar: ArchivoSalida[] = [];
+  if (inicial) {
+    // Constancia honesta de qué se usó y qué no se pudo comprobar (el modelo debe ser de imagen→vídeo; no se puede saber desde aquí).
+    const avisos = [`Imagen inicial: ${inicial.origen}; solo el primer fragmento arranca de ella (WanImageToVideo.start_image).`, ...(/i2v|image.?to.?video|flf2v|ti2v/i.test(nombreArchivo(r.modelo)) ? [] : [`El modelo «${nombreArchivo(r.modelo)}» no declara ser de imagen→vídeo en su nombre: si ComfyUI falla o ignora la imagen, instala un modelo Wan I2V.`]),
+      ...(normalizarFrames(plan.fragments[0].frames) !== plan.fragments[0].frames ? [`El primer fragmento se ajustó a ${normalizarFrames(plan.fragments[0].frames)} fotogramas (el nodo trabaja con 4n+1).`] : [])];
+    await writeFile(join(dir, "animar.json"), JSON.stringify({ version: 1, imagenInicial: p.imagenInicial, archivo: imagenInicialArchivo, ancho, alto, avisos }, null, 1));
+    extraAnimar.push(await resumenSalida(dir, "animar.json", "application/json"));
+  }
   progreso(0.98, "Comprobando la calidad");
   // Sin gancho `reintentar` a propósito: el reintento de un tramo lo decide la persona (aceptar la propuesta marca fragmentos y «Regenerar los
   // seleccionados» los rehace en un trabajo aparte, «regenerar-fragmentos»). Las uniones son cortes legítimos para el detector de escenas.
   const calidad = await informeCalidadVideo(dir, "salida.mp4", { cortesEsperados: cortesDeInforme(u.informe) });
-  return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await resumenSalida(dir, "plan.json", "application/json"), await resumenSalida(dir, "union.json", "application/json"), await resumenSalida(dir, ARCHIVO_FRAGMENTOS, "application/json"), calidad.salida, ...(await memoria.salidas(dir))];
+  return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await resumenSalida(dir, "plan.json", "application/json"), await resumenSalida(dir, "union.json", "application/json"), await resumenSalida(dir, ARCHIVO_FRAGMENTOS, "application/json"), calidad.salida, ...extraAnimar, ...(await memoria.salidas(dir))];
+}
+
+/** Validación previa de un grafo imagen→vídeo contra el /object_info del ComfyUI conectado (sin /object_info: solo estructura, ComfyUI revisa al encolar). */
+function validadorGrafo(c: ContextoEjecutores) {
+  return async (grafo: Record<string, unknown>): Promise<void> => {
+    const motor = c.motor();
+    if (typeof motor.esquema !== "function") return;
+    const esquema = motor.esquema();
+    if (!esquema) return;
+    const v = validarGrafoImagenAVideo(grafo as never, esquema);
+    if (!v.ok) throw new Error(`El grafo imagen→vídeo no es válido para tu ComfyUI y no se envía: ${v.errores.slice(0, 5).join(" ")}`);
+  };
 }
 
 // ---------- regenerar-fragmentos (IA): rehace SOLO los fragmentos elegidos de un «Crear video» y vuelve a unir ----------
@@ -526,7 +610,7 @@ async function ejecutarRegenerar(t: TrabajoFila, dir: string, senal: AbortSignal
   const generador: GeneradorFragmento = async (f, params, ctx) => {
     const q = params as unknown as ParamsFragmento;
     const previo = q.continuaDe ? ctx.rutaDe(q.continuaDe) : null;
-    await generarFragmentoComfy({ cli, modelo: r.modelo!, codificador: r.codificador!, vae: r.vae!, trabajoId: t.id, dir: origen, senal, memoria, params: q, previo, salida: ctx.archivoSalida, progreso: (fr) => progreso(fr === null ? null : 0.1 + 0.8 * fr, `Regenerando ${f.id}`) });
+    await generarFragmentoComfy({ cli, modelo: r.modelo!, codificador: r.codificador!, vae: r.vae!, trabajoId: t.id, dir: origen, senal, memoria, params: q, previo, salida: ctx.archivoSalida, validarGrafo: validadorGrafo(c), progreso: (fr) => progreso(fr === null ? null : 0.1 + 0.8 * fr, `Regenerando ${f.id}`) });
   };
   const informe = await regenerarFragmentos({ dir: origen, ids: p.ids, cambios: p.cambios, generador, trabajoId: t.id, senal, unir: unirDesdeManifiestoCon({}), progreso: (fr, e) => progreso(fr, e) });
   if (informe.union) {

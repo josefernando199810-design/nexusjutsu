@@ -25,7 +25,9 @@ import { planGenjutsu, resolvePreserve, TEST_CLIP_MAX_SECONDS, validateGenjutsu,
 import { correrFfmpeg, motivoSinIA, sonda } from "../ejecutores/video.ts";
 import { ctxEjecutores, listaTrabajos } from "./video.ts";
 import { localPath } from "../../video/ffmpeg.ts";
-import { readFile, rm, mkdir } from "node:fs/promises";
+import { readFile, rm, mkdir, lstat } from "node:fs/promises";
+import { TOPOLOGIAS, planearTransferencia, type TopologiaId } from "../../genjutsu/esqueletos.ts";
+import { mensajeSinRutas } from "../ejecutores/genjutsu-etapas.ts";
 
 type Modo = "video-referencia" | "intercambio-movimiento";
 const MODOS: Record<Modo, { activa: string; titulo: string; ruta: string; resumen: string }> = {
@@ -46,7 +48,11 @@ type Flujo = {
   anatomias?: Record<string, Anatomia>;
   /** Solo «intercambio-movimiento»: mapeo explícito de huesos humano -> ave/serpentiforme por identidad (validado en el servidor). */
   mapeos?: Record<string, MapeoGuardado>;
+  /** Opciones de las etapas de GENJUTSU (bloque U1): topología de pose del origen, punto inicial de SAM 2 por personaje, interpolación (RIFE) y restauración (SeedVR2). */
+  opciones?: OpcionesEtapas;
 };
+/** `puntos`: por identidad (en «video-referencia», «video»), coordenadas 0..1 del PRIMER fotograma (x → derecha, y → abajo). */
+export type OpcionesEtapas = { topologiaOrigen?: TopologiaId; puntos?: Record<string, { x: number; y: number }[]>; interpolar?: boolean; fpsInterpolado?: number; restaurar?: boolean };
 const tablas = new WeakMap<Servicios, Almacen<Flujo>>();
 const tabla = (s: Servicios) => { let t = tablas.get(s); if (!t) { t = crearAlmacenArchivo<Flujo>(join(s.datos, "tablas"), "genjutsu-flujos"); tablas.set(s, t); } return t; };
 
@@ -86,10 +92,76 @@ const resultado = <T,>(r: { ok: true; value: T } | { ok: false; errors: string[]
 
 /** Petición validable (genjutsu.ts) de un flujo, según su modo. */
 function peticion(f: Flujo) {
-  if (f.modo === "intercambio-movimiento") return { ...panelToRequest(f.panel!), anatomias: f.anatomias ?? {}, mapeos: mapeosEfectivos(f) };
+  if (f.modo === "intercambio-movimiento") return { ...panelToRequest(f.panel!), anatomias: f.anatomias ?? {}, mapeos: mapeosEfectivos(f), ...extrasPeticion(f) };
   const r = f.refVideo!;
-  return { tool: "video-referencia", videoId: f.videoId, duration: f.duracion, prompt: r.prompt, referenceIds: r.referencias, preserve: r.preserve } as VideoReferenceRequest;
+  return { tool: "video-referencia", videoId: f.videoId, duration: f.duracion, prompt: r.prompt, referenceIds: r.referencias, preserve: r.preserve, ...extrasPeticion(f) } as VideoReferenceRequest;
 }
+/** Sujetos del flujo a los que se les pide un punto inicial: identidades con referencia (intercambio) o «video» (con referencia). */
+function sujetosPunto(f: Flujo): { id: string; etiqueta: string; asignado: boolean }[] {
+  if (f.modo !== "intercambio-movimiento") return [{ id: "video", etiqueta: "El sujeto del vídeo", asignado: true }];
+  return (f.panel?.controls ?? []).map((x) => ({ id: x.identityId, etiqueta: `Identidad ${x.number}`, asignado: !!x.referenceId }));
+}
+/** Campos de etapas que viajan en la petición del trabajo (los lee ejecutores/genjutsu-etapas.ts: topologiaOrigen, puntos, interpolar, fpsInterpolado, restaurar). */
+function extrasPeticion(f: Flujo): Record<string, unknown> {
+  const o = f.opciones;
+  if (!o) return {};
+  const out: Record<string, unknown> = {};
+  if (o.topologiaOrigen) out.topologiaOrigen = o.topologiaOrigen;
+  const vigentes = new Set(sujetosPunto(f).filter((x) => x.asignado).map((x) => x.id));
+  const pts = Object.fromEntries(Object.entries(o.puntos ?? {}).filter(([k, v]) => vigentes.has(k) && v.length > 0));
+  if (Object.keys(pts).length) out.puntos = pts;
+  if (o.interpolar) { out.interpolar = true; if (o.fpsInterpolado) out.fpsInterpolado = o.fpsInterpolado; }
+  if (o.restaurar) out.restaurar = true;
+  return out;
+}
+/** Personajes con referencia a los que les falta el punto inicial cuando hay varios (SAM 2 los necesita: la etapa 2 queda bloqueada con su motivo, no se inventa uno). */
+function sinPunto(f: Flujo): string[] {
+  const asignados = sujetosPunto(f).filter((x) => x.asignado);
+  if (f.modo !== "intercambio-movimiento" || asignados.length < 2) return [];
+  return asignados.filter((x) => !(f.opciones?.puntos?.[x.id]?.length)).map((x) => x.etiqueta);
+}
+/** La topología del origen debe tener transferencia posible a la anatomía de cada personaje con referencia (p. ej. un origen animal no mueve a un humano). */
+function comprobarTopologia(f: Flujo, topo: TopologiaId | undefined): void {
+  if (!topo) return;
+  for (const sj of sujetosPunto(f).filter((x) => x.asignado)) {
+    const anat = f.modo === "intercambio-movimiento" ? f.anatomias?.[sj.id] ?? "humanoide" : "humanoide";
+    const r = planearTransferencia(topo, anat);
+    if (!r.ok) throw new ErrorHttp(400, `${sj.etiqueta}: ${r.error}`);
+  }
+}
+/** Valida el formulario de opciones de etapas (servidor). Los puntos van en % del fotograma (0 a 100) y se guardan como 0..1. */
+function opcionesDeFormulario(f: Flujo, form: URLSearchParams): OpcionesEtapas {
+  const out: OpcionesEtapas = {};
+  const topo = (form.get("topologia") ?? "").trim();
+  if (topo) {
+    if (!Object.hasOwn(TOPOLOGIAS, topo)) throw new ErrorHttp(400, "La topología de pose del origen no es válida.");
+    out.topologiaOrigen = topo as TopologiaId;
+  }
+  const puntos: Record<string, { x: number; y: number }[]> = {};
+  const sujetos = sujetosPunto(f);
+  for (const k of form.keys()) {
+    const m = /^pt_(.+)_[xy]$/.exec(k);
+    if (m && !sujetos.some((x) => x.id === m[1])) throw new ErrorHttp(400, "Hay un punto para un personaje que no existe en este flujo.");
+  }
+  for (const sj of sujetos) {
+    const xs = (form.get(`pt_${sj.id}_x`) ?? "").trim(), ys = (form.get(`pt_${sj.id}_y`) ?? "").trim();
+    if (!xs && !ys) continue;
+    const x = xs ? Number(xs) : NaN, y = ys ? Number(ys) : NaN;
+    if (!xs || !ys) throw new ErrorHttp(400, `${sj.etiqueta}: indica la X y la Y del punto (o deja las dos vacías).`);
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) throw new ErrorHttp(400, `${sj.etiqueta}: el punto debe estar dentro del fotograma (valores entre 0 y 100 %).`);
+    puntos[sj.id] = [{ x: Math.round(x * 100) / 10000, y: Math.round(y * 100) / 10000 }];
+  }
+  if (Object.keys(puntos).length) out.puntos = puntos;
+  if (form.has("interpolar")) {
+    const fps = num(form, "fps_interp");
+    if (!Number.isFinite(fps) || fps > 240) throw new ErrorHttp(400, "Indica los fotogramas por segundo objetivo de la interpolación (hasta 240).");
+    if (fps <= f.fps) throw new ErrorHttp(400, `El objetivo (${fps} fps) debe superar los ${Math.round(f.fps * 100) / 100} fps del vídeo: si no, no hay nada que interpolar.`);
+    out.interpolar = true; out.fpsInterpolado = fps;
+  }
+  if (form.has("restaurar")) out.restaurar = true;
+  return out;
+}
+
 /** Mapeos explícitos vigentes (solo identidades cuya anatomía actual admite editor y con alguna pareja). */
 function mapeosEfectivos(f: Flujo): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -217,6 +289,8 @@ ${x.referenceId && (usos.get(x.referenceId) ?? 0) > 1 ? `<label class="nx-check"
     }).join("")}</ul>` : `<p class="nx-vacio">${swap ? "Asigna una referencia a alguna identidad" : "Elige referencias"} para registrar el consentimiento.</p>`);
   }
 
+  if (editable) h += tarjetaOpcionesEtapas(c, f);
+
   // Paso 3-5: prueba, aprobación y render.
   const tp = await trabajo(f.pruebaTrabajoId), tr = await trabajo(f.renderTrabajoId);
   if (f.estado === "asignar" || f.estado === "probar") {
@@ -229,13 +303,77 @@ ${botonAccion(c.v, `/genjutsu-control/${f.id}/probar`, tp ? "Generar la prueba d
   }
   if (f.estado === "aprobar") h += tarjeta("5. Render completo", `<p>Con la aprobación vigente puedes lanzar el render del vídeo completo.</p>${a("renderizar", "Renderizar el vídeo completo", { clase: "nx-boton--primario" })}`);
   if (f.estado === "renderizar" || f.estado === "completado") h += tarjeta(f.estado === "completado" ? "Resultado" : "Render completo", (tr ? listaTrabajos(c, [tr]) : "") + avisosFlujoResultado(f));
+  if (tp || tr) h += await tarjetaEtapas(c, tr ?? tp);
   if (f.plan) h += `<details class="nx-plan-detalle"><summary>Plan y restricciones</summary><ul>${f.plan.constraints.map((x) => `<li>${esc(x)}</li>`).join("")}${f.plan.warnings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
   h += `<div class="nx-acciones">${f.estado === "probar" || f.estado === "aprobar" ? a("reasignar", "Volver a los controles") : ""}${f.estado !== "completado" ? a("cancelar", "Cancelar flujo", { clase: "nx-boton--peligro", confirmar: "¿Cancelar este flujo?" }) : a("eliminar", "Eliminar flujo", { clase: "nx-boton--peligro", confirmar: "¿Eliminar este flujo?" })}</div>`;
   return h;
 }
 
+// ---------- opciones de las etapas y su estado (bloque U1) ----------
+const num2 = (v: number) => (Math.round(v * 1000) / 10).toString();
+/** Punto inicial por personaje (clic sobre el primer fotograma o campos X/Y en %), topología del origen, interpolación y restauración. */
+function tarjetaOpcionesEtapas(c: Ctx, f: Flujo): string {
+  const o = f.opciones ?? {};
+  const sujetos = sujetosPunto(f);
+  const img = `/editar-video/fotograma/${encodeURIComponent(f.videoId)}?t=0`;
+  const cajas = f.modo === "intercambio-movimiento" ? (f.panel?.identities ?? []).filter((i) => i.frame === 0).map((i) => `<span class="nx-caja-ident" style="left:${i.box.x * 100}%;top:${i.box.y * 100}%;width:${i.box.w * 100}%;height:${i.box.h * 100}%" aria-hidden="true"></span>`).join("") : "";
+  const marcas = sujetos.map((sj, k) => { const p = o.puntos?.[sj.id]?.[0]; return `<span class="nx-punto" data-punto-de="${esc(sj.id)}" style="left:${p ? p.x * 100 : 0}%;top:${p ? p.y * 100 : 0}%"${p ? "" : " hidden"} aria-hidden="true">${k + 1}</span>`; }).join("");
+  const filas = sujetos.map((sj, k) => { const p = o.puntos?.[sj.id]?.[0];
+    return `<li class="nx-fila-punto"><label class="nx-check"><input type="radio" name="gj-sel" value="${esc(sj.id)}"${k === 0 ? " checked" : ""}> ${k + 1}. ${esc(sj.etiqueta)}${sj.asignado ? "" : " (sin referencia: no se usará)"}</label>
+<label>X (%) <input type="number" name="pt_${esc(sj.id)}_x" data-pt-x="${esc(sj.id)}" min="0" max="100" step="0.1" value="${p ? num2(p.x) : ""}"></label><label>Y (%) <input type="number" name="pt_${esc(sj.id)}_y" data-pt-y="${esc(sj.id)}" min="0" max="100" step="0.1" value="${p ? num2(p.y) : ""}"></label></li>`; }).join("");
+  const topos = (Object.keys(TOPOLOGIAS) as TopologiaId[]).map((t) => `<option value="${t}"${o.topologiaOrigen === t ? " selected" : ""}>${esc(TOPOLOGIAS[t].nombre)}</option>`).join("");
+  const faltan = sinPunto(f);
+  const cuerpo = `<p class="nx-pequeno nx-texto-2">Estos ajustes alimentan las 16 etapas (seguimiento SAM 2, pose, interpolación y restauración). Con un solo personaje y sin punto se usa el centro del encuadre (se avisa); con varios, SAM 2 necesita el punto de cada uno.</p>
+${faltan.length ? `<p class="nx-pendiente" role="status" data-faltan-puntos>Hay varios personajes con referencia y falta el punto de: ${esc(faltan.join(", "))}. Puedes generar igualmente, pero la etapa de seguimiento (2) quedará bloqueada hasta que lo marques.</p>` : ""}
+${formulario(c.v, `/genjutsu-control/${f.id}/opciones`, `<div class="nx-form">
+<label>Anatomía / topología de pose del origen (el vídeo que subiste) <select name="topologia"><option value=""${o.topologiaOrigen ? "" : " selected"}>Automática (persona: DWPose)</option>${topos}</select></label>
+<p class="nx-pequeno nx-texto-2">Si el origen es un animal elige «Cuadrúpedo AP-10K»: se usará AnimalPose y no un esqueleto humano. La anatomía del sustituto se elige arriba, por identidad.</p>
+<fieldset><legend>Dónde está cada personaje en el primer fotograma (punto inicial para SAM 2)</legend>
+<div class="nx-puntos" data-puntos><div class="nx-puntos-caja"><img id="gj-puntos-img" class="nx-puntos-img" src="${esc(img)}" alt="Primer fotograma del vídeo: haz clic sobre cada personaje" width="960" height="540">${cajas}${marcas}</div>
+<p class="nx-pequeno" id="gj-puntos-ayuda">Elige un personaje de la lista y haz clic sobre él en el fotograma; sin JavaScript escribe la X y la Y en % (0 = izquierda/arriba, 100 = derecha/abajo).</p></div>
+<ul class="nx-lista-puntos">${filas}</ul></fieldset>
+<label class="nx-check"><input type="checkbox" name="interpolar" value="1"${o.interpolar ? " checked" : ""}> Interpolar (RIFE): más fotogramas por segundo</label>
+<label>Fotogramas por segundo objetivo (el vídeo tiene ${Math.round(f.fps * 100) / 100}) <input type="number" name="fps_interp" min="${Math.floor(f.fps) + 1}" max="240" step="1" value="${o.fpsInterpolado ?? ""}"></label>
+<label class="nx-check"><input type="checkbox" name="restaurar" value="1"${o.restaurar ? " checked" : ""}> Restaurar / escalar (SeedVR2): recupera detalle al final</label>
+<button class="nx-boton nx-boton--primario" type="submit">Guardar opciones de etapas</button></div>`)}`;
+  return tarjeta("Puntos y etapas opcionales", cuerpo, 'id="gj-opciones"');
+}
+
+type EtapaVista = { numero: number | null; titulo: string; estado: string; motivo: string; reutilizada: boolean };
+const TEXTO_ETAPA: Record<string, [string, "ok" | "aviso" | "error" | "pendiente" | "info"]> = {
+  completada: ["Completada", "ok"], bloqueada: ["Bloqueada", "pendiente"], fallida: ["Fallida", "error"], "en-curso": ["En curso", "aviso"], pendiente: ["Pendiente", "info"], cancelada: ["Cancelada", "info"],
+};
+/** Lee estado-etapas.json de un trabajo PROPIO (≤1 MB, archivo regular, acotado y sin rutas). null si aún no existe. */
+async function leerEtapasDe(c: Ctx, t: { id: string; salidas: { nombre: string }[] }): Promise<{ etapas: EtapaVista[]; error: string | null } | null> {
+  if (!t.salidas.some((x) => x.nombre === "estado-etapas.json")) return null;
+  try {
+    const { ruta } = await c.s.trabajos.rutaSalida(actores(c.v.usuario!).trabajos, t.id, "estado-etapas.json");
+    const st = await lstat(ruta);
+    if (!st.isFile() || st.size > 1_000_000) return null;
+    const j = JSON.parse(await readFile(ruta, "utf8")) as { etapas?: unknown; error?: unknown };
+    if (!Array.isArray(j.etapas)) return null;
+    const etapas = j.etapas.slice(0, 32).filter((e): e is Record<string, unknown> => typeof e === "object" && e !== null).map((e) => ({
+      numero: typeof e.numero === "number" ? e.numero : null, titulo: typeof e.titulo === "string" ? e.titulo.slice(0, 80) : String(e.stageId ?? "Etapa").slice(0, 80),
+      estado: typeof e.estado === "string" ? e.estado : "pendiente", motivo: typeof e.motivo === "string" ? mensajeSinRutas(e.motivo) : "", reutilizada: e.reutilizada === true,
+    }));
+    return { etapas, error: typeof j.error === "string" && j.error ? mensajeSinRutas(j.error) : null };
+  } catch { return null; }
+}
+/** Estado de las 16 etapas del último trabajo del flujo, con el motivo de bloqueo en lenguaje claro (solo para su dueño). */
+async function tarjetaEtapas(c: Ctx, t: import("../nucleo/trabajos.ts").TrabajoFila | null): Promise<string> {
+  if (!t) return "";
+  const e = await leerEtapasDe(c, t);
+  if (!e) return tarjeta("Etapas de GENJUTSU", `<p class="nx-pequeno nx-texto-2" data-etapas="sin-datos">El trabajo «${esc(t.titulo)}» (${esc(t.estado)}) todavía no ha escrito el estado de las etapas${t.estado === "pendiente-validacion" ? `: ${esc(t.mensaje ?? "falta el motor")}` : "."}</p>`, 'id="gj-etapas"');
+  const cuenta = (x: string) => e.etapas.filter((y) => y.estado === x).length;
+  const filas = e.etapas.map((x) => { const [txt, tipo] = TEXTO_ETAPA[x.estado] ?? [x.estado, "info" as const];
+    return `<tr data-etapa="${esc(x.numero ?? "")}" data-estado-etapa="${esc(x.estado)}"><td>${x.numero ?? ""}</td><td>${esc(x.titulo)}</td><td>${insignia(txt, tipo)}${x.reutilizada ? " <span class=\"nx-pequeno\">(reutilizada)</span>" : ""}</td><td class="nx-pequeno">${x.motivo ? esc(x.motivo) : ""}</td></tr>`; }).join("");
+  return tarjeta("Etapas de GENJUTSU", `<p class="nx-pequeno" role="status">${e.etapas.length} etapas · ${cuenta("completada")} completada(s) · ${cuenta("bloqueada")} bloqueada(s) · ${cuenta("fallida")} fallida(s). Una etapa bloqueada no es un fallo: falta un motor, nodo o dato (no se simula nada).</p>${e.error ? `<p class="nx-errores" role="alert">Las etapas no se pudieron ejecutar: ${esc(e.error)}</p>` : ""}
+<table class="nx-tabla nx-tabla-etapas"><thead><tr><th>N.º</th><th>Etapa</th><th>Estado</th><th>Motivo</th></tr></thead><tbody>${filas}</tbody></table>`, 'id="gj-etapas"');
+}
+
 // ---------- acciones ----------
 async function encolarGenjutsu(c: Ctx, f: Flujo, fase: "prueba" | "completo") {
+  comprobarTopologia(f, f.opciones?.topologiaOrigen);
   const v = ventanaPrueba(f);
   const t = await c.s.trabajos.encolar(actores(c.v.usuario!).trabajos, {
     tipo: "genjutsu", titulo: `${fase === "prueba" ? "Prueba" : "Render"} · ${f.nombre}`.slice(0, 100),
@@ -428,6 +566,17 @@ export function registrar(r: Rutas) {
     f = { ...f, pruebaTrabajoId: trabajoId, testClipId: undefined, aprobacion: undefined };
     await guardar(c, f);
     return volver(destino(f), "ok", "Clip de prueba en cola. Si no hay ComfyUI y modelo quedará pendiente de validación.");
+  });
+  r.post("/genjutsu-control/:id/opciones", async (p, c) => {
+    let f = await propio(c, p.params.id);
+    const form = await p.formulario();
+    if (!["asignar", "probar", "aprobar"].includes(f.estado)) throw new ErrorHttp(409, "Ahora no se pueden cambiar las opciones de las etapas.");
+    const opciones = opcionesDeFormulario(f, form);
+    comprobarTopologia(f, opciones.topologiaOrigen);
+    // Cambiar algo invalida la prueba y la aprobación vigentes, igual que «Guardar controles».
+    if (f.estado !== "asignar") f = f.modo === "intercambio-movimiento" ? volcar(f, resultado(updatePanel(sesionDe(f), f.panel!))) : mover(f, "asignar", { testClipId: undefined, aprobacion: undefined, plan: undefined });
+    await guardar(c, { ...f, opciones });
+    return volver(destino(f), "ok", "Opciones de las etapas guardadas.");
   });
   r.post("/genjutsu-control/:id/aprobar", async (p, c) => {
     let f = await sincronizar(c, await propio(c, p.params.id));

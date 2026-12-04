@@ -6,8 +6,9 @@
 // Contrato: docs/lab/secuencia/CONTRATO_SECUENCIA.md. Datos aislados por usuario en <datos>/secuencias/<dueño>/<id>/ (secuencia/almacen.ts);
 //   lo ajeno (también para administración) responde 404. Todos los POST llevan CSRF (lo exige el servidor). Generar/mejorar/montar son
 //   trabajos de la cola (ejecutores/secuencia.ts): sin ComfyUI/modelo quedan «pendientes de validación», nunca simulados.
-// «Animar escena» (imagen→vídeo): oculto con su motivo; el «crear-video» actual solo encadena fragmentos propios y no acepta una imagen
-//   inicial subida (video.ts: imagenInicial solo viene del fragmento previo).
+// «Animar escena» (imagen→vídeo, bloque U1): por escena con imagen, encola «crear-video» con `imagenInicial: {secuenciaId, escenaId, version}`
+//   (ejecutores/video.ts la resuelve y valida con el dueño del trabajo; plantilla workflows/plantillas-video.ts validada contra /object_info).
+//   Sin ComfyUI/modelo de vídeo el trabajo queda «pendiente de validación» con su motivo; el resultado aparece en Mis generaciones.
 // Sin verificar: uso con ComfyUI/GPU reales y con el asistente local real.
 import { readFile } from "node:fs/promises";
 import { createElement as h } from "react";
@@ -18,6 +19,7 @@ import { binario, esc, ErrorHttp, json } from "../nucleo/http.ts";
 import { botonAccion, fecha, formulario, insignia, pagina, pendiente, tarjeta } from "../nucleo/plantilla.ts";
 import type { EstadoTrabajo, TrabajoFila } from "../nucleo/trabajos.ts";
 import { leerRecursos } from "../ejecutores/imagen.ts";
+import { validarCrear } from "../ejecutores/video.ts";
 import { actores, volver, type Ctx, type Rutas } from "../servidor.ts";
 import { agregarVersion, crear, eliminarSecuencia, leer, leerVersion, listar, modificar, versionDeEscena } from "../../secuencia/almacen.ts";
 import * as E from "../../secuencia/escenas.ts";
@@ -39,7 +41,7 @@ const ESTADO_TEXTO: Record<EstadoTrabajo, string> = { "en-cola": "En cola", ejec
 const TIPO_INS: Record<EstadoTrabajo, "ok" | "aviso" | "error" | "pendiente" | "info"> = { "en-cola": "info", ejecutando: "aviso", completado: "ok", fallido: "error", cancelado: "info", "pendiente-validacion": "pendiente" };
 const ESCENA_TEXTO: Record<Escena["estado"], string> = { pendiente: "Pendiente", generando: "Generando…", lista: "Lista", aprobada: "Aprobada", bloqueada: "Bloqueada", error: "Error" };
 const ESCENA_INS: Record<Escena["estado"], "ok" | "aviso" | "error" | "pendiente" | "info"> = { pendiente: "info", generando: "aviso", lista: "ok", aprobada: "ok", bloqueada: "pendiente", error: "error" };
-const MOTIVO_ANIMAR = "«Animar escena» no está disponible: el trabajo «Crear video» actual solo encadena fragmentos propios y no acepta una imagen inicial subida. Usa «Crear video secuencial» para animar con movimiento de cámara.";
+const CALIDADES_ANIMAR = ["360", "480", "720", "1080"];
 const CSS_JS = `<link rel="stylesheet" href="/estatico/secuencia.css"><script src="/estatico/secuencia.js" defer></script>`;
 
 const ex = (estado: number, msg: string) => new ErrorHttp(estado, msg);
@@ -68,7 +70,9 @@ async function propia(c: Ctx, id: string): Promise<Secuencia> {
   return s;
 }
 async function trabajosDe(c: Ctx, secId: string): Promise<TrabajoFila[]> {
-  return (await c.s.trabajos.listar(act(c).trabajos)).filter((t) => TIPOS_JOB.includes(t.tipo) && (t.parametros as { secuenciaId?: unknown } | null)?.secuenciaId === secId);
+  // Además de los trabajos propios de la secuencia, las animaciones de sus escenas («crear-video» con imagen inicial de esta secuencia).
+  return (await c.s.trabajos.listar(act(c).trabajos)).filter((t) => (TIPOS_JOB.includes(t.tipo) && (t.parametros as { secuenciaId?: unknown } | null)?.secuenciaId === secId)
+    || (t.tipo === "crear-video" && (t.parametros as { imagenInicial?: { secuenciaId?: unknown } } | null)?.imagenInicial?.secuenciaId === secId));
 }
 const vivoDe = (ts: TrabajoFila[], tipos: string[]) => ts.filter((t) => VIVOS.includes(t.estado) && tipos.includes(t.tipo));
 /** Si no hay trabajo vivo, las escenas «generando» huérfanas (corte, cancelación) vuelven a pendiente. */
@@ -190,7 +194,20 @@ function tarjetaTrabajo(t: TrabajoFila): string {
 <div class="sq-barra" role="progressbar" aria-label="Progreso" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span data-barra style="width:${pct}%"></span></div>
 <p class="nx-pequeno" data-etapa>${esc(t.etapa ?? "")}</p><p class="nx-pequeno" data-mensaje>${esc(t.mensaje ?? "")}</p>
 ${t.estado === "pendiente-validacion" ? pendiente(t.mensaje ?? "El motor no está disponible.", "El trabajo se conserva; reinténtalo desde la cola cuando el motor esté listo. Lo ya guardado de la secuencia no se pierde.") : ""}
-<p class="nx-pequeno"><a href="/cola">Ver en la cola</a> · ${esc(fecha(t.queuedAt))}${t.estado === "completado" && t.tipo === "secuencia-video" ? ` · ${t.salidas.filter((x) => x.mime.startsWith("video/")).map((x) => `<a href="/salidas/${encodeURIComponent(t.id)}/${encodeURIComponent(x.nombre)}">Ver vídeo</a> · <a href="/salidas/${encodeURIComponent(t.id)}/${encodeURIComponent(x.nombre)}?descargar=1">Descargar</a>`).join(" · ")}` : ""}</p></article>`;
+<p class="nx-pequeno"><a href="/cola">Ver en la cola</a> · ${esc(fecha(t.queuedAt))}${t.estado === "completado" && (t.tipo === "secuencia-video" || t.tipo === "crear-video") ? ` · ${t.salidas.filter((x) => x.mime.startsWith("video/")).map((x) => `<a href="/salidas/${encodeURIComponent(t.id)}/${encodeURIComponent(x.nombre)}">Ver vídeo</a> · <a href="/salidas/${encodeURIComponent(t.id)}/${encodeURIComponent(x.nombre)}?descargar=1">Descargar</a>`).join(" · ")}` : ""}</p></article>`;
+}
+
+/** «Animar escena»: movimiento y duración → trabajo «crear-video» con la versión actual de la escena como imagen inicial. */
+function animarEscena(c: Ctx, s: Secuencia, e: Escena, version: number | null): string {
+  const cap = c.v.capacidades["crear-video"] ?? null;
+  const sin = version === null ? "Primero genera la imagen de esta escena." : null;
+  return `<details class="sq-animar" data-animar="${esc(e.id)}"><summary>Animar escena (imagen → vídeo)</summary>
+${cap ? pendiente(cap, "Puedes encolarlo igualmente: queda pendiente de validación hasta que ComfyUI y un modelo de vídeo de imagen→vídeo estén listos.") : ""}
+${formulario(c.v, url(s.id, `/escena/${e.id}/animar`), `<div class="nx-form"><label for="an-p-${esc(e.id)}">Movimiento que quieres (prompt)<textarea id="an-p-${esc(e.id)}" name="prompt" maxlength="2000" rows="2" required placeholder="p. ej. la cámara avanza despacio mientras las olas golpean el faro"></textarea></label>
+<div class="nx-fila"><label for="an-d-${esc(e.id)}">Duración (s)<input id="an-d-${esc(e.id)}" name="duracion" type="number" min="1" max="10" step="0.5" value="4"></label>
+<label for="an-c-${esc(e.id)}">Calidad<select id="an-c-${esc(e.id)}" name="calidadVideo">${opciones(CALIDADES_ANIMAR, "480")}</select></label></div>
+<p class="nx-pequeno nx-texto-2">Usa la versión ${version === null ? "(aún no hay)" : `v${version}`} de esta escena como primer fotograma. Necesita un modelo de vídeo imagen→vídeo (Wan I2V); el resultado aparece en «Trabajos de esta secuencia» y en Mis generaciones.</p>
+<button type="submit" class="nx-boton nx-boton--pequeno nx-boton--primario"${sin ? ` disabled aria-disabled="true" title="${esc(sin)}"` : ""}>Animar escena</button></div>`)}</details>`;
 }
 
 function tarjetaEscena(c: Ctx, s: Secuencia, e: Escena, vivo: boolean): string {
@@ -215,6 +232,7 @@ ${f("mover", "↑ Subir", { campos: { destino: "arriba" }, desactivado: e.orden 
 ${f("duplicar", "Duplicar", { desactivado: s.escenas.length >= MAX_ESCENAS ? "Máximo de escenas alcanzado." : null })}
 ${v ? `<a class="nx-boton nx-boton--pequeno nx-boton--fantasma" href="${url(s.id, `/escena/${e.id}/v/${v.n}?descargar=1`)}">Descargar</a>` : ""}
 ${f("eliminar", "Quitar de la secuencia", { clase: "nx-boton--peligro", confirmar: "¿Quitar esta escena de la secuencia? Sus archivos de versiones se conservan hasta que borres la secuencia." })}</div>
+${animarEscena(c, s, e, v?.n ?? null)}
 <details><summary>Reemplazar, insertar y referencias</summary>
 ${formulario(c.v, url(s.id, `/escena/${e.id}/reemplazar`), `<div class="nx-form"><label for="rp-${esc(e.id)}">Reemplazar por una imagen subida<input type="file" id="rp-${esc(e.id)}" accept="image/png,image/jpeg,image/webp" data-subir="imagen" data-destino="rpi-${esc(e.id)}"></label><input type="hidden" id="rpi-${esc(e.id)}" name="subida"><span class="nx-pequeno" id="rp-${esc(e.id)}-estado" role="status"></span><button class="nx-boton nx-boton--pequeno" type="submit">Reemplazar</button></div>`)}
 ${formulario(c.v, url(s.id, "/insertar"), `<input type="hidden" name="despues" value="${esc(e.id)}"><label for="in-${esc(e.id)}">Insertar una escena nueva después de esta<input id="in-${esc(e.id)}" name="prompt" maxlength="4000" required placeholder="Prompt de la nueva escena"></label><button class="nx-boton nx-boton--pequeno" type="submit"${s.escenas.length >= MAX_ESCENAS ? " disabled" : ""}>Insertar</button>`)}
@@ -249,7 +267,7 @@ function seccionVideo(c: Ctx, s: Secuencia): string {
 ${numero("mv-nv", "Volumen de la narración (0–1,5)", "narracionVolumen", 1, 0, 1.5, "0.05")}</div></details>
 <div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Crear video secuencial</button></div></div>`)
     : `<p class="nx-texto-2">Cuando haya escenas con imagen lista podrás unirlas aquí en un vídeo.</p>`;
-  return tarjeta("Unir imágenes y crear video", `${aviso}${form}<p class="nx-pequeno sq-animar" id="sq-animar">${esc(MOTIVO_ANIMAR)}</p>`, 'id="video"');
+  return tarjeta("Unir imágenes y crear video", `${aviso}${form}<p class="nx-pequeno" id="sq-animar">Para dar movimiento real a una sola escena usa «Animar escena» en su tarjeta (imagen → vídeo con IA).</p>`, 'id="video"');
 }
 
 async function vistaEditor(c: Ctx, s0: Secuencia, estado = 200) {
@@ -518,6 +536,17 @@ export function registrar(r: Rutas) {
     await sinTrabajoVivo(c, s);
     const t = await c.s.trabajos.encolar(act(c).trabajos, { tipo: "secuencia-mejora", titulo: `${s.titulo}: escena ${e.orden} a ${q}`.slice(0, 120), parametros: { secuenciaId: s.id, escenas: [e.id], calidad: q, incluirAprobadas: true } }).catch((x) => { throw ex(400, (x as Error).message); });
     return { tipo: capacidadIA(c) ? "aviso" : "ok", texto: avisoCola(c, `Mejora de la escena ${e.orden} a ${q} en cola (${t.id.slice(0, 8)}); la versión original se conserva.`) };
+  });
+  escena("animar", async (s, e, _p, c, f) => {
+    const v = versionDeEscena(e);
+    if (!v) throw ex(409, "Primero genera la imagen de esta escena.");
+    const duracion = num(f, "duracion");
+    const params = v400(() => validarCrear({ prompt: val(f, "prompt", 2000), duracion: Number.isNaN(duracion) ? 4 : duracion, calidad: Number(val(f, "calidadVideo", 5) || 480), fps: 24, estilo: "Auto", memoria: "medio",
+      imagenInicial: { tipo: "secuencia", secuenciaId: s.id, escenaId: e.id, version: v.n } }));
+    if (params.duracion > 10) throw ex(400, "Para animar una escena la duración máxima es 10 s.");
+    const t = await c.s.trabajos.encolar(act(c).trabajos, { tipo: "crear-video", titulo: `${s.titulo}: animar escena ${e.orden}`.slice(0, 100), parametros: params }).catch((x) => { throw ex(400, (x as Error).message); });
+    const cap = c.v.capacidades["crear-video"] ?? null;
+    return { tipo: cap ? "aviso" : "ok", texto: `Animación de la escena ${e.orden} en cola (${t.id.slice(0, 8)}).${cap ? " Queda pendiente de validación: ComfyUI o el modelo de vídeo no están disponibles ahora." : ""} El resultado aparecerá en «Trabajos de esta secuencia» y en Mis generaciones.` };
   });
   escena("mover", async (s, e, _p, c, f) => {
     const d = val(f, "destino", 10);
