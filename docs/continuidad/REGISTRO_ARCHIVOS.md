@@ -499,8 +499,12 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/modelos/cabeceras.ts` | Adaptador de lectura de CABECERA de archivos de modelo: detecta el formato por FIRMA (no por extensión) y delega la lectura de safetensors y GGUF en el importador existente (../importador/safetensors.ts y gguf.ts), que y |
 | `lib/lab/modelos/carpetas-conocidas.ts` | Carpetas típicas donde el usuario guarda modelos en Windows, como PLANTILLAS configurables, y mapeo de subcarpetas de ComfyUI/Forge-Neo a tipo esperado (solo una PISTA: la cabecera del archivo manda, ver clasificar.ts). |
 | `lib/lab/modelos/clasificar.ts` | Clasificación de modelos por NOMBRES/FORMAS de tensores y METADATOS de la cabecera (nunca por nombre de archivo). Cada conclusión lleva confianza ("alta"/"media"/"baja") y la evidencia que la justifica; sin evidencia suf |
+| `lib/lab/modelos/firmas.ts` | Firmas de familias de modelos: tabla INTEGRADA + firmas del USUARIO (archivo JSON en la carpeta de datos, validado de |
 | `lib/lab/modelos/hash.ts` | Huellas de archivos de modelo: SHA-256 completo en streaming (con progreso y cancelación), hash rápido PARCIAL (solo pista de duplicado, nunca identidad) y AutoV2 de Civitai (10 primeros caracteres del SHA-256, sin red). |
 | `lib/lab/modelos/inventario.ts` | Inventario de modelos: escanea raíces permitidas (lista inyectada), lee la CABECERA de cada archivo de modelo, lo clasifica (clasificar.ts), agrupa duplicados y devuelve un PLAN de biblioteca "registrar en sitio". Solo l |
+| `lib/lab/modelos/raices.ts` | Raíces de modelos autorizadas por la administración (varias carpetas, no una): validación estricta y mezcla con la clave |
+| `lib/lab/modelos/universal.ts` | Clasificación UNIVERSAL de un archivo de modelo: añade a clasificar.ts (tensores/metadatos) la CLASE de biblioteca |
+| `lib/lab/modelos/workflows.ts` | Detección del formato de un workflow de ComfyUI (JSON) SIN ejecutar nada: solo JSON.parse de un archivo regular acotado. |
 | `lib/lab/motion/escenas.ts` | Fase 13: contrato de proyecto de motion graphics (Historias animadas, Publicidad animada, Animación creativa). Qué hace: tipos del guion por escenas (duración, texto en pantalla, diálogos con personaje/texto/voz, música, |
 | `lib/lab/motion/flujos/carpetas.ts` | Flujos de nodos de Motion Graphics — carpetas vigiladas: SOLO diseño, contrato y validación. |
 | `lib/lab/motion/flujos/grafo.ts` | Flujos de nodos de Motion Graphics — grafo: nodos, conexiones, validación de tipos, ciclos, orden topológico y plan. |
@@ -727,6 +731,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/modelos-clasificar.test.ts` | Pruebas de clasificar.ts con cabeceras SINTÉTICAS (formas/nombres inventados según las firmas heurísticas documentadas). No prueban nada sobre archivos reales: las firmas deben verificarse con modelos del PC del usuario. |
 | `test/lab/modelos-hash.test.ts` | Pruebas de hash.ts con archivos sintéticos pequeños. |
 | `test/lab/modelos-inventario.test.ts` | Pruebas de inventario.ts y carpetas-conocidas.ts con árboles SINTÉTICOS en un directorio temporal. |
+| `test/lab/modelos-multicarpeta.test.ts` | Pruebas de la biblioteca universal de modelos (varias carpetas, clases, firmas, workflows, escaneo con límites) con |
 | `test/lab/motion-flujos-pantalla.test.ts` | Pantalla «Automatización» de Motion Graphics. REAL: servidor HTTP en 127.0.0.1:0 y almacén JSON en disco temporal. Sin ffmpeg (no se renderiza). |
 | `test/lab/motion-flujos.test.ts` | Flujos de nodos de Motion Graphics (modelo puro). SIMULADO: no se ejecuta ningún nodo ni ffmpeg; solo planificación y datos. |
 | `test/lab/motion-herramientas-render.test.ts` | Fase 13 (herramientas). Renders REALES con ffmpeg/ffprobe en CPU (vista previa, 3-4 s) de las tres herramientas. Se omiten con aviso si no hay ffmpeg o ninguna fuente. |

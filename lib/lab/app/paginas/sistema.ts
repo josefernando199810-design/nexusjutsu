@@ -15,6 +15,7 @@ import { botonAccion, cookieFlash, fecha, formulario, insignia, pagina, pendient
 import { actores, cookieSesionBorrada, volver, type Ctx, type Rutas } from "../servidor.ts";
 import { tablaMotor } from "./inicio.ts";
 import { catalogoDeSerie } from "../../motores/catalogo.ts";
+import { guardarRaicesAdicionales, raicesAdicionales } from "./modelos.ts";
 
 const PERFILES: ProfileName[] = ["automatico", "maxima-calidad-segura", "equilibrado", "economico"];
 function describirPerfil(p: ProfileName): { nombre: string; texto: string } {
@@ -37,6 +38,7 @@ async function paginaConfiguracion(c: Ctx): Promise<Respuesta> {
   const aj = await c.s.ajustes();
   const estado = await c.s.motor.estado();
   const admin = esAdmin(c);
+  const extraModelos = admin ? (await raicesAdicionales(c.s)).join("\n") : "";
   const dis = admin ? "" : " disabled";
   const opciones = PERFILES.map((p) => `<option value="${p}"${aj.perfil === p ? " selected" : ""}>${esc(describirPerfil(p).nombre)}</option>`).join("");
   const campos = `<div class="nx-form">
@@ -45,6 +47,7 @@ async function paginaConfiguracion(c: Ctx): Promise<Respuesta> {
 <label>Modelo de chat (opcional) <input name="llmModelo" value="${esc(aj.llmModelo ?? "")}" maxlength="200"${dis}></label>
 <label>Perfil de recursos <select name="perfil"${dis}>${opciones}</select></label>
 ${admin ? `<label>Carpeta de modelos (opcional) <input name="carpetaModelos" value="${esc(aj.carpetaModelos ?? "")}" maxlength="300"></label>` : ""}
+${admin ? `<label>Otras carpetas de modelos (una por línea: D:\\lora, D:\\text_encoders, ComfyUI\\models…) <textarea name="carpetasModelosExtra" rows="4" maxlength="8000" placeholder="Rutas absolutas existentes; sin rutas de red (\\\\) ni «C:carpeta»">${esc(extraModelos)}</textarea></label>` : ""}
 ${admin ? `<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Guardar ajustes</button></div>` : `<p class="nx-texto-2">Solo la administración puede cambiar estos ajustes.</p>`}</div>`;
   const perfiles = `<ul>${PERFILES.map((p) => { const d = describirPerfil(p); return `<li><strong>${esc(d.nombre)}</strong>${aj.perfil === p ? " " + insignia("Activo", "ok") : ""}<br><span class="nx-texto-2 nx-pequeno">${esc(d.texto)}</span></li>`; }).join("")}</ul>`;
   const comprobar = admin ? botonAccion(c.v, "/configuracion/comprobar", "Comprobar ahora") : "";
@@ -180,6 +183,10 @@ export function registrar(r: Rutas) {
       return volver("/configuracion", "error", (e as Error).message);
     }
     await c.s.motor.estado(true);
+    if (f.has("carpetasModelosExtra")) {
+      const r = await guardarRaicesAdicionales(c.s, campo(f, "carpetasModelosExtra", 8200));
+      if (r.errores.length) return volver("/configuracion", "aviso", `Ajustes guardados. Carpetas adicionales: ${r.guardadas} válidas; ${r.errores.slice(0, 2).join(" · ")}`.slice(0, 380));
+    }
     return volver("/configuracion", "ok", "Ajustes guardados y estado del motor comprobado de nuevo.");
   });
   r.post("/configuracion/comprobar", async (_p, c) => {

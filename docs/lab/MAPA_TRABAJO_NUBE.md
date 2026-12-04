@@ -69,6 +69,8 @@ Plan y estado por bloque: [PLAN_MAESTRO_NUBE.md](PLAN_MAESTRO_NUBE.md) · Conexi
 | Calidad automática + benchmark | Implementado · ffmpeg real (negro/congelado) + simulación | `lib/lab/calidad/`, `lib/lab/benchmark/` | 35 |
 | GENJUTSU multipersonaje, 16 etapas, plan largo | Implementado · simulación | `lib/lab/genjutsu/` | 44 |
 | GENJUTSU: anatomía del sustituto por identidad y `etapas.json` (plan) | Integrado en la app · simulación | `lib/lab/app/ejecutores/genjutsu-etapas.ts`, `lib/lab/app/paginas/genjutsu.ts`, `lib/lab/app/ejecutores/video.ts` | 9 + 1 ampliada (`test/lab/app-genjutsu-etapas.test.ts`, `test/lab/app-genjutsu.test.ts`) |
-| Clasificador de modelos | En integración | `lib/lab/modelos/` | — |
-| Conexión con la app (cola, calidad, pantalla) | Pendiente (siguiente) | `lib/lab/app/` | — |
+| Biblioteca de modelos: varias raíces, 12 clases, firmas ampliables, workflows, duplicados | Integrado en la app · simulación (cabeceras sintéticas) | `lib/lab/modelos/{raices,universal,firmas,workflows,inventario}.ts`, `lib/lab/app/paginas/modelos.ts` | 8 + previas |
+| Cola: árbitro entre motores y recuperación OOM | Integrado en la app · simulación | `lib/lab/app/nucleo/trabajos.ts`, `lib/lab/recursos/arbitro.ts` | 12 |
+| Edición inteligente de vídeo (silencios, cortes, 9:16, clips, subtítulos, música) | Integrado en «Editar video» · ffmpeg real | `lib/lab/edicion-inteligente/`, `lib/lab/app/ejecutores/video.ts` | 15 |
+| Conexión con la app (cola, calidad, pantalla) | Integrado (admisión, árbitro, OOM, informe de calidad); falta `ctx.estrategia` en ejecutores | `lib/lab/app/` | — |
 | Motion Graphics: automatización visual (flujos de nodos, modo sencillo, metadatos, carpetas vigiladas: contrato) | Integrado en la app · pruebas unitarias y HTTP real | `lib/lab/motion/flujos/`, `lib/lab/app/paginas/motion-automatizacion.ts` | 17 (`test/lab/motion-flujos.test.ts`, `test/lab/motion-flujos-pantalla.test.ts`) |

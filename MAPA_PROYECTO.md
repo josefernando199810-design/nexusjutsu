@@ -85,6 +85,9 @@ Punto de entrada para cualquier IA que continúe el trabajo de la nube. Todo viv
 - Integración en la app definitiva (Codex/Windows): `docs/lab/integracion/INTEGRACION_CODEX.md` (pares almacén/sesiones/cola/motores/hardware, `D:\NexusjutsuData`, instalador, Tailscale).
 - Motion Graphics, automatización visual: `lib/lab/motion/flujos/` + pantalla `lib/lab/app/paginas/motion-automatizacion.ts`.
 - CI ejecuta también `test/lab/` (con ffmpeg) además de `npm test`.
+- Edición inteligente de vídeo (silencios, cortes revisables, 9:16, clips, subtítulos, música): `lib/lab/edicion-inteligente/`, operaciones nuevas de «Editar video».
+- Cola con árbitro entre motores y recuperación tras OOM: `lib/lab/app/nucleo/trabajos.ts` + `lib/lab/recursos/{arbitro,recuperacion}.ts`; árbitro compartible por `globalThis[Symbol.for("nexusjutsu.arbitro")]`.
+- Biblioteca universal de modelos con varias raíces: `lib/lab/modelos/{raices,universal,firmas,workflows}.ts` + pantalla `lib/lab/app/paginas/modelos.ts`; firmas del usuario en `<datos>/firmas-modelos.json`.
 - Aplicación de laboratorio: `lib/lab/app/` (`node --experimental-strip-types lib/lab/app/iniciar.ts`, solo 127.0.0.1).
 - Nexus AI Engine: `lib/lab/motores/` · recursos: `lib/lab/recursos/` · modelos: `lib/lab/modelos/`, `lib/lab/importador/`, `lib/lab/biblioteca/` · calidad: `lib/lab/calidad/` · benchmark: `lib/lab/benchmark/` · GENJUTSU: `lib/lab/genjutsu/`, `lib/lab/edicion/`, plan `etapas.json` por anatomía en `lib/lab/app/ejecutores/genjutsu-etapas.ts` · vídeo largo: `lib/lab/video/`, `lib/lab/largos/`, `lib/lab/continuidad/` · etapas/caché: `lib/lab/etapas/` · workflows: `lib/lab/workflows/` · worker: `lib/lab/worker/`.
 

@@ -6,6 +6,12 @@
 // La ficha añade el «Análisis detallado» de lib/lab/modelos/clasificar.ts (familia Wan 2.1/2.2 14B/5B T2V/I2V, FLUX.2,
 // Qwen-Image, Z-Image, HiDream, HunyuanVideo, codificadores; precisión fp8/int8/nvfp4/GGUF) leyendo de nuevo SOLO la cabecera.
 // Sin verificar: archivos de varios GB, Windows, y que ComfyUI use los modelos (eso depende de GPU/motor).
+// VARIAS RAÍCES: la lista de carpetas autorizadas = `carpetaModelos` de los ajustes (clave antigua, siempre la primera) +
+// las adicionales de la tabla propia «raices-modelos» (solo las edita la administración, desde Configuración). El escaneo usa
+// lib/lab/modelos/inventario.ts (solo «registrar en sitio»; límites de profundidad, nº de archivos y tiempo; cancelable) y
+// añade a cada recurso la clase universal, familia/variantes con su tipo de evidencia y la cuantización (lib/lab/modelos/universal.ts).
+// Las firmas del usuario se leen de `<datos>/firmas-modelos.json` (validación estricta, ver lib/lab/modelos/firmas.ts).
+// «Instalado» (el archivo existe) NO es «verificado» (SHA-256 igual al publicado), y una firma sin verificar no prueba compatibilidad.
 import { createHash } from "node:crypto";
 import { access, stat } from "node:fs/promises";
 import { basename, extname, join, relative } from "node:path";
@@ -13,11 +19,15 @@ import { checkCompatibility, checkLicense, type CompatTarget } from "../../bibli
 import { USAGE_STATES, transition, type UsageState } from "../../biblioteca/estados.ts";
 import { RESOURCE_KINDS, deriveInventory, effectiveMemoryMB, fromIdentified, type Resource, type ResourceFormat, type ResourceKind } from "../../biblioteca/recurso.ts";
 import { clasificarArchivo, ETIQUETAS_ARQUITECTURA, type Clasificacion, type ArquitecturaId } from "../../importador/clasificar.ts";
-import { ImportadorError } from "../../importador/errores.ts";
-import { calcularSha256, escanearCarpeta } from "../../importador/escanear.ts";
+import { calcularSha256 } from "../../importador/escanear.ts";
 import { validarRutaServidor } from "../../importador/rutas.ts";
 import { leerCabecera } from "../../modelos/cabeceras.ts";
 import { clasificar, type ResultadoClasificacion } from "../../modelos/clasificar.ts";
+import { CLASES_MODELO, ETIQUETA_CLASE, cargarFirmasUsuario, type ClaseModelo, type Firma } from "../../modelos/firmas.ts";
+import { escanearInventario, type EntradaInventario } from "../../modelos/inventario.ts";
+import { combinarRaices, validarListaRaices, validarRaiz } from "../../modelos/raices.ts";
+import { clasificarUniversal, type ClasificacionUniversal } from "../../modelos/universal.ts";
+import { leerWorkflow, type InfoWorkflow } from "../../modelos/workflows.ts";
 import { crearAlmacenArchivo, type Almacen } from "../nucleo/almacen.ts";
 import { ErrorHttp, esc, json, type Peticion, type Respuesta } from "../nucleo/http.ts";
 import { botonAccion, fecha, formulario, insignia, pagina, pendiente, tarjeta } from "../nucleo/plantilla.ts";
@@ -34,7 +44,15 @@ export type Recurso = Resource & {
   lora: { rango: number | null; alfa: number | null; variante: string | null } | null; cuantizacion: string | null;
   rechazado: string | null; sha256Calculado: string | null; hashEn: string | null; errorHash: string | null;
   inventarioMotivo: string; escaneadoEn: string;
+  // Biblioteca universal (opcionales: los recursos de versiones anteriores no los traen hasta el próximo escaneo).
+  raiz?: string; clase?: ClaseModelo; evidenciaClase?: string; familiaId?: string | null; familiaEtiqueta?: string; evidenciaFamilia?: string | null;
+  familiaVerificada?: boolean; variantes?: ClasificacionUniversal["variantes"]; cuantizacionEtiqueta?: string; dependenciasTexto?: string[];
+  soloPistaDebil?: boolean; avisosUniversal?: string[]; workflow?: Omit<InfoWorkflow, "avisos"> | null;
 };
+
+/** Tamaño máximo para calcular el SHA-256 automáticamente tras escanear; los archivos mayores solo bajo demanda. */
+export const LIMITE_HASH_AUTOMATICO = 512 * 2 ** 20;
+const MAX_TIEMPO_ESCANEO_MS = 5 * 60_000;
 
 const tablas = new WeakMap<Servicios, Almacen<Recurso>>();
 export function tablaRecursos(s: Servicios): Almacen<Recurso> {
@@ -104,67 +122,179 @@ function formatoDe(ext: string, cl: Clasificacion): ResourceFormat {
   return cl.formato === "pickle" ? "pickle" : "otro";
 }
 
-async function escanear(c: Ctx): Promise<{ nuevos: number; actualizados: number; rechazados: number; faltantes: number; omitidos: number; truncado: boolean }> {
-  const a = await c.s.ajustes();
-  if (!a.carpetaModelos) throw new ErrorHttp(400, "No hay carpeta de modelos configurada. Indícala en Configuración.");
-  const t = tablaRecursos(c.s);
-  let base: string; let res;
+// ---------- Raíces autorizadas (varias carpetas) ----------
+type FilaRaices = { id: string; rutas: string[]; ultimo: ResumenEscaneo | null; actualizadoEn: string };
+type ResumenEscaneo = {
+  en: string; nuevos: number; actualizados: number; rechazados: number; faltantes: number; omitidos: number; workflows: number; truncado: boolean;
+  cancelado: boolean; tiempoAgotado: boolean; archivos: number; duracionMs: number; avisos: string[]; porRaiz: Record<string, number>;
+};
+const tablaRaices = (s: Servicios): Almacen<FilaRaices> => crearAlmacenArchivo<FilaRaices>(join(s.datos, "tablas"), "raices-modelos");
+const ARCHIVO_FIRMAS = "firmas-modelos.json";
+
+async function filaRaices(s: Servicios): Promise<FilaRaices> {
+  return (await tablaRaices(s).get("general")) ?? { id: "general", rutas: [], ultimo: null, actualizadoEn: "" };
+}
+async function guardarFilaRaices(s: Servicios, cambios: Partial<Omit<FilaRaices, "id">>): Promise<void> {
+  const t = tablaRaices(s);
+  const nueva = { ...(await filaRaices(s)), ...cambios, actualizadoEn: new Date().toISOString() };
+  if (await t.get("general")) await t.update("general", nueva); else await t.insert(nueva);
+}
+/** Carpetas adicionales guardadas (sin la clave antigua `carpetaModelos`). */
+export async function raicesAdicionales(s: Servicios): Promise<string[]> { return (await filaRaices(s)).rutas; }
+/** Lista efectiva de raíces: `carpetaModelos` primero (compatibilidad) + las adicionales, sin repetidas. */
+export async function raicesEfectivas(s: Servicios): Promise<string[]> { return combinarRaices((await s.ajustes()).carpetaModelos, await raicesAdicionales(s)); }
+/** Guarda las raíces adicionales (una por línea). Cada una se valida (absoluta, existente, carpeta, sin UNC ni «C:foo», realpath). */
+export async function guardarRaicesAdicionales(s: Servicios, texto: string): Promise<{ guardadas: number; errores: string[] }> {
+  const { validas, errores } = await validarListaRaices(texto);
+  if (errores.length && !validas.length && texto.trim()) return { guardadas: 0, errores };
+  const principal = (await s.ajustes()).carpetaModelos?.trim();
+  await guardarFilaRaices(s, { rutas: validas.filter((r) => r !== principal) });
+  return { guardadas: validas.length, errores };
+}
+
+// ---------- Escaneo (límites, cancelable) ----------
+type EstadoEscaneo = { activo: boolean; ctrl: AbortController | null; archivos: number; ruta: string; desde: number };
+const escaneos = new WeakMap<Servicios, EstadoEscaneo>();
+const estadoEscaneo = (s: Servicios): EstadoEscaneo => { let e = escaneos.get(s); if (!e) { e = { activo: false, ctrl: null, archivos: 0, ruta: "", desde: 0 }; escaneos.set(s, e); } return e; };
+
+const KIND_POR_CLASE: Partial<Record<ClaseModelo, ResourceKind>> = { audio: "audio", restaurador: "upscaler", workflow: "workflow", "asistente-local": "text-encoder", "modelo-video": "diffusion-video" };
+const kindFinal = (base: ResourceKind, u: ClasificacionUniversal | null): ResourceKind => (u && KIND_POR_CLASE[u.clase]) || base;
+const camposUniversales = (u: ClasificacionUniversal, raiz: string, rutaRelativa: string) => ({
+  raiz, rutaRelativa, clase: u.clase, evidenciaClase: u.evidenciaClase, familiaId: u.familia.id, familiaEtiqueta: u.familia.etiqueta, evidenciaFamilia: u.familia.evidencia,
+  familiaVerificada: u.familia.verificado, variantes: u.variantes, cuantizacionEtiqueta: u.cuantizacion.etiqueta, dependenciasTexto: u.dependencias,
+  soloPistaDebil: u.soloPistaDebil, avisosUniversal: u.avisos.slice(0, 12), workflow: null as Recurso["workflow"],
+});
+
+async function escanear(c: Ctx): Promise<ResumenEscaneo> {
+  const est = estadoEscaneo(c.s);
+  if (est.activo) throw new ErrorHttp(409, "Ya hay un escaneo en marcha. Espera a que termine o cancélalo.");
+  const configuradas = await raicesEfectivas(c.s);
+  if (!configuradas.length) throw new ErrorHttp(400, "No hay carpeta de modelos configurada. Indícala en Configuración.");
+  const raices: string[] = []; const avisos: string[] = [];
+  for (const r of configuradas) {
+    const v = await validarRaiz(r);
+    if (v.ok) raices.push(v.real); else avisos.push(`Raíz ignorada «${r.slice(0, 60)}»: ${v.motivo}`);
+  }
+  if (!raices.length) throw new ErrorHttp(400, avisos[0] ?? "Ninguna carpeta de modelos es válida.");
+  est.activo = true; est.ctrl = new AbortController(); est.archivos = 0; est.ruta = ""; est.desde = Date.now();
   try {
-    base = await validarRutaServidor(a.carpetaModelos, { raices: [a.carpetaModelos] });
-    res = await escanearCarpeta(base, { raices: [a.carpetaModelos] });
-  } catch (e) {
-    if (e instanceof ImportadorError) throw new ErrorHttp(400, e.message);
-    throw e;
-  }
-  const ahora = new Date().toISOString();
-  const previos = new Map((await t.list()).map((r) => [r.id, r]));
-  const vistos = new Set<string>();
-  const out = { nuevos: 0, actualizados: 0, rechazados: 0, faltantes: 0, omitidos: res.omitidos.length, truncado: res.truncado };
-  const parahash: string[] = [];
-  for (const f of res.archivos) {
-    const id = idDe(f.rutaReal);
-    if (vistos.has(id)) continue;
-    vistos.add(id);
-    const mtimeMs = (await stat(f.rutaReal)).mtimeMs;
-    const prev = previos.get(id);
-    if (prev && prev.mtimeMs === mtimeMs && prev.sizeBytes === f.tamano) {
-      if (prev.inventory === "faltante") await t.update(id, { inventory: "instalado", inventarioMotivo: "El archivo volvió a aparecer en la carpeta." });
-      if (!prev.rechazado && !prev.sha256Calculado) parahash.push(id);
-      continue;
+    const firmas = await cargarFirmasUsuario(join(c.s.datos, ARCHIVO_FIRMAS));
+    if (firmas.errores.length) avisos.push(`Firmas del usuario ignoradas: ${firmas.errores[0]}`);
+    const workflows = new Map<string, { real: string; tamano: number; mtimeMs: number; raiz: string; info: InfoWorkflow }>();
+    let jsonLeidos = 0;
+    const inv = await escanearInventario({
+      raices, hash: "ninguno", profundidadMax: 8, maxArchivos: 5000, tiempoMaxMs: MAX_TIEMPO_ESCANEO_MS, signal: est.ctrl.signal,
+      onProgreso: (e) => { est.archivos = e.archivos; est.ruta = e.ruta; },
+      enriquecer: ({ ruta, lectura, clasificacion }) => clasificarUniversal(lectura, clasificacion, { ruta, firmasUsuario: firmas.firmas as Firma[] }),
+      procesadorExtra: {
+        extensiones: [".json"],
+        procesar: async (i) => {
+          if (jsonLeidos++ >= 3000 || workflows.has(i.real)) return;
+          const info = await leerWorkflow(i.real);
+          if (info && info.formato !== "no-workflow") workflows.set(i.real, { real: i.real, tamano: i.tamano, mtimeMs: i.mtimeMs, raiz: i.raiz, info });
+        },
+      },
+    });
+    avisos.push(...inv.avisos.slice(0, 6));
+    const t = tablaRecursos(c.s);
+    const ahora = new Date().toISOString();
+    const previos = new Map((await t.list()).map((r) => [r.id, r]));
+    const vistos = new Set<string>();
+    const out: ResumenEscaneo = { en: ahora, nuevos: 0, actualizados: 0, rechazados: 0, faltantes: 0, omitidos: inv.omitidos.length, workflows: workflows.size, truncado: inv.truncado,
+      cancelado: inv.cancelado && !inv.tiempoAgotado, tiempoAgotado: inv.tiempoAgotado, archivos: inv.entradas.length, duracionMs: 0, avisos, porRaiz: {} };
+    const parahash: string[] = [];
+    const encolar = (id: string, tamano: number) => { if (tamano <= LIMITE_HASH_AUTOMATICO) parahash.push(id); };
+
+    for (const e of inv.entradas) {
+      const id = idDe(e.ruta);
+      if (vistos.has(id)) continue;
+      vistos.add(id);
+      out.porRaiz[e.raiz] = (out.porRaiz[e.raiz] ?? 0) + 1;
+      const rutaRelativa = relative(e.raiz, e.ruta);
+      const uni = (e.extra as ClasificacionUniversal | undefined) ?? null;
+      const prev = previos.get(id);
+      if (prev && prev.mtimeMs === e.mtimeMs && prev.sizeBytes === e.tamano) {
+        if (prev.inventory === "faltante") await t.update(id, { inventory: "instalado", inventarioMotivo: "El archivo volvió a aparecer en la carpeta." });
+        if (uni) {
+          // Mismo contenido: solo se refresca la clasificación universal (las firmas pudieron cambiar) si hay diferencias.
+          const nuevo = camposUniversales(uni, e.raiz, rutaRelativa);
+          const kind = kindFinal(prev.kind, uni);
+          if (JSON.stringify([nuevo, kind]) !== JSON.stringify([{ raiz: prev.raiz, rutaRelativa: prev.rutaRelativa, clase: prev.clase, evidenciaClase: prev.evidenciaClase, familiaId: prev.familiaId, familiaEtiqueta: prev.familiaEtiqueta, evidenciaFamilia: prev.evidenciaFamilia, familiaVerificada: prev.familiaVerificada, variantes: prev.variantes, cuantizacionEtiqueta: prev.cuantizacionEtiqueta, dependenciasTexto: prev.dependenciasTexto, soloPistaDebil: prev.soloPistaDebil, avisosUniversal: prev.avisosUniversal, workflow: prev.workflow ?? null }, prev.kind])) {
+            await t.update(id, { ...nuevo, kind });
+          }
+        }
+        if (!prev.rechazado && !prev.sha256Calculado) encolar(id, e.tamano);
+        continue;
+      }
+      const cl = await clasificarArchivo(e.ruta);
+      const ext = extname(e.ruta).toLowerCase();
+      const rechazado = !cl.seguro ? (cl.formato === "pickle" ? `Formato inseguro (${ext}): puede ejecutar código al cargarse; no se abre. Convierte el modelo a safetensors desde una fuente de confianza.` : `Cabecera no válida: ${cl.aviso ?? "no se puede leer"}`) : null;
+      const memoria = rechazado ? null : Math.ceil(e.tamano / 2 ** 20);
+      const extras = {
+        nombreArchivo: basename(e.ruta), rutaRelativa, mtimeMs: e.mtimeMs, confianza: cl.confianza, motivos: cl.motivos, detalle: cl.detalle, aviso: cl.aviso,
+        requiereRevision: cl.requiereRevision || cl.tipo === "desconocido", lora: cl.lora, cuantizacion: cl.cuantizacion, rechazado,
+        sha256Calculado: null, hashEn: null, errorHash: null, inventarioMotivo: "El archivo existe; el hash aún no se ha calculado.", escaneadoEn: ahora,
+        ...(uni ? camposUniversales(uni, e.raiz, rutaRelativa) : { raiz: e.raiz }),
+      };
+      const kind = kindFinal(kindDe(cl), uni);
+      if (prev) {
+        // Contenido cambiado: se reclasifica, se invalida el hash (tamaño+mtime son la clave de la caché) y lo activado vuelve a evaluación.
+        await t.update(id, { ...extras, kind, architecture: cl.arquitectura === "desconocida" ? null : cl.arquitectura, format: formatoDe(ext, cl), sizeBytes: e.tamano,
+          memory: { estimatedMB: memoria, measuredMB: null }, inventory: "instalado", usage: rechazado ? "incompatible" : prev.usage === "activado-automatico" ? "en-evaluacion" : prev.usage });
+        out.actualizados++;
+      } else {
+        const base0 = fromIdentified({ kind, architecture: cl.arquitectura === "desconocida" ? null : cl.arquitectura, baseModel: null, format: formatoDe(ext, cl), sha256: null, sizeBytes: e.tamano, paths: [e.ruta], confidence: cl.confianza === "alto" ? 0.9 : cl.confianza === "medio" ? 0.6 : 0.3 },
+          { id, name: basename(e.ruta, extname(e.ruta)), version: "1", source: { origin: "carpeta-local", url: null, retrievedAt: ahora }, license: null });
+        await t.insert({ ...base0, ...extras, memory: { estimatedMB: memoria, measuredMB: null }, inventory: "instalado", usage: rechazado ? "incompatible" : "en-evaluacion" });
+        out.nuevos++;
+      }
+      if (rechazado) out.rechazados++; else encolar(id, e.tamano);
     }
-    const cl = await clasificarArchivo(f.rutaReal);
-    const ext = extname(f.ruta).toLowerCase();
-    const rechazado = !cl.seguro ? (cl.formato === "pickle" ? `Formato inseguro (${ext}): puede ejecutar código al cargarse; no se abre. Convierte el modelo a safetensors desde una fuente de confianza.` : `Cabecera no válida: ${cl.aviso ?? "no se puede leer"}`) : null;
-    const memoria = rechazado ? null : Math.ceil(f.tamano / 2 ** 20);
-    const extras = {
-      nombreArchivo: basename(f.ruta), rutaRelativa: relative(base, f.ruta), mtimeMs, confianza: cl.confianza, motivos: cl.motivos, detalle: cl.detalle, aviso: cl.aviso,
-      requiereRevision: cl.requiereRevision || cl.tipo === "desconocido", lora: cl.lora, cuantizacion: cl.cuantizacion, rechazado,
-      sha256Calculado: null, hashEn: null, errorHash: null, inventarioMotivo: "El archivo existe; el hash aún no se ha calculado.", escaneadoEn: ahora,
-    };
-    if (prev) {
-      // Contenido cambiado: se reclasifica, se invalida el hash y lo activado vuelve a evaluación.
-      await t.update(id, { ...extras, kind: kindDe(cl), architecture: cl.arquitectura === "desconocida" ? null : cl.arquitectura, format: formatoDe(ext, cl), sizeBytes: f.tamano,
-        memory: { estimatedMB: memoria, measuredMB: null }, inventory: "instalado", usage: rechazado ? "incompatible" : prev.usage === "activado-automatico" ? "en-evaluacion" : prev.usage });
-      out.actualizados++;
-    } else {
-      const base0 = fromIdentified({ kind: kindDe(cl), architecture: cl.arquitectura === "desconocida" ? null : cl.arquitectura, baseModel: null, format: formatoDe(ext, cl), sha256: null, sizeBytes: f.tamano, paths: [f.rutaReal], confidence: cl.confianza === "alto" ? 0.9 : cl.confianza === "medio" ? 0.6 : 0.3 },
-        { id, name: basename(f.ruta, extname(f.ruta)), version: "1", source: { origin: "carpeta-local", url: null, retrievedAt: ahora }, license: null });
-      await t.insert({ ...base0, ...extras, memory: { estimatedMB: memoria, measuredMB: null }, inventory: "instalado", usage: rechazado ? "incompatible" : "en-evaluacion" });
-      out.nuevos++;
+
+    // Workflows JSON (formato UI o API detectado sin ejecutar nada).
+    for (const w of workflows.values()) {
+      const id = idDe(w.real);
+      vistos.add(id);
+      out.porRaiz[w.raiz] = (out.porRaiz[w.raiz] ?? 0) + 1;
+      const prev = previos.get(id);
+      const detalleWf = { formato: w.info.formato, nNodos: w.info.nNodos, tiposNodos: w.info.tiposNodos, modelosReferenciados: w.info.modelosReferenciados };
+      const extras = {
+        nombreArchivo: basename(w.real), rutaRelativa: relative(w.raiz, w.real), mtimeMs: w.mtimeMs, confianza: "alto", motivos: [`JSON de workflow de ComfyUI (formato ${w.info.formato === "ui" ? "interfaz" : "API"}), ${w.info.nNodos} nodos`], detalle: null, aviso: null,
+        requiereRevision: false, lora: null, cuantizacion: null, rechazado: null, sha256Calculado: null, hashEn: null, errorHash: null,
+        inventarioMotivo: "El archivo existe; el hash aún no se ha calculado.", escaneadoEn: ahora, raiz: w.raiz, clase: "workflow" as ClaseModelo,
+        evidenciaClase: "estructura del JSON (nodes / class_type)", familiaId: null, familiaEtiqueta: `Workflow ${w.info.formato === "ui" ? "(interfaz)" : "(API)"}`, evidenciaFamilia: null as string | null,
+        familiaVerificada: false, variantes: [], cuantizacionEtiqueta: "—", dependenciasTexto: [...w.info.modelosReferenciados.map((m) => `Modelo: ${m}`), ...w.info.tiposNodos.slice(0, 40).map((n) => `Nodo: ${n}`)], soloPistaDebil: false,
+        avisosUniversal: w.info.avisos, workflow: detalleWf,
+      };
+      if (prev && prev.mtimeMs === w.mtimeMs && prev.sizeBytes === w.tamano) {
+        if (prev.inventory === "faltante") await t.update(id, { inventory: "instalado", inventarioMotivo: "El archivo volvió a aparecer en la carpeta." });
+        if (!prev.sha256Calculado) parahash.push(id);
+        continue;
+      }
+      if (prev) { await t.update(id, { ...extras, kind: "workflow", sizeBytes: w.tamano, inventory: "instalado" }); out.actualizados++; } else {
+        const base0 = fromIdentified({ kind: "workflow", architecture: null, baseModel: null, format: "json", sha256: null, sizeBytes: w.tamano, paths: [w.real], confidence: 0.9 },
+          { id, name: basename(w.real, extname(w.real)), version: "1", source: { origin: "carpeta-local", url: null, retrievedAt: ahora }, license: null });
+        await t.insert({ ...base0, ...extras, memory: { estimatedMB: null, measuredMB: null }, inventory: "instalado", usage: "en-evaluacion" });
+        out.nuevos++;
+      }
+      parahash.push(id);
     }
-    if (rechazado) out.rechazados++; else parahash.push(id);
-  }
-  for (const r of previos.values()) {
-    if (vistos.has(r.id) || !r.physicalPath) continue;
-    const existe = await access(r.physicalPath).then(() => true, () => false);
-    if (!existe && r.inventory !== "faltante") {
-      const inv = deriveInventory(r.sha256, { pathExists: false, everSeen: true, computedSha256: null });
-      await t.update(r.id, { inventory: inv.state, inventarioMotivo: inv.reason, usage: r.usage === "activado-automatico" ? "desactivado" : r.usage });
-      out.faltantes++;
+
+    // Faltantes: se comprueba la existencia REAL del archivo (un escaneo cancelado o truncado no marca como faltante lo que sigue en disco).
+    for (const r of previos.values()) {
+      if (vistos.has(r.id) || !r.physicalPath) continue;
+      const existe = await access(r.physicalPath).then(() => true, () => false);
+      if (!existe && r.inventory !== "faltante") {
+        const inv2 = deriveInventory(r.sha256, { pathExists: false, everSeen: true, computedSha256: null });
+        await t.update(r.id, { inventory: inv2.state, inventarioMotivo: inv2.reason, usage: r.usage === "activado-automatico" ? "desactivado" : r.usage });
+        out.faltantes++;
+      }
     }
-  }
-  lanzarHash(c.s, parahash);
-  return out;
+    out.duracionMs = Date.now() - est.desde;
+    await guardarFilaRaices(c.s, { ultimo: out });
+    lanzarHash(c.s, parahash);
+    return out;
+  } finally { est.activo = false; est.ctrl = null; }
 }
 
 function duplicados(rows: Recurso[]): Map<string, Recurso[]> {
@@ -197,38 +327,95 @@ function celdaEstado(r: Recurso, dup: boolean) {
   return `${insignia(u, tu)} ${insignia(i, ti)}${r.rechazado ? " " + insignia("Rechazado", "error") : ""}${dup ? " " + insignia("Duplicado", "aviso") : ""}${r.requiereRevision && !r.rechazado ? " " + insignia("Revisar tipo", "aviso") : ""}`;
 }
 
+const dupSize = (rows: Recurso[], confirmados: Map<string, Recurso[]>): Recurso[][] => {
+  const porTam = new Map<number, Recurso[]>();
+  for (const r of rows) if (!r.rechazado && r.sizeBytes >= 1024 * 1024 && r.inventory !== "faltante") porTam.set(r.sizeBytes, [...(porTam.get(r.sizeBytes) ?? []), r]);
+  return [...porTam.values()].filter((g) => g.length > 1 && g.some((r) => !r.sha256Calculado) && !g.every((r) => r.sha256Calculado && (confirmados.get(r.sha256Calculado)?.length ?? 0) > 1));
+};
+const sel = (v: string, actual: string, etiqueta: string) => `<option value="${esc(v)}"${v === actual ? " selected" : ""}>${esc(etiqueta)}</option>`;
+
+async function tarjetaRaices(c: Ctx, rows: Recurso[]): Promise<string> {
+  const raices = await raicesEfectivas(c.s);
+  const est = estadoEscaneo(c.s);
+  const fila = await filaRaices(c.s);
+  const firmas = await cargarFirmasUsuario(join(c.s.datos, ARCHIVO_FIRMAS));
+  const filas: string[] = [];
+  for (const [i, r] of raices.entries()) {
+    const v = await validarRaiz(r);
+    const n = v.ok ? rows.filter((x) => x.raiz === v.real).length : 0;
+    filas.push(`<tr><td><code>${esc(r)}</code>${i === 0 ? ` <span class="nx-pequeno">(clave «carpeta de modelos» de Configuración)</span>` : ""}</td><td>${v.ok ? insignia("Accesible", "ok") : insignia("No válida", "error") + `<div class="nx-pequeno">${esc(v.motivo)}</div>`}</td><td>${n}</td></tr>`);
+  }
+  const u = fila.ultimo;
+  const ultimo = u ? `<p class="nx-pequeno">Último escaneo ${esc(fecha(u.en))}: ${u.archivos} archivos de modelo, ${u.workflows} workflows, ${u.nuevos} nuevos, ${u.actualizados} actualizados, ${u.rechazados} rechazados, ${u.faltantes} faltantes, ${u.omitidos} omitidos en ${(u.duracionMs / 1000).toFixed(1)} s${u.truncado ? " · TRUNCADO por el límite de archivos" : ""}${u.cancelado ? " · CANCELADO" : ""}${u.tiempoAgotado ? " · detenido por tiempo máximo" : ""}.</p>${u.avisos.length ? `<ul class="nx-pequeno">${u.avisos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}` : `<p class="nx-pequeno">Todavía no se ha escaneado.</p>`;
+  const acciones = raices.length
+    ? est.activo
+      ? `<p role="status">${insignia("Escaneo en marcha", "aviso")} ${est.archivos} archivos vistos; ahora: <code>${esc(est.ruta.slice(-120))}</code></p>${botonAccion(c.v, "/modelos/escanear/cancelar", "Cancelar escaneo", { clase: "nx-boton--peligro" })}`
+      : formulario(c.v, "/modelos/escanear", `<button class="nx-boton nx-boton--primario" type="submit">Volver a escanear</button>`)
+    : `<p>No hay carpetas de modelos configuradas. Indícalas en <a href="/configuracion">Configuración</a> y vuelve aquí.</p>`;
+  return tarjeta("Carpetas de modelos autorizadas", `${raices.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Carpeta</th><th>Estado</th><th>Recursos</th></tr></thead><tbody>${filas.join("")}</tbody></table></div>` : ""}
+${acciones}${ultimo}
+<p class="nx-pequeno">Solo registra los archivos donde están (no copia, mueve ni borra nada). Lee solo cabeceras; los formatos .ckpt/.pt/.pth/.bin (pickle) no se abren. Límites: 8 niveles de carpetas, 5000 archivos y ${MAX_TIEMPO_ESCANEO_MS / 60000} minutos por escaneo. Las carpetas se editan en <a href="/configuracion">Configuración</a>.</p>
+<p class="nx-pequeno">Firmas propias (<code>${ARCHIVO_FIRMAS}</code> en la carpeta de datos): ${firmas.existe ? (firmas.errores.length ? `${insignia("Archivo rechazado", "error")} ${esc(firmas.errores[0])}` : `${firmas.firmas.length} cargadas`) : "ninguna (el archivo no existe; se puede crear sin reconstruir el programa)"}.</p>`);
+}
+
 async function paginaLista(c: Ctx, p: Peticion): Promise<Respuesta> {
-  const a = await c.s.ajustes();
   const rows = (await tablaRecursos(c.s).list()).sort((x, y) => x.name.localeCompare(y.name));
   const dup = duplicados(rows);
   const q = (p.query.get("q") ?? "").trim().toLowerCase().slice(0, 80);
   const tipo = p.query.get("tipo") ?? "";
-  const filtradas = rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.rutaRelativa.toLowerCase().includes(q)) && (!tipo || r.kind === tipo));
+  const clase = CLASES_MODELO.find((k) => k === p.query.get("clase")) ?? "";
+  const inv = ["instalado", "verificado", "faltante"].find((k) => k === p.query.get("inv")) ?? "";
+  const soloDup = p.query.get("dup") === "1";
+  const raices = await raicesEfectivas(c.s);
+  const raizSel = p.query.get("raiz") ?? "";
+  const raizReal = raizSel !== "" && /^\d{1,2}$/.test(raizSel) && raices[Number(raizSel)] ? (await validarRaiz(raices[Number(raizSel)]))  : null;
+  const filtradas = rows.filter((r) => (!q || r.name.toLowerCase().includes(q) || r.rutaRelativa.toLowerCase().includes(q)) && (!tipo || r.kind === tipo) && (!clase || r.clase === clase)
+    && (!inv || r.inventory === inv) && (!soloDup || gruposDe(r, dup).length > 0) && (raizSel === "" || (raizReal?.ok === true && r.raiz === raizReal.real)));
   const e = estadoHash(c.s);
   const motor = await c.s.motor.estado().catch(() => null);
   const pend = !motor || !motor.comfy.ok ? pendiente("ComfyUI no está disponible: aquí solo se cataloga y verifica lo que hay en disco.", "Que ComfyUI cargue estos modelos y que las pruebas de generación funcionen queda pendiente de validación en el PC con GPU.") : "";
-  const carpeta = a.carpetaModelos
-    ? `<p>Carpeta de modelos: <code>${esc(a.carpetaModelos)}</code></p>${formulario(c.v, "/modelos/escanear", `<button class="nx-boton nx-boton--primario" type="submit">Escanear e importar la carpeta</button>`)}<p class="nx-pequeno">Lee solo las cabeceras; no carga pesos ni descarga nada. Los formatos .ckpt/.pt/pickle se rechazan y no se abren.</p>`
-    : `<p>No hay carpeta de modelos configurada. Indícala en <a href="/configuracion">Configuración</a> y vuelve aquí.</p>`;
-  const fila = (r: Recurso) => `<tr><td><a href="/modelos/${esc(r.id)}">${esc(r.name)}</a><div class="nx-pequeno">${esc(r.rutaRelativa)}</div></td><td>${esc(KIND_ES[r.kind] ?? r.kind)}</td><td>${esc(r.architecture ? ETIQUETAS_ARQUITECTURA[r.architecture as ArquitecturaId] ?? r.architecture : "—")}</td><td>${esc(r.format)}</td><td>${tam(r.sizeBytes)}</td><td>${celdaEstado(r, gruposDe(r, dup).length > 0)}</td></tr>`;
+  const fila = (r: Recurso) => `<tr><td><a href="/modelos/${esc(r.id)}">${esc(r.name)}</a><div class="nx-pequeno">${esc(r.rutaRelativa)}</div></td><td>${esc(r.clase ? ETIQUETA_CLASE[r.clase] : KIND_ES[r.kind] ?? r.kind)}</td><td>${esc(r.familiaEtiqueta && r.familiaId ? r.familiaEtiqueta : r.architecture ? ETIQUETAS_ARQUITECTURA[r.architecture as ArquitecturaId] ?? r.architecture : "—")}${r.familiaId && r.evidenciaFamilia ? `<div class="nx-pequeno">${esc(r.evidenciaFamilia)} · sin verificar con archivo real</div>` : ""}${r.variantes?.length ? `<div class="nx-pequeno">${esc(r.variantes.map((v) => `${v.etiqueta}${v.evidencia.startsWith("solo nombre") ? " (débil)" : ""}`).join(", "))}</div>` : ""}</td><td>${esc(r.format)}${r.cuantizacionEtiqueta && r.cuantizacionEtiqueta !== "—" ? `<div class="nx-pequeno">${esc(r.cuantizacionEtiqueta)}</div>` : ""}</td><td>${tam(r.sizeBytes)}</td><td>${celdaEstado(r, gruposDe(r, dup).length > 0)}</td></tr>`;
+  // Agrupado por raíz y, dentro, por clase.
+  const porRaiz = new Map<string, Recurso[]>();
+  for (const r of filtradas) porRaiz.set(r.raiz ?? "", [...(porRaiz.get(r.raiz ?? "") ?? []), r]);
+  const claseOrden = (k: string | undefined) => { const i = CLASES_MODELO.indexOf((k ?? "desconocido") as ClaseModelo); return i < 0 ? 99 : i; };
+  const secciones = [...porRaiz.entries()].map(([raiz, lista]) => {
+    const porClase = new Map<string, Recurso[]>();
+    for (const r of lista) porClase.set(r.clase ?? "desconocido", [...(porClase.get(r.clase ?? "desconocido") ?? []), r]);
+    const cuerpoClases = [...porClase.entries()].sort((a, b) => claseOrden(a[0]) - claseOrden(b[0])).map(([k, l]) => `<tr class="nx-grupo"><th colspan="6" scope="colgroup">${esc(ETIQUETA_CLASE[k as ClaseModelo] ?? k)} (${l.length})</th></tr>${l.map(fila).join("")}`).join("");
+    return `<h3>${raiz ? `<code>${esc(raiz)}</code>` : "Sin carpeta registrada (vuelve a escanear)"} <span class="nx-pequeno">(${lista.length})</span></h3><div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Nombre</th><th>Clase</th><th>Familia (evidencia)</th><th>Formato / cuantización</th><th>Tamaño</th><th>Estado</th></tr></thead><tbody>${cuerpoClases}</tbody></table></div>`;
+  }).join("");
+  const grupos = [...dup.values()];
+  const candidatos = dupSize(rows, dup);
+  const tarjetaDup = (grupos.length || candidatos.length)
+    ? tarjeta(`Duplicados (${grupos.length} confirmados, ${candidatos.length} posibles)`, `${grupos.map((g) => `<p><strong>Mismo SHA-256</strong> ${tam(g[0].sizeBytes)}: ${g.map((x) => `<a href="/modelos/${esc(x.id)}">${esc(x.rutaRelativa)}</a>`).join(", ")}</p>`).join("")}
+${candidatos.map((g) => `<p>${insignia("Posible", "aviso")} Mismo tamaño (${tam(g[0].sizeBytes)}): ${g.map((x) => `<a href="/modelos/${esc(x.id)}">${esc(x.rutaRelativa)}</a>${x.sha256Calculado ? "" : " (sin hash)"}`).join(", ")}</p>`).join("")}
+${candidatos.length ? botonAccion(c.v, "/modelos/hash-candidatos", "Calcular SHA-256 de los posibles duplicados") : ""}<p class="nx-pequeno">Nunca se borra ni se mueve nada: decide tú qué copia conservar. Mismo tamaño no prueba que sean iguales; el SHA-256 sí.</p>`)
+    : "";
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css"><script src="/estatico/modelos.js" defer></script>
 ${pend}
-${tarjeta("Carpeta de modelos", carpeta)}
-<section class="nx-tarjeta" id="hash-panel" data-hash-panel ${e.activo ? 'data-activo="1"' : ""}><h2>Cálculo de hash (SHA-256)</h2><p data-hash-texto role="status">${e.activo ? "Calculando…" : "Sin cálculos en curso."}</p><progress data-hash-barra max="100" value="0" aria-label="Progreso del hash"></progress></section>
+${await tarjetaRaices(c, rows)}
+<section class="nx-tarjeta" id="hash-panel" data-hash-panel ${e.activo ? 'data-activo="1"' : ""}><h2>Cálculo de hash (SHA-256)</h2><p data-hash-texto role="status">${e.activo ? "Calculando…" : "Sin cálculos en curso."}</p><progress data-hash-barra max="100" value="0" aria-label="Progreso del hash"></progress><p class="nx-pequeno">Se calcula solo para archivos de hasta ${LIMITE_HASH_AUTOMATICO / 2 ** 20} MB; los mayores, bajo demanda desde su ficha. Una caché por tamaño y fecha evita recalcular lo que no cambió.</p></section>
+${tarjeta("Instalado no es verificado", `<p class="nx-pequeno">${insignia("Instalado", "info")} el archivo existe en una carpeta autorizada. ${insignia("Verificado", "ok")} su SHA-256 coincide con el publicado por el autor (lo pegas tú). Además, ninguna familia detectada está verificada con un archivo real: «nombres de tensores» y «metadatos» son indicios; «solo nombre de archivo (débil)» es una pista y no demuestra compatibilidad.</p>`)}
 ${tarjeta(`Catálogo (${filtradas.length} de ${rows.length})`, `<form method="get" action="/modelos" class="nx-fila"><label>Buscar <input name="q" value="${esc(q)}" maxlength="80"></label>
-<label>Tipo <select name="tipo"><option value="">Todos</option>${RESOURCE_KINDS.map((k) => `<option value="${k}"${k === tipo ? " selected" : ""}>${esc(KIND_ES[k])}</option>`).join("")}</select></label><div><button class="nx-boton" type="submit">Filtrar</button></div></form>
-${filtradas.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Nombre</th><th>Tipo</th><th>Arquitectura</th><th>Formato</th><th>Tamaño</th><th>Estado</th></tr></thead><tbody>${filtradas.map(fila).join("")}</tbody></table></div>` : `<div class="nx-vacio-grande">Todavía no hay recursos en el catálogo. Escanea la carpeta de modelos para importarlos.</div>`}`)}`;
+<label>Clase <select name="clase"><option value="">Todas</option>${CLASES_MODELO.map((k) => sel(k, clase, ETIQUETA_CLASE[k])).join("")}</select></label>
+<label>Carpeta <select name="raiz"><option value="">Todas</option>${raices.map((r, i) => sel(String(i), raizSel, r.slice(-60))).join("")}</select></label>
+<label>Estado <select name="inv"><option value="">Cualquiera</option>${sel("instalado", inv, "Instalado")}${sel("verificado", inv, "Verificado")}${sel("faltante", inv, "Faltante")}</select></label>
+<label>Tipo (catálogo) <select name="tipo"><option value="">Todos</option>${RESOURCE_KINDS.map((k) => sel(k, tipo, KIND_ES[k])).join("")}</select></label>
+<label><input type="checkbox" name="dup" value="1"${soloDup ? " checked" : ""}> Solo duplicados</label><div><button class="nx-boton" type="submit">Filtrar</button></div></form>
+${filtradas.length ? secciones : `<div class="nx-vacio-grande">${rows.length ? "Ningún recurso coincide con el filtro." : "Todavía no hay recursos en el catálogo. Escanea las carpetas de modelos para importarlos."}</div>`}`)}
+${tarjetaDup}`;
   return pagina(c.v, { titulo: "Modelos y LoRA", activa: "modelos", cuerpo });
 }
 
 const CONF: Record<string, "ok" | "aviso"> = { alta: "ok", media: "aviso", baja: "aviso" };
-/** Relee la cabecera del archivo (dentro de la carpeta de modelos) y la clasifica con lib/lab/modelos. Nunca abre pickle. */
-async function analisisDetallado(c: Ctx, rutaRelativa: string): Promise<string | null> {
-  const a = await c.s.ajustes();
-  if (!a.carpetaModelos) return null;
+/** Relee la cabecera del archivo (dentro de alguna raíz autorizada) y la clasifica con lib/lab/modelos. Nunca abre pickle. */
+async function analisisDetallado(c: Ctx, rec: Recurso): Promise<string | null> {
+  const raices = await raicesEfectivas(c.s);
+  if (!raices.length || !rec.physicalPath) return null;
   let r: ResultadoClasificacion;
   try {
-    const ruta = await validarRutaServidor(join(a.carpetaModelos, rutaRelativa), { raices: [a.carpetaModelos] });
+    const ruta = await validarRutaServidor(rec.physicalPath, { raices });
     r = clasificar(await leerCabecera(ruta));
   } catch (e) {
     return `<p class="nx-texto-2">No se pudo releer la cabecera: ${esc((e as Error).message)}</p>`;
@@ -236,6 +423,20 @@ async function analisisDetallado(c: Ctx, rutaRelativa: string): Promise<string |
   const fila = (t: string, v: string, conf: string, ev: string[], cand?: string[]) => `<dt>${esc(t)}</dt><dd>${esc(v === "pendiente" ? "pendiente (sin evidencia suficiente)" : v)} ${insignia(`confianza ${conf}`, CONF[conf] ?? "aviso")}${cand?.length ? `<div class="nx-pequeno">Candidatas: ${esc(cand.join(", "))}</div>` : ""}${ev.length ? `<div class="nx-pequeno">${esc(ev.slice(0, 4).join("; "))}</div>` : ""}</dd>`;
   return `<dl class="nx-datos">${fila("Tipo", r.tipo.valor, r.tipo.confianza, r.tipo.evidencia, r.tipo.candidatas)}${fila("Familia", r.familia.valor, r.familia.confianza, r.familia.evidencia, r.familia.candidatas)}${fila("Precisión", r.precision.etiqueta, r.precision.confianza, r.precision.evidencia)}
 <dt>Parámetros</dt><dd>${r.parametros.valor === null ? "sin estimar" : `${(r.parametros.valor / 1e9).toFixed(2)} miles de millones`} <span class="nx-pequeno">(${esc(r.parametros.nota)})</span></dd></dl>${r.avisos.length ? `<ul class="nx-pequeno">${r.avisos.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}<p class="nx-pequeno">Firmas heurísticas por nombres y formas de tensores: verificadas solo con cabeceras sintéticas, no con modelos reales.</p>`;
+}
+
+const lista = (xs: string[]) => (xs.length ? `<ul class="nx-pequeno">${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : "");
+function fichaUniversal(r: Recurso): string {
+  if (!r.clase) return "";
+  const v = r.variantes ?? [];
+  const wf = r.workflow;
+  const cuerpo = `<dl class="nx-datos"><dt>Clase</dt><dd>${esc(ETIQUETA_CLASE[r.clase])} <span class="nx-pequeno">· evidencia: ${esc(r.evidenciaClase ?? "—")}</span></dd>
+<dt>Familia</dt><dd>${esc(r.familiaEtiqueta ?? "sin determinar")} ${r.familiaId ? insignia(r.evidenciaFamilia ?? "sin evidencia", r.evidenciaFamilia === "nombres de tensores" ? "info" : "aviso") : ""} ${insignia(r.familiaVerificada ? "Verificada con archivo real" : "Sin verificar con archivo real", r.familiaVerificada ? "ok" : "aviso")}</dd>
+${v.length ? `<dt>Variantes</dt><dd>${v.map((x) => `${esc(x.etiqueta)} ${insignia(x.evidencia, x.evidencia.startsWith("solo nombre") ? "aviso" : "info")}${x.origen === "usuario" ? " " + insignia("firma propia", "info") : ""}${x.nota ? `<div class="nx-pequeno">${esc(x.nota)}</div>` : ""}`).join("<br>")}</dd>` : ""}
+<dt>Cuantización</dt><dd>${esc(r.cuantizacionEtiqueta ?? "—")}</dd>
+<dt>Dependencias</dt><dd>${r.dependenciasTexto?.length ? lista(r.dependenciasTexto.slice(0, 60)) : "Ninguna conocida."}</dd>
+${wf ? `<dt>Workflow</dt><dd>Formato ${wf.formato === "ui" ? "interfaz (UI)" : "API"}, ${wf.nNodos} nodos. No se ejecuta nada: solo se lee la estructura.</dd>` : ""}</dl>${r.soloPistaDebil ? `<p class="nx-pequeno">${insignia("Pista débil", "aviso")} La clasificación descansa en el nombre o la carpeta, no en el contenido: revísala a mano.</p>` : ""}${lista((r.avisosUniversal ?? []).slice(0, 8))}`;
+  return tarjeta("Clasificación universal", cuerpo);
 }
 
 async function paginaFicha(c: Ctx, p: Peticion): Promise<Respuesta> {
@@ -265,12 +466,13 @@ ${r.lora ? `<dt>LoRA</dt><dd>rango ${esc(r.lora.rango ?? "?")}, alfa ${esc(r.lor
 <dt>Inventario</dt><dd>${celdaEstado(r, dup.length > 0)}<div class="nx-pequeno">${esc(r.inventarioMotivo)}</div></dd>
 <dt>SHA-256</dt><dd><code class="nx-hash">${esc(r.sha256Calculado ?? "sin calcular")}</code>${r.errorHash ? `<div class="nx-pequeno">Error: ${esc(r.errorHash)}</div>` : ""}</dd>
 <dt>Memoria</dt><dd>${mem === null ? "sin estimación" : `${mem} MB (${r.memory.measuredMB !== null ? "medida" : "estimada por el tamaño del archivo; no medida"})`}</dd></dl>`;
-  const analisis = r.rechazado ? null : await analisisDetallado(c, r.rutaRelativa);
+  const analisis = r.rechazado || r.clase === "workflow" ? null : await analisisDetallado(c, r);
   const rech = r.rechazado ? `<div class="nx-flash nx-flash--error" role="alert">${esc(r.rechazado)}</div>` : "";
   const dupHtml = dup.length ? `<div class="nx-flash nx-flash--aviso" role="status">Mismo contenido (hash) que: ${dup.map((x) => `<a href="/modelos/${esc(x.id)}">${esc(x.rutaRelativa)}</a>`).join(", ")}. Conviene conservar una sola copia física.</div>` : "";
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css"><script src="/estatico/modelos.js" defer></script>
 <p><a href="/modelos">← Volver al catálogo</a></p>${rech}${dupHtml}
 ${tarjeta("Ficha", datos + `<div class="nx-acciones">${botonAccion(c.v, `${ruta}/hash`, "Calcular hash", { desactivado: r.rechazado ? "No se hashea un formato rechazado." : null })}${botonAccion(c.v, `${ruta}/quitar`, "Quitar del catálogo", { clase: "nx-boton--peligro", confirmar: "¿Quitar del catálogo? El archivo en disco no se borra." })}</div>`)}
+${fichaUniversal(r)}
 ${analisis ? tarjeta("Análisis detallado (cabecera)", analisis) : ""}
 ${tarjeta("Uso en la selección automática", `<p>${insignia(USO[r.usage][0], USO[r.usage][1])}</p><div class="nx-acciones">${btnUso("activado-automatico", "Activar (automático)")}${btnUso("solo-manual", "Solo manual")}${btnUso("en-evaluacion", "En evaluación")}${btnUso("desactivado", "Desactivar")}</div><p class="nx-pequeno">Automático exige: hash calculado, licencia registrada, archivo presente y tipo identificado.</p>`)}
 ${tarjeta("Datos", formulario(c.v, `${ruta}/datos`, `<div class="nx-form"><label>Nombre <input name="nombre" value="${esc(r.name)}" maxlength="120" required></label><label>Versión <input name="version" value="${esc(r.version)}" maxlength="40"></label>
@@ -316,12 +518,30 @@ export function registrar(r: Rutas) {
   r.get("/api/modelos/estado", (p, c) => {
     if (!esAdmin(c)) return noEncontrado(c, p);
     const e = estadoHash(c.s);
-    return json({ activo: e.activo, pendientes: e.cola.length, hechos: e.hechos, errores: e.errores, actual: e.actual });
+    const x = estadoEscaneo(c.s);
+    return json({ activo: e.activo, pendientes: e.cola.length, hechos: e.hechos, errores: e.errores, actual: e.actual, escaneo: { activo: x.activo, archivos: x.archivos } });
   });
   r.post("/modelos/escanear", async (p, c) => {
     if (!esAdmin(c)) return noEncontrado(c, p);
     const o = await escanear(c);
-    return volver("/modelos", o.rechazados || o.truncado ? "aviso" : "ok", `Escaneo terminado: ${o.nuevos} nuevos, ${o.actualizados} actualizados, ${o.rechazados} rechazados por formato o cabecera, ${o.faltantes} faltantes, ${o.omitidos} omitidos${o.truncado ? " (listado truncado por límite)" : ""}. El hash se calcula en segundo plano.`);
+    const limite = o.cancelado ? " (CANCELADO: lista incompleta)" : o.tiempoAgotado ? " (detenido por tiempo máximo: lista incompleta)" : o.truncado ? " (listado truncado por límite)" : "";
+    const aviso = o.rechazados || o.truncado || o.cancelado || o.tiempoAgotado || o.avisos.length;
+    return volver("/modelos", aviso ? "aviso" : "ok", `Escaneo terminado: ${o.nuevos} nuevos, ${o.actualizados} actualizados, ${o.rechazados} rechazados, ${o.faltantes} faltantes, ${o.omitidos} omitidos${limite}. El hash se calcula en segundo plano.`);
+  });
+  r.post("/modelos/escanear/cancelar", (p, c) => {
+    if (!esAdmin(c)) return noEncontrado(c, p);
+    const x = estadoEscaneo(c.s);
+    if (!x.activo || !x.ctrl) return volver("/modelos", "aviso", "No hay ningún escaneo en marcha.");
+    x.ctrl.abort();
+    return volver("/modelos", "ok", "Cancelación pedida: el escaneo se detiene en cuanto termine el archivo actual.");
+  });
+  r.post("/modelos/hash-candidatos", async (p, c) => {
+    if (!esAdmin(c)) return noEncontrado(c, p);
+    const rows = await tablaRecursos(c.s).list();
+    const ids = dupSize(rows, duplicados(rows)).flat().filter((x) => !x.sha256Calculado && !x.rechazado).map((x) => x.id);
+    if (!ids.length) return volver("/modelos", "aviso", "No hay posibles duplicados pendientes de hash.");
+    lanzarHash(c.s, ids);
+    return volver("/modelos", "ok", `Calculando el SHA-256 de ${ids.length} archivos candidatos en segundo plano.`);
   });
   accionRecurso(r, "hash", async (c, rec) => {
     if (rec.rechazado) throw new ErrorHttp(409, "No se hashea un formato rechazado.");
