@@ -20,6 +20,7 @@ jobs:
           # package.json engines needs >=22.6.0 for --experimental-strip-types.
           node-version: 22
           cache: npm
+      - run: node scripts/continuidad/verificar.mjs
       - run: npm ci
       - run: npm test
       - run: npm run build
