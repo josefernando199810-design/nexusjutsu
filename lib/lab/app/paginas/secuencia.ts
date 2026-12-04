@@ -21,7 +21,7 @@ import type { EstadoTrabajo, TrabajoFila } from "../nucleo/trabajos.ts";
 import { leerRecursos } from "../ejecutores/imagen.ts";
 import { validarCrear } from "../ejecutores/video.ts";
 import { actores, volver, type Ctx, type Rutas } from "../servidor.ts";
-import { agregarVersion, crear, eliminarSecuencia, leer, leerVersion, listar, modificar, versionDeEscena } from "../../secuencia/almacen.ts";
+import { ErrorSecuenciaDanada, agregarVersion, crear, eliminarSecuencia, leer, leerVersion, listar, modificar, versionDeEscena } from "../../secuencia/almacen.ts";
 import * as E from "../../secuencia/escenas.ts";
 import { FLUJO_SECUENCIA, estadoFlujo } from "../../secuencia/flujo.ts";
 import { planificar, type ChatPlan } from "../../secuencia/planificar.ts";
@@ -65,9 +65,15 @@ function e2h(e: unknown): never {
 // ------------------------------------------------------------------ acceso y trabajos
 async function propia(c: Ctx, id: string): Promise<Secuencia> {
   if (!ID_SIMPLE.test(id)) throw ex(404, "Secuencia no encontrada.");
-  const s = await leer(c.s.datos, usuario(c).id, id); // la carpeta es del dueño: lo ajeno no se encuentra (tampoco para administración)
+  // La carpeta es del dueño: lo ajeno no se encuentra (tampoco para administración). Un archivo dañado NO es «no encontrada»: se dice tal cual y no se toca.
+  const s = await leer(c.s.datos, usuario(c).id, id).catch((e) => { if (e instanceof ErrorSecuenciaDanada) throw ex(409, e.message); throw e; });
   if (!s) throw ex(404, "Secuencia no encontrada.");
   return s;
+}
+/** Motivo si la secuencia PROPIA existe pero su archivo está dañado (null en cualquier otro caso). */
+async function danadaDe(c: Ctx, id: string): Promise<string | null> {
+  if (!ID_SIMPLE.test(id)) return null;
+  try { await leer(c.s.datos, usuario(c).id, id); return null; } catch (e) { if (e instanceof ErrorSecuenciaDanada) return e.message; throw e; }
 }
 async function trabajosDe(c: Ctx, secId: string): Promise<TrabajoFila[]> {
   // Además de los trabajos propios de la secuencia, las animaciones de sus escenas («crear-video» con imagen inicial de esta secuencia).
@@ -92,7 +98,7 @@ const capacidadIA = (c: Ctx) => c.v.capacidades["crear-imagen"] ?? null;
 const avisoCola = (c: Ctx, base: string) => { const cap = capacidadIA(c); return cap ? `${base} Queda pendiente de validación: ComfyUI no está disponible ahora.` : base; };
 
 // ------------------------------------------------------------------ asistente local (planificación)
-async function chatLocal(c: Ctx): Promise<ChatPlan | null> {
+export async function chatLocal(c: Ctx): Promise<ChatPlan | null> {
   const e = await c.s.motor.estado().catch(() => null);
   if (!e || !e.llm.ok) return null;
   const a = await c.s.ajustes();
@@ -401,7 +407,11 @@ export function registrar(r: Rutas) {
     }
   });
 
-  r.get(`${BASE}/:id`, async (p, c) => vistaEditor(c, await propia(c, p.params.id)));
+  r.get(`${BASE}/:id`, async (p, c) => {
+    const motivo = await danadaDe(c, p.params.id);
+    if (motivo) return pagina(c.v, { titulo: "Secuencia dañada", activa: "secuencia", estado: 409, cuerpo: `<p><a href="${BASE}">← Secuencias</a></p>${tarjeta("Secuencia dañada", `<p role="alert">${esc(motivo)}</p><p class="nx-pequeno">Ni se ha borrado ni se ha reescrito nada: el archivo sigue tal cual en tu carpeta de datos.</p><div class="nx-acciones">${formulario(c.v, `${BASE}/${esc(p.params.id)}/eliminar`, `<button type="submit" class="nx-boton nx-boton--peligro">Borrar secuencia</button>`)}</div>`)}` });
+    return vistaEditor(c, await propia(c, p.params.id));
+  });
   r.get(`${BASE}/:id/estado`, async (p, c) => {
     const s = await propia(c, p.params.id);
     const { s: x, trabajos } = await sincronizar(c, s);
@@ -504,7 +514,8 @@ export function registrar(r: Rutas) {
     return volver(`/proyectos/${encodeURIComponent(el.id)}`, "ok", "Proyecto creado con las generaciones de la secuencia.");
   });
   r.post(`${BASE}/:id/eliminar`, async (p, c) => {
-    const s = await propia(c, p.params.id);
+    // Una secuencia dañada también se puede borrar (orden expresa de la persona); nunca se reescribe.
+    const s = (await danadaDe(c, p.params.id)) ? ({ id: p.params.id, ownerId: usuario(c).id } as Secuencia) : await propia(c, p.params.id);
     await sinTrabajoVivo(c, s, TIPOS_JOB);
     await eliminarSecuencia(c.s.datos, s.ownerId, s.id);
     return volver(BASE, "ok", "Secuencia borrada con todos los archivos de sus versiones.");

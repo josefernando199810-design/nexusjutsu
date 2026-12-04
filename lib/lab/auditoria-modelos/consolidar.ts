@@ -2,14 +2,18 @@
 //  - espacio disponible (con reserva) antes de cada copia; lo que no cabe SE QUEDA en su sitio;
 //  - integridad: SHA-256 del original antes y de la copia después (si no coinciden, se descarta la copia temporal y no se toca nada);
 //  - lo que ya está en la unidad destino no se mueve; solo se consolida lo de OTRAS unidades;
-//  - tras copiar y verificar, el original se aparta con rename a NO_UTIL_NEXUSJUTSU\01_Duplicados de SU unidad (no se borra) → sin
-//    duplicados visibles; manifiesto + scripts de restauración (el original vuelve; la copia de D: se deja y se avisa);
+//  - tras copiar y verificar, el original SE QUEDA en su sitio (defecto) y se lista en el informe como «original conservado». Apartarlo
+//    (rename a NO_UTIL_NEXUSJUTSU\01_Duplicados de SU unidad, sin borrar) exige la opción explícita `apartarOriginales` + confirmación
+//    aparte; aun así NUNCA se aparta un LoRA ni un modelo con referencias activas (workflows/presets/motores) salvo que extra_model_paths
+//    ya apunte al destino. Manifiesto + scripts de restauración (el original vuelve; la copia de D: se deja y se avisa);
+//  - idempotente: un destino ya existente con el mismo SHA-256 cuenta como ya consolidado; el movimiento se registra «moviendo» ANTES del rename;
 //  - se informan los workflows afectados y si siguen resolviendo sus modelos tras el cambio (por nombre de archivo).
 // Esta es la ÚNICA operación que copia entre unidades (el usuario la pidió expresamente); nunca borra modelos.
 import { randomUUID } from "node:crypto";
 import { copyFile, rm, statfs } from "node:fs/promises";
 import { constants } from "node:fs";
-import { basename, dirname, extname, join } from "node:path";
+import { basename, dirname, extname, join, posix, win32 } from "node:path";
+import { estaDentroDe } from "../importador/rutas.ts";
 import type { CacheHash } from "./cache-hash.ts";
 import type { ClasificacionModelo } from "./clasificacion.ts";
 import { claveUnidad, raizUnidadDe } from "./configuracion.ts";
@@ -22,7 +26,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import type { Elemento, ReferenciaWorkflow, UbicacionAuditoria } from "./tipos.ts";
 
 export type DestinoConsolidacion = { ruta: string; raizUnidad?: string };
-export type ItemConsolidacion = { id: string; origen: string; destino: string; tamano: number; categoria: string; unidadOrigen: string; dependencias: string[]; ubicacionId: string };
+export type ItemConsolidacion = {
+  id: string; origen: string; destino: string; tamano: number; categoria: string; unidadOrigen: string; dependencias: string[]; ubicacionId: string;
+  esLora: boolean;
+  /** ¿Se podría apartar el original con la opción explícita? (nunca LoRA ni con referencias activas, salvo que el yaml ya apunte al destino). */
+  apartable: boolean; motivoConservado: string | null;
+};
 export type PlanConsolidacion = {
   destino: DestinoConsolidacion;
   espacio: { libreBytes: number | null; reservaBytes: number; necesarioBytes: number; suficienteParaTodo: boolean };
@@ -36,6 +45,10 @@ export type EntradaConsolidacion = {
   elementos: readonly Elemento[]; clasificaciones: readonly ClasificacionModelo[]; ubicaciones: readonly UbicacionAuditoria[]; desconectadas: ReadonlySet<string>;
   dependencias: ReadonlyMap<string, VistaDependencias>; workflows: readonly ReferenciaWorkflow[]; destino: DestinoConsolidacion;
   reservaBytes?: number; espacioLibre?: (ruta: string) => Promise<number | null>; plataforma?: NodeJS.Platform;
+  /** nombre de archivo (minúsculas) → quién lo usa (motores, presets, workflows). */
+  referencias?: ReadonlyMap<string, string[]>;
+  /** ¿El extra_model_paths.yaml ya apunta al destino? Entonces los modelos referenciados siguen resolviendo tras apartar el original. */
+  destinoEnRutas?: boolean;
 };
 
 /** Bytes libres del volumen que contiene `ruta` (sube hasta una carpeta existente); null si no se puede saber. */
@@ -84,7 +97,9 @@ export async function planificarConsolidacion(c: EntradaConsolidacion): Promise<
     nombres.add(`${carpeta}/${nombre}`.toLowerCase());
     acumulado += e.tamano;
     const u = ubic.get(e.ubicacionId)!;
-    plan.mover.push({ id: e.id, origen: e.ruta, destino: m(c.destino.ruta, carpeta, nombre), tamano: e.tamano, categoria: clas.get(e.id)!.categoria, unidadOrigen: raizUnidadDe(u, plataforma), ubicacionId: u.id,
+    const usos = [...(c.referencias?.get(e.nombre.toLowerCase()) ?? []), ...c.workflows.filter((w) => w.modelos.some((x) => basename(x.replace(/\\/g, "/")).toLowerCase() === e.nombre.toLowerCase())).map((w) => `workflow:${basename(w.ruta)}`)];
+    const motivoConservado = e.clase === "lora" ? "LoRA: nunca se aparta el original." : usos.length && !c.destinoEnRutas ? `Referencias activas (${usos.join(", ")}) y extra_model_paths aún no apunta al destino.` : null;
+    plan.mover.push({ esLora: e.clase === "lora", apartable: motivoConservado === null, motivoConservado, id: e.id, origen: e.ruta, destino: m(c.destino.ruta, carpeta, nombre), tamano: e.tamano, categoria: clas.get(e.id)!.categoria, unidadOrigen: raizUnidadDe(u, plataforma), ubicacionId: u.id,
       dependencias: (c.dependencias.get(e.id)?.requiere ?? []).map((d) => porId.get(d.id)?.ruta ?? d.id) });
   }
   plan.espacio.necesarioBytes = acumulado;
@@ -94,12 +109,22 @@ export async function planificarConsolidacion(c: EntradaConsolidacion): Promise<
   return plan;
 }
 
-export type ResultadoConsolidacion = { manifiesto: string; movidos: number; seQuedan: { id: string; motivo: string }[]; fallos: { id: string; motivo: string }[]; cambios: { de: string; a: string; sha256: string }[] };
+export type ResultadoConsolidacion = {
+  manifiesto: string; movidos: number; seQuedan: { id: string; motivo: string }[]; fallos: { id: string; motivo: string }[]; cambios: { de: string; a: string; sha256: string }[];
+  /** Destino ya existente con el mismo SHA-256: no se copió de nuevo (idempotente). */
+  yaConsolidados: number;
+  /** Originales apartados a NO_UTIL (solo con `apartarOriginales`). */
+  apartados: number;
+  /** Originales que se quedan en su sitio, con el motivo/instrucción. */
+  conservados: { id: string; origen: string; motivo: string }[];
+};
+export const COMANDO_APARTAR = "consolidar --aplicar --apartar-originales";
 export type IoConsolidar = IoMover & { copiar(de: string, a: string): Promise<void>; quitarTemporal(ruta: string): Promise<void>; sha256(ruta: string): Promise<string>; espacioLibre(ruta: string): Promise<number | null> };
 export const ioConsolidarReal: IoConsolidar = { ...ioMoverReal, copiar: (a, b) => copyFile(a, b, constants.COPYFILE_EXCL), quitarTemporal: (r) => rm(r, { force: true }), sha256: sha256Ruta, espacioLibre: espacioLibreReal };
 
-export async function aplicarConsolidacion(plan: PlanConsolidacion, o: { salida: string; confirmado: boolean; cache: CacheHash; io?: IoConsolidar; plataforma?: NodeJS.Platform; ahora?: () => Date; id?: string }): Promise<ResultadoConsolidacion> {
+export async function aplicarConsolidacion(plan: PlanConsolidacion, o: { salida: string; confirmado: boolean; cache: CacheHash; io?: IoConsolidar; plataforma?: NodeJS.Platform; ahora?: () => Date; id?: string; apartarOriginales?: boolean; confirmadoApartar?: boolean }): Promise<ResultadoConsolidacion> {
   if (o.confirmado !== true) throw new Error("Falta la confirmación explícita: no se copia ni se mueve nada.");
+  if (o.apartarOriginales && o.confirmadoApartar !== true) throw new Error("Apartar originales exige una confirmación explícita aparte: no se hace nada.");
   const io = o.io ?? ioConsolidarReal; const plataforma = o.plataforma ?? process.platform;
   const ahora = (o.ahora ?? (() => new Date()))();
   const id = o.id ?? `${ahora.toISOString().replace(/[-:.TZ]/g, "").slice(0, 14)}-cons-${randomUUID().slice(0, 4)}`;
@@ -109,38 +134,57 @@ export async function aplicarConsolidacion(plan: PlanConsolidacion, o: { salida:
   await writeFile(scripts.node, SCRIPT_NODE); await writeFile(scripts.powershell, SCRIPT_POWERSHELL);
   const m: Manifiesto = { version: 1, id, tipo: "consolidacion", creado: ahora.toISOString(), aplicado: null, movimientos: [], observaciones: [`Consolidado en ${plan.destino.ruta}`], scripts };
   await guardarManifiesto(rutaM, m);
-  const res: ResultadoConsolidacion = { manifiesto: rutaM, movidos: 0, seQuedan: [], fallos: [], cambios: [] };
+  const res: ResultadoConsolidacion = { manifiesto: rutaM, movidos: 0, seQuedan: [], fallos: [], cambios: [], yaConsolidados: 0, apartados: 0, conservados: [] };
+  m.copias = [];
+  const P = plataforma === "win32" ? win32 : posix;
   for (const it of plan.mover) {
     const tmp = `${it.destino}.nexus-tmp`;
-    let copiaCreada = false;
+    let copiaCreada = false; let mov: Movimiento | null = null;
     try {
       const st = await io.stat(it.origen);
       if (!st || st.size !== it.tamano) throw new Error("El original cambió o ya no está.");
-      const libre = await io.espacioLibre(plan.destino.ruta);
-      if (libre === null || libre - plan.espacio.reservaBytes < it.tamano) { res.seQuedan.push({ id: it.id, motivo: "Sin espacio suficiente en el momento de copiar: se queda en su sitio." }); continue; }
-      if (await io.existe(it.destino)) throw new Error("Ya existe un archivo con ese nombre en el destino: no se sobrescribe.");
       const antes = await o.cache.sha256(it.origen, st.size, st.mtimeMs);
-      await io.mkdirp(dirname(it.destino));
-      await io.copiar(it.origen, tmp); copiaCreada = true;
-      const despues = await io.sha256(tmp);
-      if (despues !== antes) throw new Error(`Integridad: SHA-256 de la copia distinto (${despues.slice(0, 12)}… ≠ ${antes.slice(0, 12)}…). No se toca el original.`);
-      await io.rename(tmp, it.destino); copiaCreada = false;
-      const nueva = join(carpetaNoUtil(it.unidadOrigen, plataforma), "01_Duplicados", it.origen.slice(it.unidadOrigen.length).replace(/^[\\/]+/, ""));
-      const mov: Movimiento = {
+      if (await io.existe(it.destino)) {
+        // Idempotencia: un corte tras la copia no debe dejar el caso atascado. Mismo SHA-256 = ya consolidado; distinto = no se pisa.
+        const ya = await io.sha256(it.destino);
+        if (ya !== antes) throw new Error("Ya existe en el destino un archivo DISTINTO con ese nombre (SHA-256 diferente): no se sobrescribe.");
+        res.yaConsolidados++;
+      } else {
+        const libre = await io.espacioLibre(plan.destino.ruta);
+        if (libre === null || libre - plan.espacio.reservaBytes < it.tamano) { res.seQuedan.push({ id: it.id, motivo: "Sin espacio suficiente en el momento de copiar: se queda en su sitio." }); continue; }
+        await io.mkdirp(dirname(it.destino));
+        if (await io.existe(tmp)) await io.quitarTemporal(tmp); // temporal propio de un corte anterior
+        await io.copiar(it.origen, tmp); copiaCreada = true;
+        const despues = await io.sha256(tmp);
+        if (despues !== antes) throw new Error(`Integridad: SHA-256 de la copia distinto (${despues.slice(0, 12)}… ≠ ${antes.slice(0, 12)}…). No se toca el original.`);
+        await io.rename(tmp, it.destino); copiaCreada = false; // sin sobrescribir
+        res.movidos++;
+      }
+      res.cambios.push({ de: it.origen, a: it.destino, sha256: antes });
+      // ¿Se aparta el original? Solo con la opción explícita y si es apartable (nunca LoRA ni con referencias activas).
+      let motivoConserva: string | null = null;
+      if (!o.apartarOriginales) motivoConserva = `original conservado; puede apartarse con «${COMANDO_APARTAR}»`;
+      else if (!it.apartable) motivoConserva = `original conservado: ${it.motivoConservado ?? "no apartable"}`;
+      else if (!estaDentroDe(it.unidadOrigen, it.origen, plataforma)) motivoConserva = "original conservado: no está dentro de la raíz de su unidad.";
+      if (motivoConserva) { res.conservados.push({ id: it.id, origen: it.origen, motivo: motivoConserva }); m.copias.push({ de: it.origen, a: it.destino, sha256: antes, originalConservado: true, motivo: motivoConserva }); await guardarManifiesto(rutaM, m); continue; }
+      const nueva = P.join(carpetaNoUtil(it.unidadOrigen, plataforma), "01_Duplicados", P.relative(it.unidadOrigen, it.origen));
+      mov = {
         id: it.id.slice(0, 8) + "-" + randomUUID().slice(0, 4), tipo: "consolidacion", categoria: it.categoria, carpeta: "01_Duplicados", ubicacionId: it.ubicacionId, raizUnidad: it.unidadOrigen, rutaOriginal: it.origen, rutaNueva: nueva, tamano: it.tamano, mtimeMs: st.mtimeMs,
-        sha256: antes, motivo: `Consolidado en ${plan.destino.ruta} (copia verificada por SHA-256).`, dependencias: { requiere: it.dependencias, requeridoPor: [] }, copiaEn: it.destino, estado: "pendiente", error: null,
+        sha256: antes, motivo: `Consolidado en ${plan.destino.ruta} (copia verificada por SHA-256); original apartado por petición explícita.`, dependencias: { requiere: it.dependencias, requeridoPor: [] }, copiaEn: it.destino, estado: "moviendo", error: null,
         comandoRestaurar: { powershell: comandoPowerShell(nueva, it.origen), node: "" },
       };
       mov.comandoRestaurar.node = `node ${basename(scripts.node)} ${basename(rutaM)} --id ${mov.id}`;
-      m.movimientos.push(mov); await guardarManifiesto(rutaM, m);
+      m.movimientos.push(mov); m.copias.push({ de: it.origen, a: it.destino, sha256: antes, originalConservado: false, motivo: null });
+      await guardarManifiesto(rutaM, m); // ANTES del rename: un corte deja «moviendo», reconciliable con el disco
       await io.mkdirp(dirname(nueva));
       if (await io.existe(nueva)) throw new Error("El destino en NO_UTIL ya existe.");
-      await io.rename(it.origen, nueva); // misma unidad que el original: nunca copia
+      await io.rename(it.origen, nueva); // misma unidad que el original: nunca copia; no pisa
       mov.estado = "movido"; await guardarManifiesto(rutaM, m);
-      res.movidos++; res.cambios.push({ de: it.origen, a: it.destino, sha256: antes });
+      res.apartados++;
     } catch (e) {
       const err = e as NodeJS.ErrnoException;
       if (copiaCreada) await io.quitarTemporal(tmp).catch(() => undefined); // solo nuestra copia temporal sin verificar; jamás un modelo
+      if (mov && mov.estado === "moviendo") { mov.estado = "fallo"; mov.error = err.message; await guardarManifiesto(rutaM, m).catch(() => undefined); }
       res.fallos.push({ id: it.id, motivo: err.code === "EXDEV" ? "Cambio de unidad (EXDEV) al apartar el original." : err.message });
     }
   }

@@ -401,6 +401,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/RELEVO_NUBE.md` | Documento: RELEVO DE LA NUBE — fases 5 a 17 (modo aislado) |
 | `docs/lab/secuencia/ARQUITECTURA_SECUENCIA.md` | Secuencia cinematográfica — arquitectura de imágenes, guía y editor (bloque S1) |
 | `docs/lab/secuencia/CONTRATO_SECUENCIA.md` | Contrato: Secuencia cinematográfica |
+| `docs/lab/secuencia/CORRECCIONES_F2.md` | Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: informe |
 | `docs/lab/secuencia/MONTAJE.md` | Montaje «Unir imágenes y crear video» (bloque S2) |
 | `docs/lab/secuencia/NODOS_SECUENCIA.md` | Nodos de «Secuencia cinematográfica» en el editor visual |
 | `docs/LIMITACIONES.md` | Documento: Limitaciones y pendientes |
@@ -1040,6 +1041,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/auditoria-modelos-ayuda.ts` | Ayudas de las pruebas de la auditoría de modelos: árboles de archivos SINTÉTICOS reales (safetensors con cabecera válida, GGUF mínimo, |
 | `test/lab/auditoria-modelos-motor.test.ts` | Auditoría de modelos (Bloque M) — motor reanudable, huella, ejecutores de ComfyUI y Ollama contra servidores FALSOS, métricas y |
 | `test/lab/auditoria-modelos-no-util.test.ts` | Auditoría de modelos (Bloque M) — clasificación con reglas explícitas, NO_UTIL_NEXUSJUTSU (plan/aplicar/restaurar, byte a byte), |
+| `test/lab/auditoria-modelos-seguridad.test.ts` | Bloque F1 — hallazgos de la revisión independiente: la consolidación nunca aparta originales por defecto, cortes entre rename y |
 | `test/lab/auditoria-modelos.test.ts` | Auditoría de modelos (Bloque M) — inventario multiubicación, integridad, duplicados por etapas, registro, dependencias y rutas de motores. |
 | `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |
 | `test/lab/ayudantes/secuencia-fake.ts` | Ayudante de las pruebas de «Secuencia cinematográfica»: ComfyUI FALSO (registra cada grafo, mide la concurrencia y devuelve PNG distintos) |

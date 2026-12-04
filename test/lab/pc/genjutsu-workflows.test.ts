@@ -1,5 +1,5 @@
 // Fase 11 de la auditoría local: las plantillas de lib/lab/genjutsu/workflows frente al /object_info REAL de ComfyUI (nodos y paquetes instalados).
-// Solo LECTURA: no ejecuta ningún grafo (la ejecución con modelos es genjutsu-real.test.ts, T55+ en curso). Sin ComfyUI se OMITE con motivo.
+// Solo LECTURA: no ejecuta ningún grafo (la ejecución con modelos es genjutsu-real.test.ts). Sin ComfyUI se OMITE con motivo.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { cargarPlantilla, clasesDe, idsDePlantillas, leerManifiesto } from "../../../lib/lab/genjutsu/workflows/index.ts";

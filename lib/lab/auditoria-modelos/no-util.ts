@@ -6,6 +6,7 @@
 // motivo, dependencias, comando de restauración) con scripts de restauración (PowerShell y Node). Plan primero; ejecución solo con
 // confirmación explícita.
 import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import type { CacheHash } from "./cache-hash.ts";
 import type { ClasificacionModelo } from "./clasificacion.ts";
@@ -27,6 +28,12 @@ export type ContextoNoUtil = {
   /** nombre de archivo (minúsculas) → quién lo usa (motores, presets, workflows). */
   referencias: ReadonlyMap<string, string[]>;
   plataforma?: NodeJS.Platform;
+  /** Reloj inyectable (ms). */
+  ahora?: () => number;
+  /** Un «Incompleto» modificado hace menos de estos minutos puede ser una descarga en curso: no se mueve (defecto 30). */
+  minutosDescargaReciente?: number;
+  /** Comprobación síncrona de existencia (acompañante `.aria2`); inyectable para pruebas. */
+  existeSync?: (ruta: string) => boolean;
 };
 export type PlanNoUtil = {
   movimientos: Movimiento[];
@@ -35,12 +42,17 @@ export type PlanNoUtil = {
   bytes: number;
 };
 const MOVIBLES = new Set(["Duplicado", "Redundante", "Incompatible", "Sin utilidad", "Incompleto"]);
+export const MINUTOS_DESCARGA_RECIENTE = 30;
+/** Extensiones y temporales típicos de una descarga a medias: jamás se mueven. */
+export const RE_TEMPORAL_DESCARGA = /\.(part|tmp|crdownload|download|aria2|nexus-tmp)$/i;
+export const MOTIVO_DESCARGA = "posible descarga en curso: no se mueve";
 
 export const carpetaNoUtil = (raizUnidad: string, plataforma: NodeJS.Platform = process.platform): string => (plataforma === "win32" ? `${raizUnidad.replace(/[\\/]+$/, "")}\\${NOMBRE_NO_UTIL}` : join(raizUnidad, NOMBRE_NO_UTIL));
 const unir = (plataforma: NodeJS.Platform, ...p: string[]): string => (plataforma === "win32" ? p.join("\\").replace(/\\{2,}/g, "\\") : join(...p));
 
 export function planificarNoUtil(c: ContextoNoUtil): PlanNoUtil {
   const plataforma = c.plataforma ?? process.platform;
+  const ahora = c.ahora ?? Date.now, ventanaMs = (c.minutosDescargaReciente ?? MINUTOS_DESCARGA_RECIENTE) * 60_000, existeSync = c.existeSync ?? existsSync;
   const ubic = new Map(c.ubicaciones.map((u) => [u.id, u]));
   const porId = new Map(c.elementos.map((e) => [e.id, e]));
   const candidatas = c.clasificaciones.filter((x) => MOVIBLES.has(x.categoria));
@@ -55,6 +67,8 @@ export function planificarNoUtil(c: ContextoNoUtil): PlanNoUtil {
     if (k.protegido) bloquear(k.id, `Protegido: ${k.protegido}`);
     if (c.protegidos.has(k.id)) bloquear(k.id, `Protegido: ${c.protegidos.get(k.id)}`);
     if (e.clase === "lora") bloquear(k.id, "Los LoRA nunca se mueven.");
+    if (RE_TEMPORAL_DESCARGA.test(e.ruta) || existeSync(`${e.ruta}.aria2`)) bloquear(k.id, `${MOTIVO_DESCARGA} (archivo temporal de descarga o acompañante .aria2).`);
+    else if (k.categoria === "Incompleto" && ahora() - e.mtimeMs < ventanaMs) bloquear(k.id, `${MOTIVO_DESCARGA} (modificado hace menos de ${ventanaMs / 60_000} min).`);
     if (!u) bloquear(k.id, "Ubicación desconocida.");
     else {
       if (u.soloLectura) bloquear(k.id, "La ubicación es de solo lectura.");
@@ -117,7 +131,7 @@ export function planificarNoUtil(c: ContextoNoUtil): PlanNoUtil {
 export type ResultadoNoUtil = { manifiesto: string; scripts: { powershell: string; node: string }; movidos: number; fallos: { id: string; ruta: string; motivo: string }[] };
 
 /** Ejecuta el plan. Exige `confirmado === true`. Cada movimiento: verifica que el archivo no cambió, calcula su SHA-256 (caché), y hace rename. */
-export async function aplicarNoUtil(plan: PlanNoUtil, o: { salida: string; confirmado: boolean; cache: CacheHash; io?: IoMover; plataforma?: NodeJS.Platform; ahora?: () => Date; id?: string }): Promise<ResultadoNoUtil> {
+export async function aplicarNoUtil(plan: PlanNoUtil, o: { salida: string; confirmado: boolean; cache: CacheHash; io?: IoMover; plataforma?: NodeJS.Platform; ahora?: () => Date; id?: string; minutosDescargaReciente?: number }): Promise<ResultadoNoUtil> {
   if (o.confirmado !== true) throw new Error("Falta la confirmación explícita: no se mueve nada.");
   const io = o.io ?? ioMoverReal; const plataforma = o.plataforma ?? process.platform;
   const ahora = (o.ahora ?? (() => new Date()))();
@@ -136,10 +150,13 @@ export async function aplicarNoUtil(plan: PlanNoUtil, o: { salida: string; confi
       const st = await io.stat(x.rutaOriginal);
       if (!st) throw new Error("El archivo ya no está.");
       if (st.size !== x.tamano || st.mtimeMs !== x.mtimeMs) throw new Error("El archivo cambió desde el plan (tamaño o fecha): vuelve a planificar.");
+      if (RE_TEMPORAL_DESCARGA.test(x.rutaOriginal) || (x.categoria === "Incompleto" && Date.now() - st.mtimeMs < (o.minutosDescargaReciente ?? MINUTOS_DESCARGA_RECIENTE) * 60_000)) throw new Error(`${MOTIVO_DESCARGA}.`);
       x.sha256 = x.sha256 ?? (await o.cache.sha256(x.rutaOriginal, st.size, st.mtimeMs));
       await io.mkdirp(dirname(x.rutaNueva));
       if (await io.existe(x.rutaNueva)) throw new Error("El destino ya existe: no se sobrescribe.");
-      await io.rename(x.rutaOriginal, x.rutaNueva);
+      // «moviendo» se guarda ANTES del rename: un corte deja un estado reconciliable con el disco (restaurar/scripts lo resuelven).
+      x.estado = "moviendo"; await guardarManifiesto(rutaM, m);
+      await io.rename(x.rutaOriginal, x.rutaNueva); // link atómico + unlink: no pisa un destino que aparezca tras el chequeo
       x.estado = "movido"; x.error = null;
     } catch (e) {
       const err = e as NodeJS.ErrnoException;

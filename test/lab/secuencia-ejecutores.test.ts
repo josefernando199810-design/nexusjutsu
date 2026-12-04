@@ -187,3 +187,68 @@ test("ejecutores: un LoRA de la guía que ya no está instalado bloquea las esce
   assert.ok(cur.escenas.every((e) => e.estado === "bloqueada" && /LoRA/.test(e.motivo ?? "")));
   assert.equal(t.falso.enviados.length, 0);
 });
+
+// ---- F2: reanudación con calidad, identidad y avisos -----------------------------------------------------------------------------
+test("SIMULADO(ComfyUI): corte entre la base y la mejora Ultra: al reanudar el MISMO trabajo solo se ejecuta la mejora (no queda en Normal, no se duplica la base)", async () => {
+  const falso = comfyFalso({ fallaEn: 2 }); // llamada 1 = base de la escena 1, llamada 2 = su mejora (falla)
+  const t = await preparar({}, 2, validarGuia({ ...guiaVacia(5), modeloId: "ckpt1" }), falso);
+  const tr = trabajo({ secuenciaId: t.s.id, calidad: "Ultra" }, "t-ultra");
+  await assert.rejects(t.ej["secuencia-imagenes"].ejecutar(tr, { senal: senal(), dir: await t.dirSalida("a"), progreso: () => {} } as never), /Corte simulado/);
+  let cur = (await leer(t.datos, "u1", t.s.id))!;
+  assert.deepEqual(cur.escenas[0].versiones.map((v) => v.calidad), ["Normal"]);
+  assert.equal(cur.escenas[0].estado, "lista");
+  const baseSha = cur.escenas[0].versiones[0].sha256;
+  const previas = falso.enviados.length;
+  await t.ej["secuencia-imagenes"].ejecutar(tr, { senal: senal(), dir: await t.dirSalida("b"), progreso: () => {} } as never);
+  assert.equal(falso.enviados.length - previas, 3, "1 mejora de la escena 1 + base y mejora de la escena 2 (la base 1 NO se regenera)");
+  cur = (await leer(t.datos, "u1", t.s.id))!;
+  for (const e of cur.escenas) {
+    assert.deepEqual(e.versiones.map((v) => v.calidad), ["Normal", "Ultra"], "cada escena termina en la calidad pedida, sin versiones duplicadas");
+    assert.equal(versionDeEscena(e)!.calidad, "Ultra");
+  }
+  assert.equal(cur.escenas[0].versiones[0].sha256, baseSha, "la base original se conserva intacta");
+  // Una tercera ejecución del mismo trabajo no hace nada más.
+  const previas2 = falso.enviados.length;
+  await t.ej["secuencia-imagenes"].ejecutar(tr, { senal: senal(), dir: await t.dirSalida("c"), progreso: () => {} } as never);
+  assert.equal(falso.enviados.length, previas2);
+});
+
+test("SIMULADO(ComfyUI): cancelar durante la mejora y reanudar el mismo trabajo tampoco regenera la base", async () => {
+  const ctl = new AbortController();
+  const falso = comfyFalso({ alEjecutar: (n) => { if (n === 2) ctl.abort(); } });
+  const t = await preparar({}, 1, validarGuia({ ...guiaVacia(5), modeloId: "ckpt1" }), falso);
+  const tr = trabajo({ secuenciaId: t.s.id, calidad: "Medio" }, "t-medio");
+  await assert.rejects(t.ej["secuencia-imagenes"].ejecutar(tr, { senal: ctl.signal, dir: await t.dirSalida("a"), progreso: () => {} } as never), /cancelado/);
+  const previas = falso.enviados.length;
+  await t.ej["secuencia-imagenes"].ejecutar(tr, { senal: senal(), dir: await t.dirSalida("b"), progreso: () => {} } as never);
+  assert.equal(falso.enviados.length - previas, 1, "solo la mejora");
+  const e = (await leer(t.datos, "u1", t.s.id))!.escenas[0];
+  assert.deepEqual(e.versiones.map((v) => v.calidad), ["Normal", "Medio"]);
+});
+
+test("referencias: con bloqueo de identidad, un personaje cuya imagen ya no existe BLOQUEA la escena (no se genera); sin bloqueo solo avisa y el aviso se ve en la escena", async () => {
+  const conIdent = await preparar({}, 2, validarGuia({ ...guiaVacia(1), modeloId: "ckpt1", bloqueos: ["identidad"], referencias: [{ subidaId: "borrada", rol: "personaje", nombre: "Marta" }] }));
+  await assert.rejects(conIdent.ej["secuencia-imagenes"].ejecutar(trabajo({ secuenciaId: conIdent.s.id, calidad: "Normal" }), { senal: senal(), dir: await conIdent.dirSalida("a"), progreso: () => {} } as never), /No se generó ninguna escena/);
+  assert.equal(conIdent.falso.enviados.length, 0, "no se generó sin la referencia");
+  const bloq = (await leer(conIdent.datos, "u1", conIdent.s.id))!;
+  assert.ok(bloq.escenas.every((e) => e.estado === "bloqueada" && /Marta/.test(e.motivo ?? "") && /identidad/.test(e.motivo ?? "")), JSON.stringify(bloq.escenas.map((e) => [e.estado, e.motivo])));
+  assert.ok(bloq.escenas.every((e) => e.versiones.length === 0));
+
+  const sinIdent = await preparar({}, 1, validarGuia({ ...guiaVacia(1), modeloId: "ckpt1", bloqueos: [], referencias: [{ subidaId: "borrada", rol: "personaje", nombre: "Marta" }] }));
+  await sinIdent.ej["secuencia-imagenes"].ejecutar(trabajo({ secuenciaId: sinIdent.s.id, calidad: "Normal" }), { senal: senal(), dir: await sinIdent.dirSalida("b"), progreso: () => {} } as never);
+  assert.equal(sinIdent.falso.enviados.length, 1, "sin bloqueo se genera igualmente");
+  const e = (await leer(sinIdent.datos, "u1", sinIdent.s.id))!.escenas[0];
+  assert.equal(e.estado, "lista");
+  assert.match(e.motivo ?? "", /Marta.*ya no existe/, "el aviso queda en el estado de la escena");
+  assert.ok(e.versiones[0].notas.some((n) => /Marta/.test(n)), "y también en las notas de la versión");
+});
+
+test("ejecutores: una secuencia dañada falla con ese motivo y no se reescribe", async () => {
+  const t = await preparar({}, 1, validarGuia({ ...guiaVacia(1), modeloId: "ckpt1" }));
+  const { writeFile } = await import("node:fs/promises");
+  const ruta = join(t.datos, "secuencias", "u1", t.s.id, "secuencia.json");
+  await writeFile(ruta, "{roto");
+  await assert.rejects(t.ej["secuencia-imagenes"].ejecutar(trabajo({ secuenciaId: t.s.id, calidad: "Normal" }), { senal: senal(), dir: await t.dirSalida("a"), progreso: () => {} } as never), /dañada/);
+  await assert.rejects(t.ej["secuencia-mejora"].ejecutar(trabajo({ secuenciaId: t.s.id, escenas: "todas", calidad: "Ultra", incluirAprobadas: false }, "m", "secuencia-mejora"), { senal: senal(), dir: await t.dirSalida("b"), progreso: () => {} } as never), /dañada/);
+  assert.equal(await readFile(ruta, "utf8"), "{roto");
+});

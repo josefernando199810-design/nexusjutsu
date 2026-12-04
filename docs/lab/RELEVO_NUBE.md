@@ -1043,3 +1043,34 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (ComfyUI falso) con ffmpeg, HTTP y Chromium reales. Pendiente de GPU: calidad Ultra real y calibración de umbrales.
 - **Commit:** «Nodos de Secuencia cinematográfica en el editor visual… (T59)».
 - **Siguiente tarea exacta:** batería completa (`test/lab`, `npm test`, build), auditoría de la interfaz, demo, revisión independiente y documentación final.
+
+### T60 · 2026-12-04 · Batería completa, revisión independiente de T51–T59 y correcciones (bloques F1 y F2)
+- **Objetivo:** pasar la batería completa tras T51–T59, hacer una revisión independiente de solo lectura (agente revisor) y corregir todos sus hallazgos.
+- **Batería previa a las correcciones** (coordinador, HEAD de T59):
+  - `node --test --experimental-strip-types test/lab/*.test.ts` → 1597/1601 (4 omitidas: 3 del buscador en vivo y 1 de `pwsh`).
+  - `npm test` → 409/409 más `tsc`.
+  - `npm run build` → 0.
+- **Revisión independiente:** 0 hallazgos críticos. Sin rutas que borren modelos, sin acceso ajeno, sin path traversal, sin inyección de comandos y nada fuera de 127.0.0.1. 13 hallazgos medios y bajos; todos corregidos.
+- **F1 · auditoría de modelos y ejecutor**
+  - **Archivos:** `lib/lab/auditoria-modelos/{consolidar,no-util,restaurar,manifiesto,cli}.ts`, `lib/lab/pruebas-pc/{orquestador,fases-auditoria}.ts`, `test/lab/auditoria-modelos-seguridad.test.ts` (nuevo, 15 pruebas; 11 fallaban antes de corregir) y `test/lab/auditoria-modelos-no-util.test.ts`. En esta última, la prueba «copia verificada» se reescribió para el comportamiento nuevo y `crearArbol` envejece el archivo incompleto 2 h. También documentación.
+  - **Consolidar ya no aparta el original por defecto.** `--apartar-originales` exige una segunda confirmación y excluye SIEMPRE los LoRA y los modelos con referencias activas, conforme a la orden del usuario de conservar todos los LoRA, también los duplicados.
+  - **Idempotencia por SHA-256 y estado «moviendo»** en el manifiesto antes de mover. Se reconcilia con el disco al restaurar y en los scripts autónomos. Nuevo estado `restaurado-hash-distinto`.
+  - **Descargas en curso.** Un archivo «Incompleto» modificado hace menos de 30 min, o con temporales de descarga (`.part`, `.crdownload`, `.aria2`…), no se mueve.
+  - **Mover sin sobrescribir** con `link` atómico y `unlink` tras comprobar inode y tamaño; donde no hay enlaces (FAT/exFAT) se usa `rename` como riesgo aceptado.
+  - **Cerrojo huérfano del ejecutor** reemplazado de forma atómica (guardia `wx`), probado con dos procesos reales en 10 rondas, repetido 3 veces.
+  - Quitadas las etiquetas obsoletas «T55+ en curso».
+- **F2 · Secuencia cinematográfica y flujos de nodos**
+  - **Archivos:** `lib/lab/secuencia/{almacen,referencias,flujo}.ts`, `lib/lab/app/ejecutores/secuencia.ts`, `lib/lab/app/paginas/{secuencia,motion-automatizacion}.ts` y `lib/lab/app/estatico/nodos.js`. Se añaden 8 pruebas en `secuencia-{almacen,ejecutores,nodos,app}` (sin cambiar las existentes) y `docs/lab/secuencia/CORRECCIONES_F2.md`.
+  - **Reanudar con calidad Medio/Ultra** ejecuta solo la mejora que faltaba, sin regenerar la base ni duplicar versiones. El fallo era más amplio de lo descrito: también en una reanudación normal la escena quedaba en Normal en silencio.
+  - **Editar el grafo o un nodo con la ejecución viva** se rechaza (409 o aviso) y el editor conserva el borrador.
+  - **`secuencia.json` dañado** da «Secuencia dañada»: nunca se reescribe y el dueño puede borrarlo de forma expresa. Para otros usuarios sigue siendo 404.
+  - Limpieza del mapa de cerrojos.
+  - **Referencia de personaje borrada:** con bloqueo de identidad (el valor por defecto) la escena queda bloqueada con su motivo; sin bloqueo, el aviso se muestra en la escena.
+  - `chatLocal` ya no está duplicado.
+- **Pruebas:**
+  - Coordinador: `node --test --experimental-strip-types test/lab/auditoria-*.test.ts test/lab/pruebas-pc.test.ts` → 88/89 (1 omitida: `pwsh`).
+  - `npx tsc --noEmit` limpio.
+  - F2: `secuencia-*`, `editor-nodos-*`, `motion-*`, `asistente-secuencia` y `eliminar-usuario-secuencias` dieron 153/153 según el agente; coordinador, misma lista: 153/153. Las pruebas nuevas fallan sin la corrección.
+- **Estado real:** verificado realmente en Linux (disco, procesos, HTTP y ffmpeg); ComfyUI simulado. Pendiente de Windows: FAT/exFAT, PowerShell y concurrencia entre procesos de la app.
+- **Commit:** «Correcciones de la revisión independiente… (T60)».
+- **Siguiente tarea exacta:** auditoría de la interfaz (todas las pantallas y botones), demo actualizada (PC, tablet y móvil), documentación final y batería final.

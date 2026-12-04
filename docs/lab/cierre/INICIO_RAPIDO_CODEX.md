@@ -42,8 +42,8 @@ Es un envoltorio fino: traduce parámetros a `node scripts/auditoria/auditar.mjs
 ## 5. Cómo leer los estados
 `correcto` ok · `fallo` mirar `logs\` y la evidencia del caso · `pendiente` falta un motor, modelo o dato (el motivo lo dice; **no es un fallo**) ·
 `bloqueado` falta una herramienta o permiso (Playwright, nvidia-smi…) · `omitido`/`no-aplicable` con motivo. Los resultados se clasifican además como
-verificado realmente · mediante simulación · pendiente de Windows · pendiente de GPU · bloqueado. Los casos «T55+ en curso» (GENJUTSU extremo a extremo,
-asistente) quedan «no aplicable» hasta que existan sus archivos: no se inventan.
+verificado realmente · mediante simulación · pendiente de Windows · pendiente de GPU · bloqueado. GENJUTSU (16 etapas, T56/T58) y el asistente (T55) ya existen y se ejecutan; solo si un caso apunta a un archivo
+ausente del repositorio queda «no aplicable» (archivo ausente): no se inventa su resultado.
 
 ## 6. Repetir y clasificar modelos
 - Repetir lo afectado: copiar la línea «REPETIR SOLO LO AFECTADO» de `RESUMEN.txt` (ya reanuda sin rehacer lo válido).
