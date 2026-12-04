@@ -13,6 +13,7 @@ import type { ArchivoSalida, Ejecutor, TrabajoFila } from "../nucleo/trabajos.ts
 import type { ContextoEjecutores } from "./index.ts";
 import { clienteComfy } from "./comfy.ts";
 import { informeCalidadVideo } from "./calidad.ts";
+import { planEtapasGenjutsu } from "./genjutsu-etapas.ts";
 import { rellenarPlantilla, sinPlantilla, type HerramientaPlantilla, type Valores } from "./plantillas.ts";
 import { masksAtTime } from "../../edicion/regiones.ts";
 import { union } from "../../edicion/mascaras.ts";
@@ -404,10 +405,12 @@ async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortS
   if (!video) throw new Error(`El workflow «${pl.nombre}» no devolvió ningún vídeo.`);
   await writeFile(join(x.dir, "salida.mp4"), video.datos);
   await writeFile(join(x.dir, "plantilla.json"), JSON.stringify({ workflow: pl.id, nombre: pl.nombre, version: pl.version, herramienta, tramo: { inicio: ini, fin } }, null, 1));
-  x.progreso(1, "Terminado");
   x.progreso(0.98, "Comprobando la calidad");
   const calidad = await informeCalidadVideo(x.dir, "salida.mp4");
-  return [await resumenSalida(x.dir, "salida.mp4", video.mime), await resumenSalida(x.dir, "plantilla.json", "application/json"), calidad.salida];
+  const extra: ArchivoSalida[] = [];
+  if (herramienta.startsWith("genjutsu-")) extra.push(await planEtapasGenjutsu(x.dir, t, herramienta === "genjutsu-intercambio-movimiento" ? "intercambio_movimiento" : "video_con_referencia", { duracion: fin - ini, fps: info.fps, audio: info.hasAudio }));
+  x.progreso(1, "Terminado");
+  return [await resumenSalida(x.dir, "salida.mp4", video.mime), await resumenSalida(x.dir, "plantilla.json", "application/json"), calidad.salida, ...extra];
 }
 
 /** Referencias (imágenes subidas) de una petición GENJUTSU → {{ref1}}… */
