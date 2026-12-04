@@ -6,9 +6,9 @@
  * cabecera) para que un archivo malicioso no pueda agotar memoria ni tiempo.
  * Integración: independiente. Sin verificar: archivos GGUF reales grandes (solo sintéticos).
  */
-import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
 import { ImportadorError } from "./errores.ts";
+import { abrirArchivoRegular } from "./rutas.ts";
 
 export interface LimitesGguf {
   maxClave: number;
@@ -190,7 +190,7 @@ async function leerValor(l: Lector, tipo: number, lim: LimitesGguf, profundidad:
 
 export async function leerCabeceraGguf(ruta: string, limites: Partial<LimitesGguf> = {}): Promise<CabeceraGguf> {
   const lim: LimitesGguf = { ...LIMITES_GGUF, ...limites };
-  const fh = await open(ruta, "r");
+  const fh = await abrirArchivoRegular(ruta);
   try {
     const { size } = await fh.stat();
     const l = new Lector(fh, size, lim.maxBytesCabecera);

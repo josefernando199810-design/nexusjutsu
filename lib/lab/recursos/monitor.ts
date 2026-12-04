@@ -85,7 +85,8 @@ export class MonitorRecursos {
     this.detener = planificador(() => {
       if (enCurso) return; // sin solapar lecturas lentas
       enCurso = true;
-      this.muestrear().then(alResultado, (e) => alError?.(e)).finally(() => { enCurso = false; });
+      // Un fallo de los propios callbacks no debe convertirse en un rechazo sin capturar (tumbaría el proceso).
+      this.muestrear().then(alResultado, (e) => alError?.(e)).catch(() => undefined).finally(() => { enCurso = false; });
     });
   }
   parar() { this.detener?.(); this.detener = null; }

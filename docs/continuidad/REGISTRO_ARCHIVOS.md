@@ -724,6 +724,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/recursos-recuperacion.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/recuperacion.ts (motores, memoria y reloj de espera inventados; sin GPU ni procesos reales). |
 | `test/lab/recursos-reservas.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/reservas.ts (mediciones inventadas; no miden el equipo real). |
 | `test/lab/recursos.test.ts` | Pruebas SIMULADAS de lib/lab/recursos (datos inventados; no miden GPU ni Windows reales). |
+| `test/lab/seguridad-host.test.ts` | Pruebas REALES (servidor HTTP en 127.0.0.1) de la protección contra DNS rebinding de lib/lab/app/servidor.ts (hallazgo X1). |
+| `test/lab/seguridad-lightx2v.test.ts` | [simulado] Revisión de seguridad del cliente LightX2V: solo loopback, sin redirecciones, rutas peligrosas en el cuerpo |
+| `test/lab/seguridad-modelos.test.ts` | [sintético] Revisión de seguridad de lectores de cabecera (safetensors/GGUF), hash e inventario: cabeceras maliciosas, |
+| `test/lab/seguridad-paginas.test.ts` | [simulado] Revisión de seguridad de pantallas de sistema/recursos y del informe de calidad: un invitado no ve procesos de |
+| `test/lab/seguridad-recursos.test.ts` | [simulado] Revisión de seguridad de recursos y cola: concesiones que caducan, callbacks que fallan, cancelación durante |
 | `test/lab/seleccion-planificador.test.ts` | Pruebas SIMULADAS (biblioteca y memoria inventadas, sin GPU ni modelos) del planificador conjunto modelo/LoRA/workflow. |
 | `test/lab/transversal-autorizacion.test.ts` | Pruebas TRANSVERSALES de autorización (prioridad 11): cada operación con un actor ajeno responde como "no encontrado" (igual que si no existiera) y el almacén queda IDÉNTICO después (sin efectos secundarios). También pue |
 | `test/lab/transversal-datos.test.ts` | Pruebas TRANSVERSALES de datos no confiables (prioridad 11): inyección de delimitadores y de bloques nexus-* en resultados de herramientas y adjuntos del asistente; JSON hostil (__proto__, constructor, profundidad, tamañ |

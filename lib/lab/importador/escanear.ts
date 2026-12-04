@@ -20,7 +20,8 @@ import { copyFile, link, lstat, mkdir, readdir, readFile, realpath as fsRealpath
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import { ImportadorError } from "./errores.ts";
-import { estaDentroDe, resolverRaices, validarRutaServidor } from "./rutas.ts";
+import { abrirArchivoRegular, estaDentroDe, resolverRaices, validarRutaServidor } from "./rutas.ts";
+import type { FileHandle } from "node:fs/promises";
 import type { FnRealpath, OpcionesRutas, Plataforma } from "./rutas.ts";
 import type { Clasificacion, TipoModelo } from "./clasificar.ts";
 
@@ -314,13 +315,27 @@ export async function leerExtraModelPaths(rutaYaml: string, opciones: OpcionesRu
 
 export type FnProgreso = (leidos: number, total: number) => void;
 
-export async function calcularSha256(ruta: string, onProgreso?: FnProgreso): Promise<string> {
+/**
+ * Abre `ruta` solo si ES (lstat) un archivo regular y el descriptor abierto es ese MISMO archivo (dev+ino): si entre la
+ * comprobación y la apertura alguien lo cambia por un enlace, una tubería u otro archivo, se rechaza (TOCTOU).
+ */
+async function abrirMismoArchivo(ruta: string): Promise<{ fh: FileHandle; size: number }> {
   const ls = await lstat(ruta);
-  if (!ls.isFile()) throw new ImportadorError("ruta_invalida", "Solo se pueden hashear archivos regulares (no enlaces, tuberías ni dispositivos).");
-  const total = ls.size;
+  if (!ls.isFile()) throw new ImportadorError("ruta_invalida", "Solo se pueden leer archivos regulares (no enlaces, tuberías ni dispositivos).");
+  const fh = await abrirArchivoRegular(ruta);
+  const st = await fh.stat().catch(async (e) => { await fh.close(); throw e; });
+  if (st.ino !== ls.ino || st.dev !== ls.dev) {
+    await fh.close();
+    throw new ImportadorError("ruta_invalida", "El archivo cambió mientras se abría; se rechaza por seguridad.");
+  }
+  return { fh, size: st.size };
+}
+
+export async function calcularSha256(ruta: string, onProgreso?: FnProgreso): Promise<string> {
+  const { fh, size: total } = await abrirMismoArchivo(ruta);
   const h = createHash("sha256");
   let leidos = 0;
-  for await (const trozo of createReadStream(ruta, { highWaterMark: 1024 * 1024 })) {
+  for await (const trozo of fh.createReadStream({ highWaterMark: 1024 * 1024, start: 0 })) {
     h.update(trozo as Buffer);
     leidos += (trozo as Buffer).length;
     onProgreso?.(leidos, total);
@@ -584,9 +599,10 @@ export async function applyImportPlan(plan: PlanImportacion, opciones: OpcionesA
         throw new ImportadorError("conflicto_destino", "Ya existe un archivo distinto en el destino; no se sobrescribe.");
       }
       tmp = `${a.destino}.${randomUUID()}.part`;
-      const total = (await stat(origenReal)).size;
+      const abierto = await abrirMismoArchivo(origenReal);
+      const total = abierto.size;
       let leidos = 0;
-      const origen = createReadStream(origenReal, { highWaterMark: 1024 * 1024 });
+      const origen = abierto.fh.createReadStream({ highWaterMark: 1024 * 1024, start: 0 });
       origen.on("data", (t) => {
         leidos += (t as Buffer).length;
         opciones.onProgreso?.(a, leidos, total);

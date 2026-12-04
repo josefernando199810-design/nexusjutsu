@@ -31,6 +31,9 @@ export type FetchLike = (url: string, init?: Record<string, unknown>) => Promise
   ok: boolean;
   status: number;
   json(): Promise<unknown>;
+  /** Opcionales (fetch nativo): si hubo redirección o la URL final no es loopback, la respuesta se descarta. */
+  redirected?: boolean;
+  url?: string;
 }>;
 
 export type TipoTarea = "video" | "imagen" | "generica";
@@ -91,40 +94,71 @@ function validarId(id: string): void {
 }
 
 /** Campos de ruta del servidor LightX2V que leen o escriben en disco (ver docs/lab/investigacion/LIGHTX2V.md: un
- *  save_result_path absoluto escribe en cualquier ruta; image_path lee cualquier archivo local). */
-const CAMPO_RUTA = /(^|_)(path|dir|file)$/i;
+ *  save_result_path absoluto escribe en cualquier ruta; image_path lee cualquier archivo local; lora_name se une a
+ *  --lora_dir). También plurales (image_paths) y campos *_name (archivo dentro de una carpeta del servidor). */
+const CAMPO_RUTA = /(^|_)(paths?|dirs?|files?|folders?|names?)$/i;
+const CAMPO_NOMBRE = /(^|_)names?$/i;
+/** Absoluta en Windows o POSIX: «C:\x», «C:/x», «\x», «/x», UNC «\\servidor\recurso», «\\?\», «//x». */
 const esAbsoluta = (r: string) => /^([a-z]:[\\/]|[\\/])/i.test(r);
+/** «C:foo» o «C:..\x»: relativa a la carpeta actual de OTRA unidad (Python os.path.join la trata como cambio de unidad). */
+const esRelativaAUnidad = (r: string) => /^[a-z]:(?![\\/])/i.test(r);
+const esUncODispositivo = (r: string) => /^[\\/]{2}/.test(r);
+/** «..» y variantes que Windows normaliza a «..» (puntos o espacios finales: «.. », «...»). */
+const segmentoPadre = (seg: string) => /^\.{2,}[\s.]*$/.test(seg);
 const dentroDe = (r: string, raiz: string) => {
   const norm = (x: string) => x.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
   return norm(r).startsWith(norm(raiz) + "/");
 };
-/** Rechaza rutas con «..» y rutas absolutas fuera de las raíces permitidas. */
+/** Rechaza rutas con «..», rutas relativas a unidad, UNC/dispositivo y rutas absolutas fuera de las raíces permitidas. */
 export function revisarRuta(valor: string, campo: string, raices: string[]): void {
   const v = valor.trim();
-  if (v.split(/[\\/]/).includes("..")) throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${campo}" contiene «..»: no se permiten rutas que salgan de la carpeta de trabajo.`);
+  if (v.includes("\0")) throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${campo}" contiene caracteres nulos.`);
+  if (v.split(/[\\/]/).some(segmentoPadre)) throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${campo}" contiene «..»: no se permiten rutas que salgan de la carpeta de trabajo.`);
+  if (esRelativaAUnidad(v)) throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${campo}" es una ruta relativa a una unidad («C:carpeta»); no está permitida.`);
+  if (esUncODispositivo(v)) throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${campo}" es una ruta de red o de dispositivo (\\\\servidor, \\\\?\\); no está permitida.`);
   if (esAbsoluta(v) && !raices.some((r) => dentroDe(v, r))) throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${campo}" es una ruta absoluta fuera de las carpetas permitidas para LightX2V.`);
 }
 
+const ESQUEMA_URL = /^[a-z][a-z0-9+.-]*:\/\//i;
+
 function revisarCuerpo(valor: unknown, ruta: string, raices: string[] = []): void {
   if (typeof valor === "string") {
-    const campo = ruta.split(".").pop() ?? ruta;
-    if (CAMPO_RUTA.test(campo.replace(/\[\d+\]$/, "")) && !/^https?:\/\//i.test(valor.trim())) revisarRuta(valor, ruta, raices);
-    if (/^https?:\/\//i.test(valor.trim())) {
-      let host = "";
+    const campo = (ruta.split(".").pop() ?? ruta).replace(/(\[\d+\])+$/, "");
+    const v = valor.trim();
+    if (ESQUEMA_URL.test(v)) {
+      let u: URL | null = null;
       try {
-        host = new URL(valor.trim()).hostname;
+        u = new URL(v);
       } catch {
         /* se rechaza abajo */
       }
-      if (!esHostLoopback(host)) {
+      if (!u || (u.protocol !== "http:" && u.protocol !== "https:")) {
+        throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${ruta}" usa un esquema de URL no permitido (solo http/https locales).`);
+      }
+      if (!esHostLoopback(u.hostname) || u.username || u.password) {
         throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${ruta}" apunta a una URL externa; el servidor podría descargar datos de fuera. Use una ruta local.`);
+      }
+      return;
+    }
+    // Rutas de red/dispositivo en CUALQUIER campo (también anidados con nombres no previstos).
+    if (esUncODispositivo(v)) revisarRuta(v, ruta, raices);
+    if (CAMPO_RUTA.test(campo)) {
+      revisarRuta(v, ruta, raices);
+      if (CAMPO_NOMBRE.test(campo) && (/[\\/]/.test(v) || /^[a-z]:/i.test(v))) {
+        throw new ErrorLightX2V("cuerpo-no-permitido", `El campo "${ruta}" debe ser solo un nombre de archivo, sin carpetas.`);
       }
     }
     return;
   }
   if (Array.isArray(valor)) valor.forEach((v, i) => revisarCuerpo(v, `${ruta}[${i}]`, raices));
   else if (valor && typeof valor === "object") {
-    for (const [k, v] of Object.entries(valor)) revisarCuerpo(v, ruta ? `${ruta}.${k}` : k, raices);
+    for (const [k, v] of Object.entries(valor)) {
+      revisarCuerpo(v, ruta ? `${ruta}.${k}` : k, raices);
+      // presigned_url en cualquier nivel: subiría resultados fuera del equipo.
+      if (k === "presigned_url" && typeof v === "string" && v !== "") {
+        throw new ErrorLightX2V("cuerpo-no-permitido", "No se admite presigned_url: subiría resultados fuera del equipo.");
+      }
+    }
   }
 }
 
@@ -139,15 +173,29 @@ export type OpcionesCliente = {
 
 /**
  * Argumentos de arranque seguros del servidor (python -m lightx2v.server …). El servidor escucha por defecto en 0.0.0.0
- * (puerto 8000) y abre métricas en 0.0.0.0:8001 sin autenticación: se fuerzan --host 127.0.0.1 y cola de 1.
- * Sin verificar: que --metric_port respete el host (en el código revisado las métricas se abren aparte; ver LIGHTX2V.md).
+ * (puerto 8000) y abre métricas en 0.0.0.0:8001 sin autenticación: se fuerzan --host 127.0.0.1 (al final) y cola de 1, el
+ * puerto de métricas se fija siempre (por defecto principal+1) y se rechazan valores que empiecen por «-».
+ * PENDIENTE (no se puede resolver con argumentos): según el código leído, las métricas usan
+ * prometheus_client.start_http_server(puerto) SIN dirección, es decir, TODAS las interfaces aunque se pase --host. Hasta
+ * verificarlo con el servidor real hay que bloquear ese puerto en el cortafuegos de Windows (entrada) o no exponer el equipo.
  */
 export function argumentosServidor(o: { modelCls: string; task: string; modelPath: string; configJson: string; port?: number; metricPort?: number; loraDir?: string }): string[] {
   const port = o.port ?? 8000;
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new ErrorLightX2V("host-no-permitido", "Puerto de LightX2V no válido.");
-  const args = ["-m", "lightx2v.server", "--model_cls", o.modelCls, "--task", o.task, "--model_path", o.modelPath, "--config_json", o.configJson, "--host", "127.0.0.1", "--port", String(port), "--max_queue_size", "1"];
-  if (o.metricPort !== undefined) args.push("--metric_port", String(o.metricPort));
+  const puertoValido = (p: number) => Number.isInteger(p) && p >= 1024 && p <= 65535;
+  if (!puertoValido(port)) throw new ErrorLightX2V("host-no-permitido", "Puerto de LightX2V no válido.");
+  // El puerto de métricas se fija SIEMPRE (si se omite, LightX2V abre 8001 en todas las interfaces sin que lo sepamos).
+  const metricPort = o.metricPort ?? port + 1;
+  if (!puertoValido(metricPort) || metricPort === port) throw new ErrorLightX2V("host-no-permitido", "Puerto de métricas de LightX2V no válido (debe ser distinto del principal).");
+  // Un valor que empiece por «-» se interpretaría como otra opción (p. ej. «--host=0.0.0.0»): se rechaza.
+  for (const [nombre, valor] of [["modelCls", o.modelCls], ["task", o.task], ["modelPath", o.modelPath], ["configJson", o.configJson], ["loraDir", o.loraDir ?? "x"]] as const) {
+    if (typeof valor !== "string" || valor.trim() === "" || valor.trimStart().startsWith("-") || valor.includes("\0")) {
+      throw new ErrorLightX2V("cuerpo-no-permitido", `Argumento de arranque de LightX2V no válido (${nombre}).`);
+    }
+  }
+  const args = ["-m", "lightx2v.server", "--model_cls", o.modelCls, "--task", o.task, "--model_path", o.modelPath, "--config_json", o.configJson, "--port", String(port), "--metric_port", String(metricPort), "--max_queue_size", "1"];
   if (o.loraDir) args.push("--lora_dir", o.loraDir);
+  // --host al final: si hubiera una opción repetida, argparse se queda con la última.
+  args.push("--host", "127.0.0.1");
   return args;
 }
 
@@ -195,6 +243,18 @@ export function crearClienteLightX2V(opciones: OpcionesCliente): ClienteLightX2V
         ctrl.signal.addEventListener("abort", () => rechazar(new Error("abortado")), { once: true });
       });
       const resp = await Promise.race([opciones.fetch(`${base}${ruta}`, init), espera]);
+      // Defensa adicional a redirect:"error" (un fetch inyectado podría seguir redirecciones igualmente).
+      let urlFinalLocal = true;
+      if (typeof resp.url === "string" && resp.url !== "") {
+        try {
+          urlFinalLocal = esHostLoopback(new URL(resp.url).hostname);
+        } catch {
+          urlFinalLocal = false;
+        }
+      }
+      if (resp.redirected === true || !urlFinalLocal) {
+        throw new ErrorLightX2V("host-no-permitido", "LightX2V respondió con una redirección; por seguridad no se siguen redirecciones.");
+      }
       if (!resp.ok) {
         throw new ErrorLightX2V("http", `LightX2V respondió con error HTTP ${resp.status} en ${metodo} ${ruta}.`);
       }

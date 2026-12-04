@@ -149,3 +149,17 @@ Hallazgos de una revisión independiente y su estado. Detalle técnico y pruebas
 una petición local (por eso, con cuentas, ninguna petición sin sesión es administración); un proceso local que falsifica
 también `X-Forwarded-Proto: https` puede repartir sus intentos (queda la bolsa común de 20 fallos); la cuota de
 almacenamiento se comprueba al empezar un trabajo, no mientras produce resultados.
+
+## Revisión independiente del laboratorio (2026-12-04)
+
+Módulos: `lib/lab/motores/lightx2v-cliente.ts`, `lib/lab/modelos/`, `lib/lab/importador/`, `lib/lab/recursos/`,
+`lib/lab/app/nucleo/{recursos,trabajos}.ts`, `lib/lab/app/ejecutores/calidad.ts`, `lib/lab/app/paginas/sistema.ts`,
+`lib/lab/app/servidor.ts`. 21 hallazgos corregidos con pruebas de regresión (`test/lab/seguridad-*.test.ts`); 14 de las
+pruebas fallan con el código anterior (comprobado). Detalle completo: ficha T3 de `docs/lab/RELEVO_NUBE.md`.
+
+| Pendiente | Motivo / propuesta |
+| --- | --- |
+| L8 Puerto de métricas de LightX2V escucha en todas las interfaces según su código | No se puede forzar por argumentos: regla de cortafuegos de Windows o verificar con el servidor real (PC) |
+| X2/X3 TOCTOU de carpetas de destino y de `extra_model_paths.yaml` | Requiere atacante local con escritura; bajo |
+| X4 URLs loopback permitidas en `image_path` de LightX2V | Decisión de diseño; propuesta: enviar imágenes en base64 |
+| Junctions NTFS y FIFO en Windows | Sin Windows en la nube; las pruebas de FIFO/enlaces se omiten allí |

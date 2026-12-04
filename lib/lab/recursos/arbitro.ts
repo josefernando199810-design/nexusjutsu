@@ -58,7 +58,8 @@ export class Arbitro {
   }
 
   estado() {
-    this.expirar();
+    // Si al consultar caduca alguna concesión, se sirve en el acto a quien espera (si no, seguiría bloqueado hasta otro tick()).
+    if (this.expirar() > 0) this.bombear();
     const cuenta = (c: ClaseTrabajo) => [...this.activas.values()].filter((a) => a.concesion.clase === c).length;
     return { pesadosActivos: cuenta("pesado") + this.preparando, ligerosActivos: cuenta("ligero"), enCola: this.cola.length, motorAnterior: this.motorAnterior };
   }

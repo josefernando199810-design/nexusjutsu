@@ -5,8 +5,7 @@
 // Por verificar: rendimiento con archivos de decenas de GB en discos Windows; coincidencia de AutoV2 con Civitai real
 // (convención: mayúsculas; se compara sin distinguir mayúsculas).
 import { createHash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { open } from "node:fs/promises";
+import { abrirArchivoRegular } from "../importador/rutas.ts";
 
 export type ProgresoHash = (bytesLeidos: number, bytesTotales: number) => void;
 
@@ -24,9 +23,10 @@ export async function sha256Archivo(
   if (signal?.aborted) throw new HashCancelado();
   const h = createHash("sha256");
   let total = 0;
-  const fh = await open(ruta, "r");
-  try { total = (await fh.stat()).size; } finally { await fh.close(); }
-  const stream = createReadStream(ruta, { highWaterMark: opciones.tamanoTrozo ?? 4 * 1024 * 1024 });
+  // Se lee del MISMO descriptor comprobado (archivo regular): sin carrera entre comprobar y leer, y sin colgarse en una tubería.
+  const fh = await abrirArchivoRegular(ruta);
+  try { total = (await fh.stat()).size; } catch (e) { await fh.close(); throw e; }
+  const stream = fh.createReadStream({ highWaterMark: opciones.tamanoTrozo ?? 4 * 1024 * 1024, start: 0 });
   let leidos = 0;
   try {
     for await (const trozo of stream) {
@@ -52,7 +52,7 @@ export type HashParcial = { huella: string; tamano: number; bytesPorExtremo: num
  * (aun así el prefijo "parcial:" recuerda que no es el SHA-256 completo).
  */
 export async function hashParcial(ruta: string, bytesPorExtremo: number = 4 * 1024 * 1024): Promise<HashParcial> {
-  const fh = await open(ruta, "r");
+  const fh = await abrirArchivoRegular(ruta);
   try {
     const { size } = await fh.stat();
     const h = createHash("sha256");

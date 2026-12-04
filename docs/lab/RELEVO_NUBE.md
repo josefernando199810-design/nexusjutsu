@@ -165,3 +165,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación.
 - **Commit:** `db7e37e` (rama WIP), integrado en `a8baa26`.
 - **Siguiente tarea exacta:** mostrar `etapas.json` en la ficha del resultado con aviso «plan, no ejecutado» (Prioridad 10); ejecutar etapas reales (Prioridad 4). Antes: integrar la auditoría de seguridad (Prioridad 1, en curso).
+
+### T3 · 2026-12-04 · Auditoría de seguridad independiente del laboratorio (Prioridad 1)
+- **Objetivo:** completar la revisión interrumpida y corregir con pruebas de regresión.
+- **Archivos creados:** `test/lab/seguridad-lightx2v.test.ts` (5), `test/lab/seguridad-modelos.test.ts` (4), `test/lab/seguridad-recursos.test.ts` (7), `test/lab/seguridad-paginas.test.ts` (2), `test/lab/seguridad-host.test.ts` (2). **Archivos modificados:** `lib/lab/motores/lightx2v-cliente.ts`, `lib/lab/importador/{rutas,safetensors,gguf,escanear}.ts`, `lib/lab/modelos/{cabeceras,hash,clasificar}.ts`, `lib/lab/recursos/{arbitro,monitor,recuperacion}.ts`, `lib/lab/app/nucleo/{recursos,trabajos}.ts`, `lib/lab/app/paginas/sistema.ts`, `lib/lab/app/ejecutores/calidad.ts`, `lib/lab/app/servidor.ts`, `docs/SEGURIDAD.md`.
+- **Funciones y responsabilidades:** cliente LightX2V: rechaza rutas «C:foo», UNC, «..» disfrazado, `file://`/`ftp://`, credenciales en URL, `*_name` con carpetas, `presigned_url` anidado, respuestas redirigidas fuera de loopback, opciones inyectadas en argumentos; fija `--host 127.0.0.1` al final y el puerto de métricas. `abrirArchivoRegular` (O_NONBLOCK + archivo regular sobre el descriptor) contra FIFO; límites de profundidad/tamaño en cabeceras; dev+ino contra TOCTOU. Árbitro sirve a quien espera al caducar; monitor y cola sin rechazos sin capturar; recuperación OOM corta al cancelar; guardián sin fuga de oyentes. `/recursos` y la carpeta de modelos solo para administración. Informe de calidad sin rutas internas. `hostPermitido()` + 421 contra DNS rebinding.
+- **Conexiones entre módulos:** sin cambios de conexión (correcciones internas).
+- **Dependencias:** ninguna nueva.
+- **Decisiones técnicas:** el detalle de GPU/procesos y última admisión es dato de administración (privacidad entre usuarios); loopback alternativo (127.1, 0x7f000001…) se normaliza y se acepta por ser loopback real; 0.0.0.0, [::], ::ffff:127.0.0.1, «localhost.» se rechazan.
+- **Errores encontrados:** 21 (ver `docs/SEGURIDAD.md` y el informe: L1–L7, M1–M4, R1–R4, T1–T2, P1–P2, C1, X1). **Soluciones aplicadas:** todas corregidas con prueba; aislamiento entre usuarios (ver/cancelar/reintentar/eliminar/descargar) y workflows no autorizados revisados: ya eran correctos.
+- **Pruebas:** `node --test --experimental-strip-types test/lab/*.test.ts` → 838/838 (con los módulos de los agentes en paralelo); `npm test` → 388/388 (incluye `tsc --noEmit`); 14 pruebas nuevas fallan con el código de HEAD (comprobado por el revisor).
+- **Limitaciones:** junctions NTFS y FIFO en Windows, servidor LightX2V real y `nvidia-smi` real no verificables aquí; carreras TOCTOU corregidas sin prueba determinista. Pendientes: L8, X2, X3, X4 (`docs/SEGURIDAD.md`).
+- **Estado real:** verificado mediante simulación (servidor HTTP real en 127.0.0.1, ffmpeg y FIFO reales en Linux; LightX2V y GPU simulados).
+- **Commit:** ver `git log --grep "auditoría de seguridad"`.
+- **Siguiente tarea exacta:** Prioridad 3: conectar `Arbitro` y `ejecutarConRecuperacion` en `lib/lab/app/nucleo/trabajos.ts`.

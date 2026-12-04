@@ -379,6 +379,7 @@ function calcularPrecision(e: EntradaClasificacion, nvfp4: boolean): Precision {
   }
   const total = Object.values(bytes).reduce((a, b) => a + b, 0);
   const orden = Object.entries(bytes).sort((a, b) => b[1] - a[1]);
+  if (!Number.isFinite(total)) return { dominante: null, etiqueta: "desconocida", confianza: "baja", bytesPorDtype: {}, evidencia: ["la cabecera declara tamaños de tensor imposibles"] };
   if (!orden.length || total === 0) return { dominante: null, etiqueta: "desconocida", confianza: "baja", bytesPorDtype: bytes, evidencia: ["sin tensores"] };
   const [dom, domBytes] = orden[0];
   const ev = [`${dom} ocupa ${Math.round((domBytes / total) * 100)}% de los bytes`];
@@ -404,6 +405,7 @@ function estimarParametros(e: EntradaClasificacion, nvfp4: boolean): ResultadoCl
     const n = numel(t.shape);
     total += nvfp4 && t.dtype === "U8" && t.shape.length >= 2 ? n * 2 : n;
   }
+  if (!Number.isFinite(total) || total > Number.MAX_SAFE_INTEGER) return { valor: null, confianza: "baja", nota: "La cabecera declara tamaños de tensor imposibles; no se estima." };
   if (nvfp4) return { valor: total, confianza: "baja", nota: "Estimación: los pesos U8 se cuentan x2 (4 bits empaquetados)." };
   if (e.formato === "gguf") return { valor: total, confianza: "media", nota: "Suma de elementos de los tensores GGUF." };
   return { valor: total, confianza: "alta", nota: "Suma de elementos de todos los tensores de la cabecera." };

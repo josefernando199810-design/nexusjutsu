@@ -67,7 +67,9 @@ export async function recuperarTrasOOM(historial: Attempt[], request: RetryReque
   const intervalo = deps.intervaloMs ?? 5000, maxEsperas = deps.maxEsperas ?? 6;
   let esperas = 0, snapshot = await deps.medir();
   while (!memoriaLista(snapshot, request, deps.umbral) && esperas < maxEsperas) {
+    if (deps.signal?.aborted) throw abortado(deps.signal);
     await deps.esperar(intervalo, deps.signal);
+    if (deps.signal?.aborted) throw abortado(deps.signal);
     esperas += 1; snapshot = await deps.medir();
   }
   const memoriaBajo = memoriaLista(snapshot, request, deps.umbral);
@@ -79,6 +81,11 @@ export async function recuperarTrasOOM(historial: Attempt[], request: RetryReque
   catch (error) { concesion.liberar(); throw error; }
   if (plan.action !== "retry") { concesion.liberar(); return { plan, concesion: null, esperas, memoriaBajo, notas }; }
   return { plan, concesion, esperas, memoriaBajo, notas };
+}
+
+function abortado(signal: AbortSignal): unknown {
+  if (signal.reason !== undefined) return signal.reason;
+  const e = new Error("La recuperación se canceló."); e.name = "AbortError"; return e;
 }
 
 export type ResultadoEjecucion<T> =

@@ -3,7 +3,7 @@
 // Usuarios (solo admin; invitado → 404 también en POST): alta, activar/desactivar, restablecer contraseña, baja con destino de
 //   lo privado (borrar|reasignar), migración de datos antiguos y auditoría general.
 // Recursos: estado real del motor, RAM/CPU del proceso (node:os), perfil activo, cola y disponibilidad por tipo; además
-//   reservas y última decisión del guardián de recursos (nucleo/recursos.ts), procesos externos en la GPU y el catálogo de
+//   (SOLO administración) reservas y última decisión del guardián de recursos (nucleo/recursos.ts), procesos externos en la GPU; y el catálogo de
 //   motores del Nexus AI Engine (lib/lab/motores/catalogo.ts) con su nivel de validación honesto.
 // La contraseña actual se comprueba con sesiones.verificarContrasena (sin crear sesión).
 import { cpus, freemem, loadavg, platform, totalmem } from "node:os";
@@ -44,7 +44,7 @@ async function paginaConfiguracion(c: Ctx): Promise<Respuesta> {
 <label>Dirección del chat local <input name="llmUrl" value="${esc(aj.llmUrl)}" required maxlength="100" inputmode="url"${dis}></label>
 <label>Modelo de chat (opcional) <input name="llmModelo" value="${esc(aj.llmModelo ?? "")}" maxlength="200"${dis}></label>
 <label>Perfil de recursos <select name="perfil"${dis}>${opciones}</select></label>
-<label>Carpeta de modelos (opcional) <input name="carpetaModelos" value="${esc(aj.carpetaModelos ?? "")}" maxlength="300"${dis}></label>
+${admin ? `<label>Carpeta de modelos (opcional) <input name="carpetaModelos" value="${esc(aj.carpetaModelos ?? "")}" maxlength="300"></label>` : ""}
 ${admin ? `<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Guardar ajustes</button></div>` : `<p class="nx-texto-2">Solo la administración puede cambiar estos ajustes.</p>`}</div>`;
   const perfiles = `<ul>${PERFILES.map((p) => { const d = describirPerfil(p); return `<li><strong>${esc(d.nombre)}</strong>${aj.perfil === p ? " " + insignia("Activo", "ok") : ""}<br><span class="nx-texto-2 nx-pequeno">${esc(d.texto)}</span></li>`; }).join("")}</ul>`;
   const comprobar = admin ? botonAccion(c.v, "/configuracion/comprobar", "Comprobar ahora") : "";
@@ -140,6 +140,9 @@ ${c.v.usuario!.rol === "admin" ? tarjeta("Recuperación al arrancar", informeArr
 async function tarjetaGuardian(c: Ctx): Promise<string> {
   const g = c.s.guardian;
   if (!g) return tarjeta("Protección de recursos", `<p class="nx-texto-2">El guardián de recursos está desactivado.</p>`);
+  // Solo administración: los procesos de la GPU (programas del dueño del equipo), la última decisión (trabajos de otras
+  // personas) y la medición (lanza nvidia-smi en cada visita) no se muestran ni se disparan para invitados.
+  if (!esAdmin(c)) return tarjeta("Protección de recursos", `<p class="nx-texto-2">Antes de cada trabajo la cola mide el equipo y espera (cancelable) si falta memoria, disco o la GPU está caliente; nunca baja la calidad en silencio.</p><p class="nx-texto-2 nx-pequeno">El detalle (procesos que usan la GPU, reservas y última decisión) solo lo ve la administración.</p>`);
   const inv = await g.medir().catch(() => null);
   const { reservas: r, ultima } = g.estado();
   const ext = inv?.procesosExternosGpu ?? [];

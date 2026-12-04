@@ -102,6 +102,12 @@ export function crearAplicacion(s: Servicios, opciones: { registro?: (m: string)
   function escuchar(puerto: number, host = "127.0.0.1"): Promise<Server> {
     if (!["127.0.0.1", "::1", "localhost"].includes(host)) throw new Error("El laboratorio solo escucha en este equipo (127.0.0.1).");
     const server = createServer((req, res) => {
+      // Protección contra DNS rebinding: una web externa que resuelva su dominio a 127.0.0.1 no puede usar la app
+      // (p. ej. crear la cuenta de administración en /bienvenida antes que el dueño). Solo Host loopback y este puerto.
+      const dir = server.address();
+      if (!hostPermitido(req.headers.host, typeof dir === "object" && dir ? dir.port : puerto)) {
+        res.statusCode = 421; res.setHeader("Content-Type", "text/plain; charset=utf-8"); res.end("Host no permitido: abre la aplicación en http://127.0.0.1"); return;
+      }
       const c = new AbortController();
       res.on("close", () => c.abort());
       atender(peticionDesdeNode(req, c.signal))
@@ -112,6 +118,13 @@ export function crearAplicacion(s: Servicios, opciones: { registro?: (m: string)
   }
 
   return { atender, escuchar, rutas: r.rutas };
+}
+
+/** Cabecera Host aceptada: solo 127.0.0.1, localhost o [::1] con el puerto en el que escucha el laboratorio. */
+export function hostPermitido(host: string | undefined, puerto: number): boolean {
+  if (typeof host !== "string" || host.length > 64) return false;
+  const h = host.trim().toLowerCase();
+  return ["127.0.0.1", "localhost", "[::1]"].some((n) => h === `${n}:${puerto}` || (puerto === 80 && h === n));
 }
 
 export const cookieSesion = (token: string) => cookie(COOKIE_SESION, token, { maxAge: Math.floor(DURACION_SESION_MS / 1000) });
