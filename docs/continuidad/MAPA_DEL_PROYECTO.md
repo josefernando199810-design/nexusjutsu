@@ -17,7 +17,7 @@ con su ruta exacta.
 | --- | --- | --- |
 | Commits | 50 en `main` (`git log --oneline main \| wc -l`), más los de continuidad en la rama de sesión | 93 (declarado por el usuario, sin verificar) |
 | Pantallas | 1 aplicación con pestañas/modos (ver §2) | 17 (declarado, sin verificar) |
-| Pruebas | 155 llamadas `test(` en 13 archivos (`grep -c`), más `tsc --noEmit` | 779 (declarado, sin verificar) |
+| Pruebas | 131 pruebas en 13 archivos, todas en verde (`npm test` → `# tests 131`, `# pass 131`), más `tsc --noEmit` | 779 (declarado, sin verificar) |
 | Origen | Openjutsu (D3voz), último commit heredado `7fe118b` | Sesión anterior de Nexusjutsu |
 
 ## 1. Arquitectura

@@ -28,6 +28,10 @@ Las secciones 1–4 se **reescriben** en cada relevo (estado vivo). La sección 
 - Causa probable de la pérdida anterior: el `.gitignore` heredado excluía `CLAUDE.md` y
   `AGENTS.md`, así que la documentación de continuidad nunca llegaba a git. **Corregido.**
 - Las sesiones en la nube son efímeras: lo que no se sube con `git push` se pierde.
+- `npm run build` compila y genera todas las rutas pero termina con código 1 por el aviso
+  de vulnerabilidad de Next.js 16.4.2 (consulta al registro de npm). Ocurre igual en el
+  commit heredado `7fe118b`; no es de esta fase. Revisar al retomar el desarrollo (CI lo
+  marcará en rojo).
 
 ## 4. Decisiones pendientes
 
@@ -47,4 +51,13 @@ Las secciones 1–4 se **reescriben** en cada relevo (estado vivo). La sección 
 - **Evidencia:** `node scripts/continuidad/verificar.mjs` sin errores; `npm test` y
   `npm run build` ejecutados (ver informe de la sesión).
 - **No verificado:** contenido del laboratorio (sin ZIP).
+- **Siguiente:** recuperación del ZIP según protocolo.
+
+### 2026-12-04 · session_01FUpGGhSkAnKqtjV7rikVBa · Fase CONTINUIDAD (verificación)
+- **Evidencia de la entrada anterior:** `verificar.mjs` OK; en prueba negativa detecta
+  fecha que retrocede, entrada de bitácora alterada y archivo sin mapear. `npm test`:
+  131/131 en verde. `npm run build`: compila todas las rutas pero sale con código 1, igual
+  que en el commit heredado `7fe118b` (registrado en §3). `comparar-zip.mjs` probado con un
+  directorio falso: clasifica archivos, compara fechas de cabecera y avisa de symlinks.
+- **Corrección:** el mapa decía 155 pruebas (conteo por grep); la cifra verificada es 131.
 - **Siguiente:** recuperación del ZIP según protocolo.
