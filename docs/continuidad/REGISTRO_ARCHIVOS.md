@@ -283,6 +283,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/workflows-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/workflows-820.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
+| `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
 | `docs/lab/diseno/captura-1440.png` | Imagen / recurso gráfico |
 | `docs/lab/diseno/captura-390.png` | Imagen / recurso gráfico |
@@ -749,6 +750,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/compartir-biblioteca.test.ts` | Pruebas SIMULADAS (almacenes en memoria) del servicio de biblioteca compartida (Fase 14b): flujos, fugas y cortes de persistencia. |
 | `test/lab/compartir-permisos.test.ts` | Archivo de ts |
 | `test/lab/continuidad.test.ts` | Pruebas de continuidad entre fragmentos: unitarias puras (simuladas) y REALES con ffmpeg en CPU sobre vídeos sintéticos (testsrc2 + salto de brillo artificial). NO prueban calidad con modelos reales. |
+| `test/lab/controles-conectados.test.ts` | Auditoría automática de controles: cada <form action>, <a href> interno y data-turno de TODAS las pantallas del menú |
 | `test/lab/diseno-navegador.test.ts` | Verificación REAL en navegador (Chromium con Playwright) de la demo del nuevo diseño. Si Playwright o Chromium no están disponibles (p. ej. en el PC), la prueba se OMITE y lo dice; no se da por buena. |
 | `test/lab/diseno.test.ts` | Pruebas del nuevo diseño: renderizado en servidor (react-dom/server) y reductores puros. Datos de ejemplo. |
 | `test/lab/edicion-genjutsu-control.test.ts` | Archivo de ts |
@@ -800,6 +802,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
 | `test/lab/prompts-asistente.test.ts` | Pruebas del turno completo del asistente de prompts. SIMULADAS: el "modelo" es un guion o un servidor HTTP local de prueba que habla el protocolo SSE de OpenAI (node:http en 127.0.0.1). No hay ningún modelo de lenguaje r |
 | `test/lab/prompts.test.ts` | Pruebas SIMULADAS (dobles explícitos: fetch falso, almacén en memoria). No tocan modelos reales. |
+| `test/lab/pruebas-pc.test.ts` | Pruebas del sistema de pruebas locales del PC. Salidas de nvidia-smi / PowerShell de EJEMPLO (inyectadas): simulado. |
 | `test/lab/recursos-admision.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/admision.ts (equipos y cifras inventados; no miden GPU ni Windows reales). |
 | `test/lab/recursos-arbitro.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/arbitro.ts (reloj y motores inventados; sin temporizadores reales ni procesos). |
 | `test/lab/recursos-hardware.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/hardware.ts (salidas de nvidia-smi y valores inventados; no miden GPU ni Windows reales). |
