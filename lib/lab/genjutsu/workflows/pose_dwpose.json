@@ -1,0 +1,49 @@
+{
+ "1": {
+  "class_type": "VHS_LoadVideo",
+  "inputs": {
+   "video": "{{video}}",
+   "force_rate": 0,
+   "custom_width": 0,
+   "custom_height": 0,
+   "frame_load_cap": 0,
+   "skip_first_frames": 0,
+   "select_every_nth": 1
+  }
+ },
+ "2": {
+  "class_type": "DWPreprocessor",
+  "inputs": {
+   "image": [
+    "1",
+    0
+   ],
+   "detect_hand": "enable",
+   "detect_body": "enable",
+   "detect_face": "enable",
+   "resolution": "{{resolucion}}",
+   "bbox_detector": "yolox_l.onnx",
+   "pose_estimator": "dw-ll_ucoco_384.onnx",
+   "scale_stick_for_xinsr_cn": "disable"
+  }
+ },
+ "3": {
+  "class_type": "VHS_VideoCombine",
+  "inputs": {
+   "images": [
+    "2",
+    0
+   ],
+   "frame_rate": "{{fps}}",
+   "loop_count": 0,
+   "filename_prefix": "nexus-lab/{{prefijo}}",
+   "format": "video/h264-mp4",
+   "pingpong": false,
+   "save_output": true,
+   "pix_fmt": "yuv420p",
+   "crf": 12,
+   "save_metadata": false,
+   "trim_to_audio": false
+  }
+ }
+}

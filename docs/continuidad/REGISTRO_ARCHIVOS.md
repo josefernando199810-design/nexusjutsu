@@ -355,6 +355,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/diseno/captura-390.png` | Imagen / recurso gráfico |
 | `docs/lab/diseno/demo.html` | Archivo de html |
 | `docs/lab/diseno/generar-demo.ts` | Regenera docs/lab/diseno/demo.html desde los componentes del laboratorio. Uso: node --experimental-strip-types docs/lab/diseno/generar-demo.ts |
+| `docs/lab/genjutsu/ETAPAS_IMPLEMENTACION.md` | GENJUTSU Control · implementación de las 16 etapas |
 | `docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md` | Documento: Instrucciones para Claude, Codex u otra IA — recuperar, reconstruir y continuar Nexusjutsu |
 | `docs/lab/integracion/INTEGRACION_CODEX.md` | Integración del laboratorio en la aplicación definitiva — instrucciones exactas para Codex (PC Windows) |
 | `docs/lab/investigacion/ASISTENTE_LOCAL.md` | Documento: Asistente local (español + imágenes + planes JSON) — comparación |
@@ -680,10 +681,13 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/edicion/regiones.ts` | Fase 10 (prioridad 6) — Regiones independientes: cada región numerada lleva su propio prompt, prompt negativo, fuerza, referencias con papel (identidad/estilo/objeto), ventana temporal y máscara por fotogramas clave. Val |
 | `lib/lab/edicion/video.ts` | Fase 10 — Edición de vídeo por regiones numeradas: contratos, validación y planificador PURO. Depende al integrarse de: lib/lab/video/fragmentos.ts (ejecución por segmentos), lib/lab/etapas/manifiesto.ts (intermedios), m |
 | `lib/lab/etapas/cola.ts` | Orden de la cola tras un reinicio: función pura. Ordena los encolados por queuedAt y luego id, y separa los que estaban en ejecución para reconciliarlos con el motor (ver planResume). Ignora los terminados. Al integrarse |
+| `lib/lab/etapas/comfy-ejecucion.ts` | Núcleo común de los manejadores de ComfyUI de GENJUTSU (etapas 2, 3, 4, 12, 14, 15 y el motor de fragmentos de la 10). |
 | `lib/lab/etapas/ejecutar.ts` | Ejecutor de etapas con manifiesto (Prioridad 4): recorre un plan de etapas (p. ej. las 16 de GENJUTSU) de verdad. |
 | `lib/lab/etapas/fragmentos-contrato.ts` | Contratos tipados y validados de las etapas 10 «fragmentos» y 11 «continuidad» de GENJUTSU. |
+| `lib/lab/etapas/manejadores-comfy.ts` | Manejadores de las etapas de GENJUTSU que usan ComfyUI y/o preparan sus entradas con ffmpeg real: |
 | `lib/lab/etapas/manejadores-ffmpeg.ts` | Manejadores REALES (ffmpeg/ffprobe) de las etapas de GENJUTSU que no necesitan GPU: 1 análisis de escena, 6 audio y 16 exportación. |
 | `lib/lab/etapas/manejadores-fragmentos.ts` | Manejadores REALES de las etapas 10 «fragmentos» y 11 «continuidad» de GENJUTSU (lo que no necesita GPU es ffmpeg real). |
+| `lib/lab/etapas/manejadores-instrucciones.ts` | Manejador REAL de la etapa 7 «instrucciones» de GENJUTSU (CPU, sin GPU ni asistente: texto determinista). |
 | `lib/lab/etapas/manifiesto.ts` | Manifiesto de intermedios de un trabajo por etapas (Fase 5.4). Qué hace: describe cada intermedio (etapa, parámetros canónicos, dependencias, archivos con sha256, estado), escribe el manifiesto y los archivos de forma at |
 | `lib/lab/etapas/prompts-aux.ts` | Recuperación de prompts auxiliares (traducción/expansión de prompt, descripción de imagen) como intermedios de texto. Clave = sha256(tipo + modelo + sha256(prompt de entrada)). Si el archivo existe y su hash coincide se |
 | `lib/lab/etapas/reanudar.ts` | Reanudación de trabajos por etapas (Fase 5.4). Qué hace: dado el plan común y el manifiesto, decide por etapa reusar / repetir / esperar / recoger salidas. Solo propaga la invalidación hacia las dependientes; nunca repit |
@@ -692,11 +696,25 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/genjutsu/anatomia/plan-etapas.ts` | Genjutsu Control · anatomía: qué cambia en el plan de 16 etapas según la anatomía del sustituto. |
 | `lib/lab/genjutsu/anatomia/topologias.ts` | Genjutsu Control · anatomía: topologías de AVE, SERPENTIFORME y OTRO como datos. |
 | `lib/lab/genjutsu/anatomia/transferencia.ts` | Genjutsu Control · anatomía: reglas de transferencia entre estructuras corporales. |
+| `lib/lab/genjutsu/control-pose.ts` | Genjutsu Control · qué control de movimiento se usa por personaje (puro). |
 | `lib/lab/genjutsu/esqueletos.ts` | Genjutsu Control: topologías de esqueleto y transferencia de movimiento (exacta vs adaptada). Qué hace: describe tres topologías (humano COCO-17, humano DWPose-133 de cuerpo completo y cuadrúpedo genérico de 17 puntos ti |
 | `lib/lab/genjutsu/etapas.ts` | Genjutsu Control: grafo de 16 etapas de producción, claves de idempotencia e invalidación selectiva. Qué hace: define las 16 etapas (1 análisis de escena ... 16 exportación) para las dos herramientas ("video_con_referenc |
 | `lib/lab/genjutsu/personajes.ts` | Genjutsu Control: modelo de datos multipersonaje (origen -> destino). Qué hace: define los personajes del vídeo de origen (pista, intervalos visibles, ocluido, cajas/máscaras por fotograma como REFERENCIAS a archivos, nu |
 | `lib/lab/genjutsu/plan-largo.ts` | Genjutsu Control: plan para vídeos largos (hasta 5 minutos). Qué hace: construye sobre lib/lab/largos/escenas.ts (planLongVideo: fragmentación adaptativa a cortes de escena, regla 4k+1 y solapamiento solo dentro de una m |
+| `lib/lab/genjutsu/poses.ts` | Genjutsu Control · CPU de la pose: lectura del JSON de DWPose/AnimalPose, asignación persona -> personaje, transferencia y dibujo. |
 | `lib/lab/genjutsu/seguimiento.ts` | Genjutsu Control: seguimiento de personajes (asociación de pistas entre fotogramas). Qué hace: a partir de detecciones por fotograma (caja + embedding de apariencia opcional + confianza) mantiene pistas con identidad est |
+| `lib/lab/genjutsu/workflows/flujo_unimatch.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/fragmento_vace.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/index.ts` | Genjutsu Control · plantillas de workflows (formato API de ComfyUI) y su validación contra /object_info. |
+| `lib/lab/genjutsu/workflows/interpolacion_rife.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/manifiesto.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/nodos.ts` | Genjutsu Control · nodos de ComfyUI VERIFICADOS en su código fuente oficial (2026-12-04). |
+| `lib/lab/genjutsu/workflows/pose_animalpose.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/pose_dwpose.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/profundidad_depthanything.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/restauracion_seedvr2.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/seguimiento_sam2.json` | Datos/configuración JSON |
+| `lib/lab/genjutsu/workflows/sincronia_latentsync.json` | Datos/configuración JSON |
 | `lib/lab/importador/clasificar.ts` | Importador de modelos (Fase 6.1-6.2): clasificación por metadatos y patrones de claves de tensores. No se basa solo en el nombre del archivo. Cada resultado lleva nivel de confianza y los motivos que lo justifican; ante |
 | `lib/lab/importador/errores.ts` | Importador de modelos (Fase 6.1-6.3): error común. Integración: ninguna dependencia; puede sustituirse por el sistema de errores de Codex. Sin verificar: uso desde la API/UI real (los mensajes están pensados para mostrar |
 | `lib/lab/importador/escanear.ts` | Importador de modelos (Fase 6.3): escaneo de carpetas, detección de bibliotecas ComfyUI/Pinokio, hash SHA-256 en streaming, deduplicación, plan de importación y aplicación segura del plan. - El escaneo no sale de las raí |
@@ -756,6 +774,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motores/adaptadores/comfyui.ts` | Adaptador de ComfyUI (y de RIFE / FILM / SeedVR2 como pasos de ComfyUI) para la canalización. |
 | `lib/lab/motores/adaptadores/comun.ts` | Utilidades comunes de los adaptadores de motores (lib/lab/motores/adaptadores/). |
 | `lib/lab/motores/adaptadores/ffmpeg.ts` | Adaptador REAL de ffmpeg para la canalización (lib/lab/motores/canalizacion.ts). |
+| `lib/lab/motores/adaptadores/fragmento-comfy.ts` | Motor de la etapa 10 «fragmentos» de GENJUTSU con ComfyUI: plantilla `fragmento` (Wan 2.1 VACE con nodos del núcleo) + ffmpeg real. |
 | `lib/lab/motores/adaptadores/fragmentos.ts` | Adaptador «motor de fragmentos»: conecta cualquier EjecutorMotor de la canalización (ComfyUI, LightX2V…) con la etapa 10 de GENJUTSU. |
 | `lib/lab/motores/adaptadores/index.ts` | Punto de ensamblaje de los adaptadores de motores (lib/lab/motores/adaptadores/). |
 | `lib/lab/motores/adaptadores/lightx2v.ts` | Adaptador de LightX2V para la canalización (usa el cliente ya endurecido: lib/lab/motores/lightx2v-cliente.ts, sin tocarlo). |
@@ -1065,6 +1084,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/fixtures/buscador/LEEME.md` | Fixtures del buscador (contratos de API) |
 | `test/lab/fixtures/object-info/comfyui-d57b9d0-imagen.json` | Datos/configuración JSON |
 | `test/lab/genjutsu-esqueletos.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/esqueletos.ts (puro; sin modelos de pose). |
+| `test/lab/genjutsu-etapas-gpu.test.ts` | Etapas de GENJUTSU con ComfyUI (Bloque G): las 16 etapas de punta a punta contra un ComfyUI FALSO con ffmpeg REAL. |
 | `test/lab/genjutsu-etapas.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/etapas.ts (grafo de 16 etapas, claves e invalidación). No se ejecuta ningún motor. |
 | `test/lab/genjutsu-personajes.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/personajes.ts (sin vídeo ni modelos). |
 | `test/lab/genjutsu-plan-largo.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/plan-largo.ts: aritmética de planificación y estado; no se genera vídeo. |
@@ -1105,6 +1125,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/multidisco.test.ts` | Pruebas del almacenamiento MULTIDISCO (lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base}.ts). |
 | `test/lab/panel-recursos-navegador.test.ts` | Panel /recursos en Chromium REAL (Playwright preinstalado; si no está, se OMITE y lo dice): PC (1440) y teléfono (390×844) sin |
 | `test/lab/panel-recursos.test.ts` | Panel /recursos y sección de recursos de /configuracion por HTTP REAL (servicios reales sobre carpeta temporal, servidor en |
+| `test/lab/pc/genjutsu-real.test.ts` | Prueba REAL de las etapas de GENJUTSU con ComfyUI (PC con GPU, Windows; la ejecuta Codex). SOLO corre si NX_COMFY_URL está definida |
 | `test/lab/perfiles-hardware.test.ts` | Pruebas del perfil del hardware real (perfiles.ts: perfilHardware / resolverConPerfilHardware / proyeccionAmpliacion) con |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |

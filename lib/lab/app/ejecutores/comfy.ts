@@ -25,6 +25,11 @@ export type OpcionesComfy = {
   intento?: number;
   /** Recibe el informe de lo aplicado / no aplicado de la estrategia (para dejarlo en la salida del trabajo). */
   informeEstrategia?: (informe: InformeEstrategia) => void;
+  /**
+   * Salidas NO archivo de los nodos (el `ui` de /history: p. ej. `openpose_json` de DWPreprocessor/AnimalPosePreprocessor, verificado en
+   * Fannovel16/comfyui_controlnet_aux node_wrappers/dwpose.py). Se llama con `{ idNodo: { clave: valor } }` solo si ComfyUI terminó bien.
+   */
+  datosUi?: (nodos: Record<string, Record<string, unknown>>) => void;
 };
 /**
  * Multidisco: gancho (global del proceso, lo fija servicios.ts) que reclasifica un error de ejecución cuando viene de una unidad
@@ -493,6 +498,11 @@ export function clienteComfy(url: string, f: typeof fetch = fetch, ajustes: Ajus
           if (!rv.ok) throw new Error(`No se pudo descargar «${ref.filename}» de ComfyUI (${rv.status}).`);
           const datos = await leerLimitado(rv, maxSalida);
           salidas.push({ nombre: ref.filename, mime: mimePorExtension(ref.filename), datos });
+        }
+        if (opciones.datosUi && esObjeto(entrada.outputs)) {
+          const ui: Record<string, Record<string, unknown>> = {};
+          for (const [nodo, v] of Object.entries(entrada.outputs)) if (esObjeto(v)) ui[nodo] = v;
+          opciones.datosUi(ui);
         }
         progreso(1, "Completado");
         return salidas;

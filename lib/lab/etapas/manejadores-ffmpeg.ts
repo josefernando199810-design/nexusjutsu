@@ -5,7 +5,8 @@
 // usefulFrames, overlapFrames, continuesScene, transicion) con color, audio, fps, resolución y transiciones; si no hay `fragmentos.json`
 // normaliza el único vídeo de su dependencia (p. ej. el de sincronía labial, que sustituye a los fragmentos). Deja `union.mp4` y `union.json` (todo lo medido). La 16 exporta a partir de la 13 (su dependencia
 // de vídeo es la etapa previa del plan) y no vuelve a tocar fps ni resolución.
-// No cubre (siguen «bloqueadas» sin motor): 2-5, 7-12, 14, 15 (ComfyUI/GPU/texto). Las etapas 10 «fragmentos» (motor inyectado) y 11 «continuidad» (ffmpeg) están en manejadores-fragmentos.ts, que escribe el fragmentos.json que lee la 13.
+// No cubre: las demás etapas. 2-5, 8, 9, 12, 14 y 15 están en manejadores-comfy.ts (ComfyUI + ffmpeg), la 7 en manejadores-instrucciones.ts, y la 10 «fragmentos» (motor inyectado:
+// motores/adaptadores/fragmento-comfy.ts) y la 11 «continuidad» (ffmpeg) en manejadores-fragmentos.ts, que escribe el fragmentos.json que lee la 13.
 // Sin verificar: Windows; vídeos largos (solo clips sintéticos en pruebas).
 import { readFile, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";

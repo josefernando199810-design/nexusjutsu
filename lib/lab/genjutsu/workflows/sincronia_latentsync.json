@@ -1,0 +1,55 @@
+{
+ "1": {
+  "class_type": "VHS_LoadVideo",
+  "inputs": {
+   "video": "{{video}}",
+   "force_rate": 0,
+   "custom_width": 0,
+   "custom_height": 0,
+   "frame_load_cap": 0,
+   "skip_first_frames": 0,
+   "select_every_nth": 1
+  }
+ },
+ "2": {
+  "class_type": "LoadAudio",
+  "inputs": {
+   "audio": "{{audio}}"
+  }
+ },
+ "3": {
+  "class_type": "LatentSyncNode",
+  "inputs": {
+   "images": [
+    "1",
+    0
+   ],
+   "audio": [
+    "2",
+    0
+   ],
+   "seed": "{{semilla}}",
+   "lips_expression": "{{labios}}",
+   "inference_steps": "{{pasos}}"
+  }
+ },
+ "4": {
+  "class_type": "VHS_VideoCombine",
+  "inputs": {
+   "images": [
+    "3",
+    0
+   ],
+   "frame_rate": "{{fps}}",
+   "loop_count": 0,
+   "filename_prefix": "nexus-lab/{{prefijo}}",
+   "format": "video/h264-mp4",
+   "pingpong": false,
+   "save_output": true,
+   "pix_fmt": "yuv420p",
+   "crf": 12,
+   "save_metadata": false,
+   "trim_to_audio": false
+  }
+ }
+}

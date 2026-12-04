@@ -12,9 +12,11 @@ import { basename, dirname, join } from "node:path";
 import type { ArchivoSalida, Ejecutor, TrabajoFila } from "../nucleo/trabajos.ts";
 import type { MemoryStrategy } from "../../recursos/perfiles.ts";
 import type { ContextoEjecutores } from "./index.ts";
-import { clienteComfy, conEstrategia, escribirInformeEstrategia, type InformeEstrategia, type OpcionesComfy } from "./comfy.ts";
+import { clienteComfy, conEstrategia, escribirInformeEstrategia, liberarComfy, objectInfo, type InformeEstrategia, type OpcionesComfy } from "./comfy.ts";
 import { informeCalidadVideo } from "./calidad.ts";
-import { ejecutarEtapasGenjutsu, planEtapasGenjutsu, registrarErrorEtapas } from "./genjutsu-etapas.ts";
+import { ejecutarEtapasGenjutsu, planEtapasGenjutsu, registrarErrorEtapas, type ComfyEtapas } from "./genjutsu-etapas.ts";
+import { crearMotorFragmentosComfy } from "../../motores/adaptadores/fragmento-comfy.ts";
+import type { MotorFragmentos } from "../../etapas/fragmentos-contrato.ts";
 import { rellenarPlantilla, sinPlantilla, type HerramientaPlantilla, type Valores } from "./plantillas.ts";
 import { masksAtTime } from "../../edicion/regiones.ts";
 import { union } from "../../edicion/mascaras.ts";
@@ -577,9 +579,10 @@ async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortS
     extra.push(await planEtapasGenjutsu(x.dir, t, tool, medios));
     // Las etapas son información/artefactos ADICIONALES: las de ffmpeg (1, 6, 16) se ejecutan de verdad; las que necesitan GPU quedan
     // «bloqueada» (no se simulan) y eso NO hace fallar el trabajo, que ya ejecutó su plantilla de ComfyUI. Reanuda con manifiesto.json.
-    x.progreso(0.99, "Ejecutando las etapas de GENJUTSU que no necesitan GPU");
+    x.progreso(0.99, "Ejecutando las etapas de GENJUTSU");
     try {
-      const r = await ejecutarEtapasGenjutsu(x.dir, t, tool, medios, { video: tramo, senal: x.senal, continuarIndependientes: true });
+      const conexion = await comfyParaEtapas(t, c, x, tool, obj(t.parametros).peticion);
+      const r = await ejecutarEtapasGenjutsu(x.dir, t, tool, medios, { video: tramo, senal: x.senal, continuarIndependientes: true, comfy: conexion.comfy, motorFragmentos: conexion.motorFragmentos });
       extra.push(...r.salidas);
     } catch (e) {
       if (x.senal.aborted) throw new Error("cancelado");
@@ -590,6 +593,37 @@ async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortS
   }
   x.progreso(1, "Terminado");
   return [await resumenSalida(x.dir, "salida.mp4", video.mime), await resumenSalida(x.dir, "plantilla.json", "application/json"), calidad.salida, ...extra, ...(await memoria.salidas(x.dir))];
+}
+
+/**
+ * ComfyUI para las etapas de GENJUTSU (2, 3, 4, 10, 12, 14, 15): el MISMO cliente que el resto de la aplicación (`clienteComfy`), el /object_info
+ * real para validar cada grafo, POST /free entre etapas pesadas y la estrategia de memoria vigente. Devuelve también el motor de la etapa 10
+ * (Wan VACE vía ComfyUI). Sin ComfyUI en marcha las etapas quedan «bloqueada: No hay motor disponible» (se comprueba al ejecutar cada una).
+ * Las rutas de referencia salen de la carpeta de subidas del usuario (por dueño) y los puntos iniciales de `peticion.puntos` (0..1 por identidad).
+ */
+async function comfyParaEtapas(t: TrabajoFila, c: ContextoEjecutores, x: { dir: string } & ConEstrategia, tool: "video_con_referencia" | "intercambio_movimiento", peticion: unknown): Promise<{ comfy: ComfyEtapas; motorFragmentos: MotorFragmentos }> {
+  const url = (await c.ajustes()).comfyUrl;
+  const cliente = clienteComfy(url);
+  const info = (senal?: AbortSignal) => objectInfo(url, undefined, fetch, senal);
+  const liberar = () => liberarComfy(url);
+  const estrategia = () => (x.estrategia ? { estrategia: x.estrategia, ...(x.intento ? { intento: x.intento } : {}) } : undefined);
+  const q = obj(peticion);
+  const rutasReferencia: Record<string, string[]> = {};
+  if (tool === "intercambio_movimiento") {
+    for (const a of Array.isArray(q.assignments) ? q.assignments : []) { const o = obj(a); rutasReferencia[id(o.identityId, "La identidad")] = [await c.rutaSubida(t.ownerId, id(o.referenceId, "La referencia"))]; }
+  } else {
+    rutasReferencia.video = await Promise.all((Array.isArray(q.referenceIds) ? q.referenceIds : []).slice(0, 16).map((r) => c.rutaSubida(t.ownerId, id(r, "La referencia"))));
+  }
+  const semillas: Record<string, Array<{ x: number; y: number }>> = {};
+  if (q.puntos !== undefined) {
+    const pts = obj(q.puntos);
+    for (const [k, v] of Object.entries(pts)) {
+      if (!ID.test(k) || !Array.isArray(v) || v.length === 0 || v.length > 8) throw new Error("Los puntos iniciales de los personajes no son válidos (de 1 a 8 puntos por identidad).");
+      semillas[k] = v.map((p) => { const o = obj(p); return { x: num(o.x, "La coordenada x del punto inicial", 0, 1), y: num(o.y, "La coordenada y del punto inicial", 0, 1) }; });
+    }
+  }
+  const comfy: ComfyEtapas = { cliente, objectInfo: info, liberar, estrategia, rutasReferencia, semillas };
+  return { comfy, motorFragmentos: crearMotorFragmentosComfy({ cliente, objectInfo: info, liberar, estrategia, dir: x.dir }) };
 }
 
 /** Referencias (imágenes subidas) de una petición GENJUTSU → {{ref1}}… */

@@ -169,13 +169,17 @@ export function construirPlanDetallado(herramienta: Herramienta, o: OpcionesGenj
   const asignaciones = [...o.asignaciones].sort((x, y) => (x.origenId < y.origenId ? -1 : 1)).map((a) => ({ origenId: a.origenId, destinoId: a.destinoId, referencias: [...a.referencias], anatomia: a.anatomia, estilo: a.estilo ?? "", antropomorfo: a.antropomorfo === true }));
   const modelo = o.modelo ?? { nombre: "sin-definir", version: "0" };
   const preservar = o.preservar ?? { movimiento: true, labios: true, audio: true, camara: true };
+  const cuadrupedos = asignaciones.filter((a) => a.anatomia === "cuadrupedo").map((a) => ({ origenId: a.origenId, destinoId: a.destinoId }));
   const quiereLabios = o.tieneLabios && o.tieneAudio && o.sincroniaLabial !== false;
 
   const params: Record<string, unknown> = {
     analisis_escena: { videoId: o.videoId, duracionSeg: o.duracionSeg, fps: o.fps, umbralEscena: 0.3 },
     seguimiento_personajes: { maxOclusion: o.maxOclusion ?? 30, personajes: asignaciones.length },
     // Anatomías sin esqueleto humano (ave, serpentiforme, otro): detector declarado por destino (sin verificar).
-    extraccion_pose: detectores.length ? { topologia: topo, detectores: detectores.sort((x, y) => (String(x.origenId) < String(y.origenId) ? -1 : 1)) } : { topologia: topo },
+    // Un destino cuadrúpedo cambia el esqueleto que se dibuja (AP-10K de destino): entra en los parámetros SOLO si existe, para que cambiar
+    // la anatomía repita la pose sin alterar la clave de los planes sin cuadrúpedos.
+    extraccion_pose: { topologia: topo, ...(detectores.length ? { detectores: detectores.sort((x, y) => (String(x.origenId) < String(y.origenId) ? -1 : 1)) } : {}),
+      ...(cuadrupedos.length ? { cuadrupedos } : {}) },
     profundidad_camara: { profundidad: true, camara: preservar.camara },
     mascaras: { personajes: asignaciones.length },
     audio: { videoId: o.videoId, audioId: o.audioId ?? "", tieneAudio: o.tieneAudio },

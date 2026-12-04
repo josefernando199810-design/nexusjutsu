@@ -1,0 +1,653 @@
+{
+ "version": 1,
+ "actualizado": "2026-12-04",
+ "nota": "Plantillas de workflows de GENJUTSU en formato API de ComfyUI (marcadores {{x}}). Los nodos están verificados en el código oficial (ver nodos.ts); los nombres de modelos son «a confirmar en el PC».",
+ "workflows": [
+  {
+   "id": "seguimiento_sam2",
+   "version": "1.0.0",
+   "archivo": "seguimiento_sam2.json",
+   "etapa": "seguimiento_personajes",
+   "titulo": "Seguimiento por personaje con SAM 2 (vídeo)",
+   "variante": "una ejecución por personaje",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "DownloadAndLoadSAM2Model",
+     "paquete": "ComfyUI-segment-anything-2",
+     "repo": "kijai/ComfyUI-segment-anything-2",
+     "rama": "main",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "Sam2VideoSegmentationAddPoints",
+     "paquete": "ComfyUI-segment-anything-2",
+     "repo": "kijai/ComfyUI-segment-anything-2",
+     "rama": "main",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "Sam2VideoSegmentation",
+     "paquete": "ComfyUI-segment-anything-2",
+     "repo": "kijai/ComfyUI-segment-anything-2",
+     "rama": "main",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "MaskToImage",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "comfy_extras/nodes_mask.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "fps",
+    "modelo_sam2",
+    "prefijo",
+    "puntos",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "sam2",
+     "carpeta": "ComfyUI/models/sam2",
+     "nombres": [
+      "sam2.1_hiera_base_plus.safetensors"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo de máscara (blanco = personaje)"
+   ],
+   "notas": [
+    "El nodo combina todos los objetos en una máscara: por eso una ejecución por personaje.",
+    "coordinates_positive son píxeles del fotograma 0; sin puntos del usuario el laboratorio usa una heurística marcada como tal."
+   ]
+  },
+  {
+   "id": "pose_dwpose",
+   "version": "1.0.0",
+   "archivo": "pose_dwpose.json",
+   "etapa": "extraccion_pose",
+   "titulo": "Pose humana con DWPose",
+   "variante": "humano (DWPose)",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "DWPreprocessor",
+     "paquete": "comfyui_controlnet_aux",
+     "repo": "Fannovel16/comfyui_controlnet_aux",
+     "rama": "main",
+     "archivo": "node_wrappers/dwpose.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "fps",
+    "prefijo",
+    "resolucion",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "dwpose",
+     "carpeta": "ComfyUI/custom_nodes/comfyui_controlnet_aux/ckpts",
+     "nombres": [
+      "yolox_l.onnx",
+      "dw-ll_ucoco_384.onnx"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo de pose OpenPose",
+    "ui.openpose_json por fotograma"
+   ],
+   "notas": [
+    "Se elige el estimador .onnx porque no exige TorchScript con GPU; Codex puede cambiar a dw-ll_ucoco_384_bs5.torchscript.pt."
+   ]
+  },
+  {
+   "id": "pose_animalpose",
+   "version": "1.0.0",
+   "archivo": "pose_animalpose.json",
+   "etapa": "extraccion_pose",
+   "titulo": "Pose de animal con AnimalPose (AP-10K)",
+   "variante": "cuadrúpedo en el vídeo de origen (AP-10K)",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "AnimalPosePreprocessor",
+     "paquete": "comfyui_controlnet_aux",
+     "repo": "Fannovel16/comfyui_controlnet_aux",
+     "rama": "main",
+     "archivo": "node_wrappers/dwpose.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "fps",
+    "prefijo",
+    "resolucion",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "animalpose",
+     "carpeta": "ComfyUI/custom_nodes/comfyui_controlnet_aux/ckpts",
+     "nombres": [
+      "yolox_l.onnx",
+      "rtmpose-m_ap10k_256.onnx"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo de pose AP-10K",
+    "ui.openpose_json con «animals»"
+   ],
+   "notas": [
+    "Solo detecta animales: si el origen son personas no devuelve nada y la etapa lo dice."
+   ]
+  },
+  {
+   "id": "flujo_unimatch",
+   "version": "1.0.0",
+   "archivo": "flujo_unimatch.json",
+   "etapa": "extraccion_pose",
+   "titulo": "Flujo óptico (ave, serpentiforme u otro: sin esqueleto)",
+   "variante": "máscaras + flujo",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "Unimatch_OptFlowPreprocessor",
+     "paquete": "comfyui_controlnet_aux",
+     "repo": "Fannovel16/comfyui_controlnet_aux",
+     "rama": "main",
+     "archivo": "node_wrappers/unimatch.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "fps",
+    "prefijo",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "unimatch",
+     "carpeta": "ComfyUI/custom_nodes/comfyui_controlnet_aux/ckpts",
+     "nombres": [
+      "gmflow-scale2-regrefine6-mixdata.pth"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vista previa del flujo (N-1 fotogramas)"
+   ],
+   "notas": [
+    "Nunca se usa el esqueleto humano para estas anatomías."
+   ]
+  },
+  {
+   "id": "profundidad_depthanything",
+   "version": "1.0.0",
+   "archivo": "profundidad_depthanything.json",
+   "etapa": "profundidad_camara",
+   "titulo": "Profundidad con Depth Anything V2",
+   "variante": "relativa",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "DepthAnythingV2Preprocessor",
+     "paquete": "comfyui_controlnet_aux",
+     "repo": "Fannovel16/comfyui_controlnet_aux",
+     "rama": "main",
+     "archivo": "node_wrappers/depth_anything_v2.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "fps",
+    "modelo_profundidad",
+    "prefijo",
+    "resolucion",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "depth_anything_v2",
+     "carpeta": "ComfyUI/custom_nodes/comfyui_controlnet_aux/ckpts",
+     "nombres": [
+      "depth_anything_v2_vitl.pth"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo de profundidad"
+   ],
+   "notas": [
+    "La trayectoria de cámara no se estima (no hay nodo verificado): camara.json lo dice."
+   ]
+  },
+  {
+   "id": "fragmento_vace",
+   "version": "1.0.0",
+   "archivo": "fragmento_vace.json",
+   "etapa": "fragmentos",
+   "titulo": "Fragmento de vídeo con Wan VACE (control + referencia + continuidad)",
+   "variante": "Wan 2.1 VACE (nodos del núcleo)",
+   "nodos": [
+    {
+     "clase": "UNETLoader",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "CLIPLoader",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "VAELoader",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "ModelSamplingSD3",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "comfy_extras/nodes_model_advanced.py"
+    },
+    {
+     "clase": "CLIPTextEncode",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "ImageToMask",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "comfy_extras/nodes_mask.py"
+    },
+    {
+     "clase": "LoadImage",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "WanVaceToVideo",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "comfy_extras/nodes_wan.py"
+    },
+    {
+     "clase": "KSampler",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "TrimVideoLatent",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "comfy_extras/nodes_wan.py"
+    },
+    {
+     "clase": "VAEDecode",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "alto",
+    "ancho",
+    "cfg",
+    "control",
+    "fps",
+    "frames",
+    "mascara_control",
+    "modelo_clip",
+    "modelo_unet",
+    "modelo_vae",
+    "negativo",
+    "pasos",
+    "prefijo",
+    "prompt",
+    "ref1",
+    "semilla",
+    "shift"
+   ],
+   "modelos": [
+    {
+     "categoria": "diffusion_models",
+     "carpeta": "ComfyUI/models/diffusion_models",
+     "nombres": [
+      "wan2.1_vace_14B_fp16.safetensors",
+      "wan2.1_vace_1.3B_fp16.safetensors"
+     ],
+     "descargaAuto": false,
+     "estado": "a confirmar en el PC"
+    },
+    {
+     "categoria": "text_encoders",
+     "carpeta": "ComfyUI/models/text_encoders",
+     "nombres": [
+      "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+     ],
+     "descargaAuto": false,
+     "estado": "a confirmar en el PC"
+    },
+    {
+     "categoria": "vae",
+     "carpeta": "ComfyUI/models/vae",
+     "nombres": [
+      "wan_2.1_vae.safetensors"
+     ],
+     "descargaAuto": false,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo del fragmento (frames = 4k+1)"
+   ],
+   "notas": [
+    "Los nombres de archivo son los habituales de los workflows de ejemplo de Wan en ComfyUI; hay que confirmarlos en el PC (el validador compara con /object_info).",
+    "Muestreo uni_pc / simple / cfg 6 / shift 8: valores de partida sin validar."
+   ]
+  },
+  {
+   "id": "sincronia_latentsync",
+   "version": "1.0.0",
+   "archivo": "sincronia_latentsync.json",
+   "etapa": "sincronia_labial",
+   "titulo": "Sincronía labial con LatentSync",
+   "variante": "LatentSync 1.6 (wrapper de ShmuelRonen)",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "LoadAudio",
+     "paquete": "ComfyUI (núcleo)",
+     "repo": "comfyanonymous/ComfyUI",
+     "rama": "master",
+     "archivo": "comfy_extras/nodes_audio.py"
+    },
+    {
+     "clase": "LatentSyncNode",
+     "paquete": "ComfyUI-LatentSyncWrapper",
+     "repo": "ShmuelRonen/ComfyUI-LatentSyncWrapper",
+     "rama": "main",
+     "archivo": "nodes.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "audio",
+    "fps",
+    "labios",
+    "pasos",
+    "prefijo",
+    "semilla",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "latentsync",
+     "carpeta": "ComfyUI/custom_nodes/ComfyUI-LatentSyncWrapper/checkpoints",
+     "nombres": [
+      "(descarga automática del wrapper)"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo con labios ajustados al audio"
+   ],
+   "notas": [
+    "El wrapper trabaja a 25 fps y recorta a rostros: validar con vídeo real."
+   ]
+  },
+  {
+   "id": "interpolacion_rife",
+   "version": "1.0.0",
+   "archivo": "interpolacion_rife.json",
+   "etapa": "interpolacion",
+   "titulo": "Interpolación con RIFE",
+   "variante": "RIFE VFI",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "RIFE VFI",
+     "paquete": "ComfyUI-Frame-Interpolation",
+     "repo": "Fannovel16/ComfyUI-Frame-Interpolation",
+     "rama": "main",
+     "archivo": "vfi_models/rife/__init__.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "fps_salida",
+    "modelo_rife",
+    "multiplicador",
+    "prefijo",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "rife",
+     "carpeta": "ComfyUI/custom_nodes/ComfyUI-Frame-Interpolation/ckpts/rife",
+     "nombres": [
+      "rife49.pth"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo interpolado"
+   ],
+   "notas": [
+    "multiplier entero: si el fps objetivo no es múltiplo se usa el siguiente entero (24→60 sale a 72) y el informe lo dice; no se remuestrea después."
+   ]
+  },
+  {
+   "id": "restauracion_seedvr2",
+   "version": "1.0.0",
+   "archivo": "restauracion_seedvr2.json",
+   "etapa": "restauracion",
+   "titulo": "Restauración y escalado con SeedVR2",
+   "variante": "SeedVR2 3B fp8",
+   "nodos": [
+    {
+     "clase": "VHS_LoadVideo",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/load_video_nodes.py"
+    },
+    {
+     "clase": "SeedVR2LoadDiTModel",
+     "paquete": "ComfyUI-SeedVR2_VideoUpscaler",
+     "repo": "numz/ComfyUI-SeedVR2_VideoUpscaler",
+     "rama": "main",
+     "archivo": "src/interfaces/dit_model_loader.py"
+    },
+    {
+     "clase": "SeedVR2LoadVAEModel",
+     "paquete": "ComfyUI-SeedVR2_VideoUpscaler",
+     "repo": "numz/ComfyUI-SeedVR2_VideoUpscaler",
+     "rama": "main",
+     "archivo": "src/interfaces/vae_model_loader.py"
+    },
+    {
+     "clase": "SeedVR2VideoUpscaler",
+     "paquete": "ComfyUI-SeedVR2_VideoUpscaler",
+     "repo": "numz/ComfyUI-SeedVR2_VideoUpscaler",
+     "rama": "main",
+     "archivo": "src/interfaces/video_upscaler.py"
+    },
+    {
+     "clase": "VHS_VideoCombine",
+     "paquete": "ComfyUI-VideoHelperSuite",
+     "repo": "Kosinkadink/ComfyUI-VideoHelperSuite",
+     "rama": "main",
+     "archivo": "videohelpersuite/nodes.py"
+    }
+   ],
+   "marcadores": [
+    "fps",
+    "lote",
+    "modelo_dit",
+    "modelo_vae_seedvr",
+    "prefijo",
+    "resolucion",
+    "semilla",
+    "video"
+   ],
+   "modelos": [
+    {
+     "categoria": "seedvr2",
+     "carpeta": "ComfyUI/models/SEEDVR2",
+     "nombres": [
+      "seedvr2_ema_3b_fp8_e4m3fn.safetensors",
+      "ema_vae_fp16.safetensors"
+     ],
+     "descargaAuto": true,
+     "estado": "a confirmar en el PC"
+    }
+   ],
+   "salidas": [
+    "vídeo restaurado/escalado"
+   ],
+   "notas": [
+    "Los cargadores descargan los modelos la primera vez: autorizarlo antes en el PC."
+   ]
+  }
+ ]
+}

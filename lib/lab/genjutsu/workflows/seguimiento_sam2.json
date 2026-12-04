@@ -1,0 +1,81 @@
+{
+ "1": {
+  "class_type": "VHS_LoadVideo",
+  "inputs": {
+   "video": "{{video}}",
+   "force_rate": 0,
+   "custom_width": 0,
+   "custom_height": 0,
+   "frame_load_cap": 0,
+   "skip_first_frames": 0,
+   "select_every_nth": 1
+  }
+ },
+ "2": {
+  "class_type": "DownloadAndLoadSAM2Model",
+  "inputs": {
+   "model": "{{modelo_sam2}}",
+   "segmentor": "video",
+   "device": "cuda",
+   "precision": "fp16"
+  }
+ },
+ "3": {
+  "class_type": "Sam2VideoSegmentationAddPoints",
+  "inputs": {
+   "sam2_model": [
+    "2",
+    0
+   ],
+   "coordinates_positive": "{{puntos}}",
+   "frame_index": 0,
+   "object_index": 0,
+   "image": [
+    "1",
+    0
+   ]
+  }
+ },
+ "4": {
+  "class_type": "Sam2VideoSegmentation",
+  "inputs": {
+   "sam2_model": [
+    "3",
+    0
+   ],
+   "inference_state": [
+    "3",
+    1
+   ],
+   "keep_model_loaded": false
+  }
+ },
+ "5": {
+  "class_type": "MaskToImage",
+  "inputs": {
+   "mask": [
+    "4",
+    0
+   ]
+  }
+ },
+ "6": {
+  "class_type": "VHS_VideoCombine",
+  "inputs": {
+   "images": [
+    "5",
+    0
+   ],
+   "frame_rate": "{{fps}}",
+   "loop_count": 0,
+   "filename_prefix": "nexus-lab/{{prefijo}}",
+   "format": "video/h264-mp4",
+   "pingpong": false,
+   "save_output": true,
+   "pix_fmt": "yuv420p",
+   "crf": 12,
+   "save_metadata": false,
+   "trim_to_audio": false
+  }
+ }
+}
