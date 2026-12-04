@@ -159,3 +159,21 @@ test("cada ruta registrada responde sin error interno ni 405 con id inexistente 
     assert.deepEqual(fallos, [], `Rutas con fallo (${fallos.length}):\n${fallos.join("\n")}`);
   } finally { await e.cerrar(); }
 });
+
+test("cada <script src> y <link href> de las pantallas del menú existe en /estatico/ (nada de recursos 404 que dejen botones sin JS)", async () => {
+  const e = await entorno();
+  try {
+    const admin = await entrar(e.s, "ana", "admin");
+    const inicio = await (await get(e.base, admin, "/")).text();
+    const menu = [...new Set([...inicio.matchAll(/<a class="nx-nav__enlace" href="([^"]+)"/g)].map((m) => m[1]))];
+    const recursos = new Set<string>(), fallos: string[] = [];
+    for (const ruta of ["/", ...menu, "/motion-graphics/automatizacion", "/modelos/ubicaciones", "/entrar"]) {
+      const res = await get(e.base, admin, ruta);
+      const html = await res.text();
+      for (const m of html.matchAll(/<(?:script[^>]*\ssrc|link[^>]*\shref)="(\/[^"]+)"/g)) recursos.add(m[1]);
+    }
+    for (const r of recursos) { const res = await fetch(e.base + r); await res.body?.cancel(); if (res.status !== 200) fallos.push(`${r} → ${res.status}`); }
+    assert.ok(recursos.size >= 10, `recursos estáticos referenciados: ${recursos.size}`);
+    assert.deepEqual(fallos, []);
+  } finally { await e.cerrar(); }
+});

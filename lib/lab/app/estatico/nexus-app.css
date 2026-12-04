@@ -55,8 +55,9 @@ a:hover { color: #c2d6ff; }
 .nx-pequeno { font-size: 13px; color: var(--nx-texto-2); }
 
 /* Formularios */
-.nx-form { display: grid; gap: 14px; max-width: 760px; }
-.nx-form label, .nx-campo { display: grid; gap: 6px; font-weight: 500; }
+.nx-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; max-width: 760px; }
+.nx-form label, .nx-campo { display: grid; gap: 6px; font-weight: 500; min-width: 0; }
+.nx-form code { overflow-wrap: anywhere; }
 .nx-form .nx-ayuda { font-weight: 400; font-size: 13px; color: var(--nx-texto-2); }
 input, select, textarea {
   font: inherit; color: var(--nx-texto); background: var(--nx-s1); border: 1px solid rgb(148 163 255 / .28); border-radius: 10px; padding: 9px 12px; min-width: 0; width: 100%;
@@ -126,3 +127,7 @@ table.nx-tabla { width: 100%; border-collapse: collapse; font-size: 14px; }
   .nx-boton { white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Bloques de código (vista previa de archivos de configuración): se desplazan por dentro, nunca ensanchan la página. */
+pre.nx-codigo { overflow-x: auto; max-width: 100%; margin: 8px 0; padding: 10px 12px; font-size: 13px; line-height: 1.5; background: var(--nx-s1); border: 1px solid rgb(148 163 255 / .28); border-radius: 10px; white-space: pre; }
+pre.nx-codigo:focus-visible { outline: 2px solid #8da2ff; outline-offset: 2px; }

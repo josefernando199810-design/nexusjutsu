@@ -1097,3 +1097,37 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** documentación terminada. La prioridad 7 (auditoría de interfaz, bloque A) sigue en curso.
 - **Commit:** «Documentación de cierre… (T61)».
 - **Siguiente tarea exacta:** integrar el bloque A (auditoría de interfaz), actualizar la demo, ejecutar la batería final y redactar el informe final.
+
+### T62 · 2026-12-04 · Auditoría automatizada de toda la interfaz (bloque A, punto 15)
+- **Objetivo:** recorrer cada pantalla, botón, formulario y conexión de la app del laboratorio con un navegador real, y corregir lo que esté desconectado o sea decorativo.
+- **Archivos creados:**
+  - `scripts/auditoria/interfaz.ts`: reutilizable. Arranca la app real en 127.0.0.1 con datos temporales y rastrea con Chromium.
+  - `test/lab/auditoria-interfaz.test.ts`: 4 casos.
+  - `docs/lab/cierre/AUDITORIA_INTERFAZ.md`: informe generado de forma determinista.
+- **Archivos modificados:**
+  - `lib/lab/app/estatico/nexus-app.css`: `pre.nx-codigo` sin estilo desbordaba `/modelos/ubicaciones` a 820 y 390 px; además se refuerza `.nx-form` con `minmax(0,1fr)`.
+  - `test/lab/controles-conectados.test.ts`: caso nuevo que comprueba que los recursos estáticos referenciados existen.
+- **Qué comprueba:**
+  - Enlaces: ningún 404, 405 o 5xx, ni `href` vacío.
+  - Formularios: la ruta y el método existen en el enrutador, y sin CSRF responden 403 o 303.
+  - Botones: tienen manejador real (`addEventListener` interceptado) o envían un formulario; los deshabilitados explican el motivo.
+  - Endpoints `fetch` de los JS estáticos contrastados con el enrutador.
+  - Consola sin errores.
+  - Sin desbordamiento horizontal a 1440, 820 y 390 px.
+  - Nombre accesible en todos los controles.
+  - Acceso: sin sesión se redirige a `/entrar` (API → 401); el invitado recibe 404 en las rutas de administración.
+  - Seguridad: cabeceras (CSP sin `unsafe-eval` ni scripts inline, nosniff, no-store) y Host ajeno → 421.
+- **Resultado:**
+  - 81 pantallas (administración e invitado), 4137 enlaces, 527 formularios, 1183 botones, 1160 campos, 24 endpoints JS y 285 rutas.
+  - 0 problemas abiertos. Hubo 2 problemas reales (CSS) y los dos están corregidos.
+- **Pruebas:**
+  - Coordinador: `node --test --experimental-strip-types test/lab/auditoria-interfaz.test.ts test/lab/controles-conectados.test.ts` → 9/9.
+  - Agente: 140/140 relacionadas (`app-*`, `diseno-navegador`, `secuencia-app`, `genjutsu-pantalla-puntos`, `editor-nodos-*`).
+  - `tsc` limpio.
+- **Limitaciones:**
+  - El rastreo no pulsa los botones ni ejecuta sus acciones; comprueba que existan el manejador y la ruta.
+  - Las acciones con motor real dependen de la GPU.
+  - El contraste y el foco ya los cubre `app-navegador.test.ts`.
+- **Estado real:** verificado realmente en Linux con Chromium y HTTP reales.
+- **Commit:** «Auditoría automatizada de toda la interfaz… (T62)».
+- **Siguiente tarea exacta:** actualizar la demo (PC, tablet y móvil), ejecutar la batería final y redactar el informe final.

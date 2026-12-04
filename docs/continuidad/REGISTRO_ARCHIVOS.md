@@ -300,6 +300,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/asistente/MOTORES_ASISTENTE.md` | Motores del asistente en el gestor de recursos |
 | `docs/lab/auditoria/AUDITORIA_MODELOS.md` | Auditoría de modelos: biblioteca multidisco, motor de pruebas, clasificación, NO_UTIL y consolidación |
 | `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` | Auditoría del estado real de Nexusjutsu (laboratorio) |
+| `docs/lab/cierre/AUDITORIA_INTERFAZ.md` | Auditoría automatizada de la interfaz del laboratorio |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
@@ -967,6 +968,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `scripts/auditoria/Auditar-Nexusjutsu.ps1` | Envoltorio FINO (solo traduce parámetros) del ejecutor único de auditoría local de Nexusjutsu. Windows 11 / PowerShell: |
 | `scripts/auditoria/auditar.mjs` | EJECUTOR ÚNICO de la auditoría local de Nexusjutsu (Windows). Núcleo Node del comando `scripts\auditoria\Auditar-Nexusjutsu.ps1`. |
 | `scripts/auditoria/generar-workflows.mjs` | Genera los workflows `<id>.api.json` de la auditoría de modelos (imagen por arquitectura + plantillas GENJUTSU) en una carpeta. |
+| `scripts/auditoria/interfaz.ts` | Auditoría automatizada de TODA la interfaz del laboratorio (Nexusjutsu · punto 15 del encargo del usuario). |
 | `scripts/auditoria/modelos.mjs` | Auditoría de modelos de Nexusjutsu (Bloque M): multidisco sin copiar, motor reanudable de pruebas, clasificación, NO_UTIL_NEXUSJUTSU y |
 | `scripts/continuidad/comparar-zip.mjs` | Inventario de diferencias entre este repositorio y un proyecto extraído de un ZIP. |
 | `scripts/continuidad/inicio.mjs` | Resumen de arranque de sesión (lo invoca el hook SessionStart de .claude/settings.json). |
@@ -1038,6 +1040,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/asistente-reranker.test.ts` | Bloque E · reranker opcional del RAG. REAL: crearReranker, crearProveedorEmbeddings, crearConocimiento (BM25+RRF) con índice en disco temporal. |
 | `test/lab/asistente-secuencia.test.ts` | Bloque E · planificarSecuencia + destinos de los borradores. REAL: validación, reglas de planificación, motor del asistente, HTTP del laboratorio, |
 | `test/lab/auditoria-ejecutor.test.ts` | Ejecutor de la auditoría local (scripts/auditoria/auditar.mjs + lib/lab/pruebas-pc/orquestador.ts) en Linux. |
+| `test/lab/auditoria-interfaz.test.ts` | Auditoría automatizada de TODA la interfaz del laboratorio (punto 15 del encargo del usuario: «cada pantalla, botón y conexión»). |
 | `test/lab/auditoria-modelos-ayuda.ts` | Ayudas de las pruebas de la auditoría de modelos: árboles de archivos SINTÉTICOS reales (safetensors con cabecera válida, GGUF mínimo, |
 | `test/lab/auditoria-modelos-motor.test.ts` | Auditoría de modelos (Bloque M) — motor reanudable, huella, ejecutores de ComfyUI y Ollama contra servidores FALSOS, métricas y |
 | `test/lab/auditoria-modelos-no-util.test.ts` | Auditoría de modelos (Bloque M) — clasificación con reglas explícitas, NO_UTIL_NEXUSJUTSU (plan/aplicar/restaurar, byte a byte), |
