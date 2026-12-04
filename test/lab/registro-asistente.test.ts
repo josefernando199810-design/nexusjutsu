@@ -9,6 +9,7 @@ import { crearPesadoConGestor } from "../../lib/lab/asistente/analisis/arbitro.t
 import { POSPUESTO } from "../../lib/lab/asistente/analisis/tipos.ts";
 import { conMotor } from "../../lib/lab/asistente/uso-motores.ts";
 import { crearProveedorEmbeddings } from "../../lib/lab/asistente/conocimiento/embeddings.ts";
+import type { EjecutarCmd } from "../../lib/lab/asistente/analisis/herramientas.ts";
 import { esperarCondicion } from "./ayudantes/esperar.ts";
 
 type Llamada = { ruta: string; cuerpo: any };
@@ -91,7 +92,7 @@ test("whisper: un proceso vivo hace que el motor figure ocupado (no se libera); 
     await new Promise<void>((r) => op.signal?.addEventListener("abort", () => { abortados.push(cmd); r(); }, { once: true }));
     return { code: null, stdout: Buffer.alloc(0), stderr: "", agotado: false };
   };
-  const ejec = reg.ejecutarGestionado(base as never);
+  const ejec = reg.ejecutarGestionado(base as unknown as EjecutarCmd);
   const w = ejec("whisper-cli", ["-ng", "-f", "a.wav"]);
   const ajeno = ejec("ffmpeg", ["-i", "x"]); // no es whisper: pasa tal cual y no cuenta
   await esperarCondicion("proceso whisper registrado", async () => reg.procesosWhisperActivos() === 1);

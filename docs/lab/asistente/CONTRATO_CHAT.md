@@ -53,3 +53,32 @@ local), el MISMO historial (`c.s.conversaciones`, por usuario) y las MISMAS conv
 - Nuevas herramientas de solo lectura: `buscarConocimiento`, `buscarMemoria`, `experienciasSimilares`, `recomendarModelos`, `consultarSkill`; `proponerRecuerdo` (solo propone; denegada con adjuntos).
 - Nuevo evento SSE `esperando-recursos` `{ modo: "esperando"|"ligero"|"sin-modelo", motivo }` (en el motor es un `aviso` con campo `recursos`); fin con motivo `recursos-ocupados` si se agota la espera. El chat flotante y el completo muestran «Esperando recursos…».
 
+
+## Bloque E: asistente conectado, motores en el gestor, reranker y diagnóstico (2026-12-04, aditivo)
+
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo (esta sección; el resto del documento sigue vigente).
+
+- **Destinos de borrador** (`lib/lab/prompts/destinos.ts`, `INFO_DESTINO`): `crear-imagen` y `crear-video` se **encolan** al confirmar (los parámetros se
+  completan con valores por defecto y pasan los validadores reales de sus ejecutores; antes el borrador crudo era rechazado por la cola); `editar-imagen`,
+  `editar-video`, `genjutsu-control` (`/genjutsu-control/video-referencia`), `motion-historias` (`/motion-graphics/historias`) y `secuencia-cinematografica`
+  (`/secuencia-cinematografica`) se **abren**: confirmar redirige al módulo (los archivos, regiones o guion se completan allí) y NO encola nada. Calidad de vídeo
+  (decisión de diseño): Normal 480, Medio 720, Ultra 1080.
+- **`planificarSecuencia`** `{prompt, escenas: 1-12 | string[], titulo?, estilo?, paleta?: [#RRGGBB], iluminacion?, direccion?, personajes?, bloqueos?}`: solo
+  propone. Devuelve guía visual + un prompt por escena en el formato de `docs/lab/secuencia/CONTRATO_SECUENCIA.md` y un **borrador** `secuencia-cinematografica`
+  con `plan` (`{titulo, guia, escenas[{orden, prompt}]}`) que el usuario revisa y confirma. El motor emite el evento `borrador-vista` correspondiente. Lo no
+  indicado se lista como `supuestos`. Al confirmar: si el módulo de secuencia ha conectado el gancho `AJUSTES_ASISTENTE.crearSecuencia({s, ownerId}, datos)`, se crea la
+  secuencia y se redirige a `/secuencia-cinematografica/<id>`; si no, se redirige a `/secuencia-cinematografica` (la ruta `POST /secuencia-cinematografica` y el gancho
+  los conecta el módulo de secuencia: **pendiente**).
+- **`explicarError`** `{trabajoId?, consulta?}`: reúne el trabajo del propio usuario (nunca ajeno), experiencias medidas y fragmentos de documentación citados; cada
+  punto lleva su certeza (`medido` / `documentado` / `supuesto`) y se listan las `limitaciones`.
+- Respuesta de `POST .../borrador/:bid/confirmar` y de `/api/asistente/...` de borradores: `vistaBorrador` incluye `abre` (enlace del destino si es de tipo «abrir», o `null`).
+- **Reranker opcional** del RAG: `buscarConocimiento` / `GET /api/asistente/conocimiento` añaden `reranker: {aplicado, metodo: "embeddings-coseno"|"ninguno", modelo?, motivo?}`
+  y `similitud` por resultado cuando se aplicó. Es un bi-encoder (coseno de embeddings de Ollama), NO un cross-encoder: Ollama no tiene endpoint de reranking
+  (verificado en `ollama/ollama`: `server/routes.go` solo registra `/api/embed` y `/api/embeddings`; `api/types.go` `EmbedRequest`/`EmbedResponse`). Sin modelo de
+  embeddings: «Sin reranker» y se conserva BM25+RRF. Nunca descarga modelos; no usa la GPU mientras hay una generación.
+- **`GET /api/asistente/estado`** añade `dependencias[]` (`{id: chat|vision|embeddings|reranker|whisper|pdftotext|ffmpeg, nombre, capacidad, estado: disponible|falta|no-comprobado,
+  detalle, falta[], instalar[{descripcion, comandos[]}], nota?}`) y `reranker`. Los comandos son **texto para Windows** (`ollama pull qwen3.5:9b`, `winget install Gyan.FFmpeg`,
+  `scoop install poppler`, `Start-BitsTransfer … ggml-base.bin`…): Nexusjutsu no ejecuta ninguno ni descarga nada.
+- **Botón «Detener»** del chat flotante (`.nxc-parar`, `aria-label` «Detener la respuesta del asistente»): visible mientras hay una respuesta en curso, llama a
+  `POST /api/prompts/:id/cancelar`; el servidor emite `fin` incompleto y el mensaje queda «Respuesta interrumpida» con lo escrito.
+- **Motores del asistente en el gestor de recursos**: ver `docs/lab/asistente/MOTORES_ASISTENTE.md`.

@@ -84,6 +84,7 @@ test("panel: sensores con nvidia-smi simulado, motores, cola, historial, liberar
     assert.match(rec, /ram 6144 MB \(por defecto\)/);
     assert.match(rec, /Historial de rendimiento/);
     assert.match(rec, /Perfil del hardware detectado/); assert.match(rec, /Reserva para Windows/);
+    assert.ok(!/ampliaci[oó]n a 64 GB|pasara a 64 GB/i.test(rec), "32 GB son definitivos: el panel no habla de ampliar a 64 GB");
     assert.match(rec, /recursos\.js/); assert.match(rec, /id="rec-vivo"/);
     // botones: solo el motor cargado sin trabajos tiene «Liberar»; el que está en uso no
     assert.equal((rec.match(/action="\/recursos\/liberar"/g) ?? []).length, 1);

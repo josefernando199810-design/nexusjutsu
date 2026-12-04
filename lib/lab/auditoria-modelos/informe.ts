@@ -43,7 +43,7 @@ export function construirInforme(d: DatosInforme): { json: unknown; markdown: st
   L.push("## Pruebas (métricas objetivas)", "");
   if (res.length) {
     L.push("| Modelo | Caso | Fase | Estado | Total ms | Carga ms | VRAM máx MB | RAM proc. MB | Resolución | fps | Estable |", "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |");
-    for (const r of res) { const m = r.metricas; L.push(fila(r.modeloNombre, r.casoId, r.fase, r.estado === "fallo" ? `fallo (${r.error?.tipo})` : r.estado, m?.estabilidad.mediaMs, m?.tiempoCargaMs, m?.recursos.vramMaxMB, m?.recursos.ramProcesoMaxMB, m?.resolucion ? `${m.resolucion.ancho}×${m.resolucion.alto}` : null, m?.fps, m ? `${m.estabilidad.exitos}/${m.estabilidad.intentos}` : null)); }
+    for (const r of res) { const m = r.metricas; L.push(fila(r.modeloNombre, r.casoId, r.fase, r.estado === "fallo" ? `fallo (${r.error?.tipo})` : r.estado, m?.estabilidad?.mediaMs, m?.tiempoCargaMs, m?.recursos?.vramMaxMB, m?.recursos?.ramProcesoMaxMB, m?.resolucion ? `${m.resolucion.ancho}×${m.resolucion.alto}` : null, m?.fps, m?.estabilidad ? `${m.estabilidad.exitos}/${m.estabilidad.intentos}` : null)); }
   } else L.push("Sin pruebas ejecutadas todavía (`probar`).");
   L.push("");
   if (d.planNoUtil) L.push("## Plan NO_UTIL_NEXUSJUTSU", "", `${d.planNoUtil.movimientos.length} movimientos (${GB(d.planNoUtil.bytes)} GB) · ${d.planNoUtil.bloqueados.length} bloqueados.`, "", ...d.planNoUtil.movimientos.map((m) => `- [${m.carpeta}] ${m.rutaOriginal} → ${m.rutaNueva}`), "", ...d.planNoUtil.bloqueados.map((b) => `- BLOQUEADO ${b.ruta}: ${b.motivos.join(" ")}`), "");
