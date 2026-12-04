@@ -332,3 +332,22 @@ test("adaptadores de motores: se registran con su cargar()/descargar() y NO se c
   await assert.rejects(g2.usar("lightx2v"), /no está configurado/);
   assert.equal(g2.estado().motores.find((m) => m.id === "lightx2v")!.estado, "error"); assert.equal(g2.estado().pesadosActivos, 0);
 });
+
+test("bloquearPesados: los pesados nuevos esperan con el motivo visible, lo en marcha no se interrumpe, los ligeros siguen y null lo levanta", async () => {
+  const { g, motor } = entorno();
+  motor("a", "pesado-gpu", 1, 1); motor("b", "pesado-gpu", 1, 1); motor("lig", "ligero-gpu", 1, 1);
+  const a = await g.usar("a");
+  g.bloquearPesados("GPU a 90 °C");
+  assert.equal(a.bloqueada, false); assert.equal(g.estado().pesadosActivos, 1);
+  let b: Awaited<ReturnType<typeof g.usar>> | null = null;
+  const pb = g.usar("b", { trabajoId: "tb" }).then((c) => { b = c; });
+  await esperarCondicion("b en cola", async () => g.estado().cola.length === 1);
+  a.liberar(); // hay hueco, pero está bloqueado
+  assert.equal(g.estado().cola[0].motivo, "GPU a 90 °C"); assert.equal(g.estado().bloqueoPesados, "GPU a 90 °C");
+  (await g.usar("lig")).liberar();
+  assert.equal(b, null);
+  g.bloquearPesados(null);
+  await pb;
+  assert.ok(b); assert.equal(g.estado().bloqueoPesados, null);
+  (b as unknown as { liberar(): void }).liberar();
+});

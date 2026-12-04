@@ -35,7 +35,7 @@ La **carga ocurre al conceder**. `c.liberar()` al terminar (idempotente), `c.ren
               inactividadMs, trabajosActivos, mensaje|null }],
   cola: [{ trabajoId|null, tipo|null, motor, esperaDesde /* ISO */, motivo|null }],
   reservas: [{ recurso: "ram"|"vram"|"disco"|"temperatura", valor, unidad: "MB"|"C", origen: "defecto"|"configurada" }],
-  pesadosActivos, maxPesados,
+  pesadosActivos, maxPesados, bloqueoPesados: string|null,
   externos: [{ nombre, vramMB|null }] | null,   // null = sin dato (sin nvidia-smi); nunca inventado; se excluyen los pid propios
   historial: [{ en /* ISO */, motor, tipo: "cargando"|"reutilizado"|"liberando"|"bloqueado"|"error", motivo, duracionMs, ok }],  // últimas 100
   config: { inactividadMs, porMotor, maxPesados, margenRamMB|null, margenVramMB|null } }
@@ -46,6 +46,8 @@ La **carga ocurre al conceder**. `c.liberar()` al terminar (idempotente), `c.ren
 - `await gestor.configurarInactividad(id | null, ms | null)`: `null` como id = global (3 min por defecto); `ms` null con id = quitar lo propio. Precedencia: por motor > valor propio del motor > global. Persistida.
 - `await gestor.configurarMaxPesados(n)` (1..4, por defecto 1) y `await gestor.configurarMargenes({ ramMB?, vramMB? })` (null = por defecto de `reservas.ts`: 6144 / 1536 MB).
 - Persistencia: fila `gestor-recursos` de la tabla `ajustes` (el almacén de configuración existente); no toca la fila `general`.
+
+- `gestor.bloquearPesados(motivo | null)` (sincrónico): con motivo, los pesados NUEVOS no se admiten y esperan en cola mostrando ese motivo en `estado().cola[].motivo` y `estado().bloqueoPesados`; `null` lo levanta y la cola avanza. Nunca interrumpe lo ya en marcha ni afecta a los ligeros. Lo usa el supervisor de temperatura (≥88 °C bloquea, <80 °C levanta).
 
 ## Disponibilidad para el asistente
 `await gestor.disponibilidadPara("asistente-gpu"|"asistente-cpu"|"vision"|"embeddings"|"whisper")` →

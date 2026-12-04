@@ -58,6 +58,14 @@ export class Arbitro {
     if (this.opts.maxPesados < 1 || this.opts.maxLigeros < 1) throw new Error("El árbitro necesita al menos 1 hueco pesado y 1 ligero.");
   }
 
+  private bloqueoPesadosMotivo: string | null = null;
+  /** Motivo vigente del bloqueo de pesados nuevos (null = sin bloqueo). */
+  get bloqueoPesados(): string | null { return this.bloqueoPesadosMotivo; }
+  /** Con motivo: no se admiten NUEVOS pesados (esperan en cola con ese motivo); null lo levanta. Nunca interrumpe lo que ya está en marcha. */
+  bloquearPesados(motivo: string | null): void {
+    this.bloqueoPesadosMotivo = motivo && motivo.trim() ? motivo.trim() : null;
+    if (!this.bloqueoPesadosMotivo) this.bombear();
+  }
   /** Hueco pesado máximo vigente (configurable en caliente; mínimo 1). */
   get maxPesados(): number { return this.opts.maxPesados; }
   fijarMaxPesados(n: number): void {
@@ -89,6 +97,7 @@ export class Arbitro {
     // Solo el motor: el motivo lo ve el dueño del trabajo que espera y no debe revelar trabajos de otros usuarios.
     const de = (a: Activa) => `«${a.concesion.motor}»`;
     if (clase === "pesado") {
+      if (this.bloqueoPesadosMotivo) return this.bloqueoPesadosMotivo;
       if (this.pesadosOcupados() < this.opts.maxPesados) return this.cola.some((e) => e.solicitud.clase === "pesado") ? "hay otros trabajos pesados esperando turno antes" : null;
       return activas.length ? `otro trabajo pesado usa la GPU ahora: ${activas.map(de).join(", ")}` : "se está liberando la memoria del motor anterior";
     }
@@ -148,6 +157,7 @@ export class Arbitro {
     this.expirar();
     for (const e of this.ordenada()) {
       const pesado = e.solicitud.clase === "pesado";
+      if (pesado && this.bloqueoPesadosMotivo) continue;
       if (pesado ? this.pesadosOcupados() >= this.opts.maxPesados : this.ligerosOcupados() >= this.opts.maxLigeros) continue;
       this.cola.splice(this.cola.indexOf(e), 1);
       if (pesado) { this.preparando += 1; void this.concederPesado(e); }

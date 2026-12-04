@@ -267,6 +267,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/motion-creativa-1440.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-creativa-390.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-creativa-820.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-doodle-pc.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-doodle-telefono.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-flujo-1440.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-flujo-390.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-flujo-820.jpg` | Recurso binario (jpg) |
@@ -315,6 +317,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/investigacion/MOTION_NODOS.md` | Motion Graphics — flujos de nodos y editor visual (decisión) |
 | `docs/lab/investigacion/PLAN_DESCARGAS.md` | Documento: Plan de descargas de modelos — Nexusjutsu (imagen y vídeo locales) |
 | `docs/lab/MAPA_TRABAJO_NUBE.md` | Documento: Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17) |
+| `docs/lab/motion/doodle-muestra.png` | Recurso binario (png) |
 | `docs/lab/paquete/crear-paquete-acumulativo.sh` | Crea el paquete ACUMULATIVO: todos los avances del laboratorio desde su comienzo (commit f3896ce del repositorio, el último que comparten la nube y Codex) hasta HEAD. Salida: .export/nexusjutsu-lab-acumulado.tgz (excluid |
 | `docs/lab/paquete/crear-paquete-incremental.sh` | Crea el paquete incremental de recuperación: SOLO los commits posteriores a la etiqueta local `base-relevo-32` (los 32 commits que Codex ya recibió). Salida: .export/nexusjutsu-lab-incremental.tgz (excluida de git). |
 | `docs/lab/paquete/crear-respaldo-completo.sh` | Respaldo COMPLETO y recuperable de Nexusjutsu (no incremental): código de la rama, historial Git entero en un bundle verificable (todas las ramas y etiquetas), parches acumulados desde f3896ce, la rama WIP, documentación |
@@ -846,8 +849,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/app-workflows.test.ts` | Pruebas de /workflows. REAL: servicios y servidor sobre disco temporal, HTTP real, reinicio. SIMULADO: el /object_info de ComfyUI es un servidor local falso (no hay ComfyUI, GPU ni modelos). |
 | `test/lab/asistente-adjuntos.test.ts` | Pruebas de formatos y análisis local de adjuntos del asistente. REAL: ffmpeg/ffprobe/pdftotext del sistema, archivos generados |
 | `test/lab/asistente-api.test.ts` | Pruebas de la API JSON del asistente ampliado con HTTP REAL (servidor del laboratorio en 127.0.0.1, servicios sobre carpeta temporal y |
+| `test/lab/asistente-ayudas-memoria.ts` | Ayudas de las pruebas de memoria, conocimiento, experiencias y herramientas del asistente (no es una prueba). |
 | `test/lab/asistente-ayudas.ts` | Ayudas de las pruebas del asistente ampliado (no es una prueba): constructores de archivos mínimos REALES (PNG, PDF, DOCX, XLSX, |
+| `test/lab/asistente-experiencias.test.ts` | Experiencias del asistente con trabajos REALES de la cola (ejecutor simulado), HTTP real y almacén en disco: se registra lo MEDIDO |
 | `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
+| `test/lab/asistente-memoria.test.ts` | Memoria persistente del asistente por usuario, con HTTP REAL (servidor del laboratorio en 127.0.0.1), almacén REAL en disco y un |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
 | `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
@@ -946,6 +952,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/multidisco-app.test.ts` | Pruebas de la aplicación con varios discos (pantalla «Modelos y LoRA» → Ubicaciones, escaneo, desconexión, cola y ComfyUI). |
 | `test/lab/multidisco-e2e.test.ts` | Prueba EXTREMO A EXTREMO del almacenamiento multidisco, por HTTP contra la aplicación real (crearServicios + crearAplicacion) y con |
 | `test/lab/multidisco.test.ts` | Pruebas del almacenamiento MULTIDISCO (lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base}.ts). |
+| `test/lab/panel-recursos-navegador.test.ts` | Panel /recursos en Chromium REAL (Playwright preinstalado; si no está, se OMITE y lo dice): PC (1440) y teléfono (390×844) sin |
 | `test/lab/panel-recursos.test.ts` | Panel /recursos y sección de recursos de /configuracion por HTTP REAL (servicios reales sobre carpeta temporal, servidor en |
 | `test/lab/perfiles-hardware.test.ts` | Pruebas del perfil del hardware real (perfiles.ts: perfilHardware / resolverConPerfilHardware / proyeccionAmpliacion) con |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |

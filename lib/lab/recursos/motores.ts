@@ -72,6 +72,8 @@ export type EstadoGestor = {
   cola: { trabajoId: string | null; tipo: string | null; motor: string; esperaDesde: string; motivo: string | null }[];
   reservas: { recurso: "ram" | "vram" | "disco" | "temperatura"; valor: number; unidad: "MB" | "C"; origen: "defecto" | "configurada" }[];
   pesadosActivos: number; maxPesados: number;
+  /** Motivo por el que no se admiten pesados nuevos (p. ej. temperatura); null = sin bloqueo. */
+  bloqueoPesados: string | null;
   /** Aplicaciones ajenas que usan la GPU; null = sin dato (no hay nvidia-smi). Nunca se cierran. */
   externos: { nombre: string; vramMB: number | null }[] | null;
   historial: Transicion[];
@@ -422,7 +424,7 @@ export class GestorRecursos extends Arbitro {
         { recurso: "disco", valor: RESERVAS_POR_DEFECTO.discoTemporalMinMB, unidad: "MB", origen: "defecto" },
         { recurso: "temperatura", valor: RESERVAS_POR_DEFECTO.tempGpuMaxC, unidad: "C", origen: "defecto" },
       ],
-      pesadosActivos: base.pesadosActivos, maxPesados: this.maxPesados,
+      pesadosActivos: base.pesadosActivos, maxPesados: this.maxPesados, bloqueoPesados: this.bloqueoPesados,
       externos: this.externos(), historial: this.historial.slice(-(this.g.historialMax ?? 100)), config: this.configuracion(),
     };
   }
