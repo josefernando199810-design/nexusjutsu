@@ -664,3 +664,11 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Limitaciones:** sin modelo real ni dispositivo físico; Safari/Firefox sin probar; el flotante no tiene botón «Detener» (se detiene desde el chat completo); dos pestañas comparten estado sin sincronización en vivo.
 - **Estado real:** verificado realmente en Chromium; con modelos reales pendiente (PC).
 - **Commit:** ver `git log --grep "T44"`.
+
+### T45 · 2026-12-04 · Intermitencia de `descargas-gestor` tras la unificación: causa real en la prueba
+- **Síntoma:** batería completa 1303/1307 con 1 fallo intermitente («progreso medido…»); al repetir, también «persistencia tras reinicio…». Reproducido: 4 fallos en 15 ejecuciones.
+- **Causa raíz:** el núcleo marca «completada» en memoria, después guarda en disco y después llama a `alTerminar`; dos pruebas comprobaban el aviso y el estado en disco justo al ver «completada» en memoria. El código de descargas es correcto (cada prueba tiene su carpeta y su gestor; sin estado compartido).
+- **Corrección:** `test/lab/descargas-gestor.test.ts` espera por condición (`esperarCondicion`) a que llegue el aviso y a que un gestor nuevo lea «completada» desde disco; mismas aserciones.
+- **Pruebas:** 0 fallos en 15/15 seguidas y en 5/5 con 4 procesos de CPU al 100 %; `descargas-unificado` + `models-downloader` 24/24 tres veces.
+- **Riesgo menor documentado:** durante milisegundos «completada» es visible antes de persistirse; si el proceso muriese justo entonces, al reiniciar se reanudaría con Range sin pérdida.
+- **Commit:** ver `git log --grep "T45"`.

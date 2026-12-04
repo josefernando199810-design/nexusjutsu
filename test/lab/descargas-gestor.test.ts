@@ -127,6 +127,8 @@ test("progreso medido: bytes, porcentaje, velocidad y ETA reales; termina con el
   assert.equal(fin.bytesPorSegundo, null, "sin descarga activa no hay velocidad inventada");
   assert.equal(fin.etaSegundos, null);
   assert.equal(fin.sha256Calculado, sha(contenido("a.safetensors", T)));
+  // «completada» es visible en cuanto el registro cambia; el aviso alTerminar llega después de guardar el estado (asíncrono por diseño).
+  await esperarCondicion("el aviso de descarga terminada", async () => e.terminadas.length > 0, 20_000, 10);
   assert.deepEqual(e.terminadas, ["a.safetensors"]);
 });
 
@@ -364,7 +366,8 @@ test("persistencia tras reinicio: lo pausado y lo interrumpido siguen y se reanu
   assert.ok(e.srv.gets("a.safetensors").some((x) => x.range));
   assert.deepEqual(await readFile(e.ruta("diffusion_models", "a.safetensors")), contenido("a.safetensors", T));
   // Tras otro reinicio, lo completado se conserva en el historial.
-  assert.equal((await e.nuevoGestor().obtener(r.id))?.estado, "completada");
+  // El estado en memoria pasa a «completada» antes de escribirse en disco: se espera a que el almacén lo refleje.
+  await esperarCondicion("«completada» persistida en disco", async () => (await e.nuevoGestor().obtener(r.id))?.estado === "completada", 20_000, 10);
   await g3.detener();
 });
 

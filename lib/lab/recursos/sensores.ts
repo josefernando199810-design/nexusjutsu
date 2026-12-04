@@ -141,11 +141,12 @@ export type MotorGestor = { id: string; nombre?: string; clase?: string; estado?
 export type EstadoGestor = {
   motores: MotorGestor[]; cola?: { trabajoId: string; tipo?: string; motor?: string; esperaDesde?: number | string; motivo?: string }[];
   reservas?: unknown; pesadosActivos?: number; maxPesados?: number; externos?: unknown; historial?: unknown[];
+  config?: { inactividadMs?: number; porMotor?: Record<string, number>; [k: string]: unknown };
 };
 export type GestorTolerante = {
   estado(): EstadoGestor | Promise<EstadoGestor>;
   liberar?(id: string): unknown; liberarInactivos?(): unknown;
-  configurarInactividad?(id: string | null, ms: number): unknown;
+  configurarInactividad?(id: string | null, ms: number | null): unknown;
   bloquearPesados?(motivo: string | null): unknown;
 };
 

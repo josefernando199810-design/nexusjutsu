@@ -193,3 +193,102 @@ export function estimatedProfileFor(snapshot: MemorySnapshot): HardwareClassEntr
   const fitting = ESTIMATED_PROFILE_BY_HARDWARE.filter((e) => e.vramGB <= vramGB && e.ramGB <= ramGB);
   return fitting.sort((a, b) => b.vramGB - a.vramGB || b.ramGB - a.ramGB)[0] ?? ESTIMATED_PROFILE_BY_HARDWARE[0];
 }
+
+// ---- Perfil del hardware REAL, calculado de lo DETECTADO (no fijo) ----
+// Qué hace: a partir de la instantánea medida (RAM instalada, VRAM, GPU) y de lo que se sepa del equipo (CPU, plataforma, discos),
+//   calcula la reserva para el sistema, el presupuesto de RAM para descargar pesos (offloading), si conviene procesar por
+//   fragmentos, cuánta RAM dedicar a caché/reutilización y si la cuantización se PODRÍA ofrecer. La cuantización nunca se aplica
+//   sola: solo si el usuario ya aceptó bajar la precisión (`precisionAceptada`). Ejemplo de referencia del dueño: Ryzen 7 7800X3D,
+//   RTX 5070 Ti 16 GB, 32 GB de RAM (futura ampliación a 64 GB), Windows, SSD interno + externo; si el equipo detectado coincide
+//   solo se indica, el cálculo es el mismo para cualquier equipo.
+// Falta verificar: todas las cifras son ESTIMADAS (fórmulas prudentes) y hay que calibrarlas con mediciones en el PC real.
+export type DeteccionEquipo = {
+  cpuModel?: string | null; plataforma?: string | null;
+  discos?: { etiqueta: string; tipo?: "interna" | "externa" | "evaluacion" | string; libreMB?: number | null }[];
+};
+export type PerfilHardware = {
+  estimado: true;
+  equipo: { gpu: string | null; vramGB: number | null; ramGB: number | null; cpu: string | null; plataforma: string | null; discos: number; coincideConReferenciaDelDueno: boolean };
+  /** RAM que se deja al sistema operativo y a otras aplicaciones (nunca se usa para pesos). */
+  reservaSistemaMB: number;
+  /** RAM utilizable por Nexusjutsu = instalada utilizable - reserva. */
+  ramParaModelosMB: number;
+  offloading: { permitido: boolean; ramMaxMB: number; motivo: string };
+  fragmentos: { recomendado: boolean; motivo: string };
+  cache: { reutilizar: boolean; ramCacheMB: number; motivo: string };
+  cuantizacion: { ofrecible: boolean; aplicada: false; motivo: string };
+  perfilSugerido: ResolvedProfile | null;
+  notas: string[];
+};
+
+const GB = 1024;
+/** Reserva para Windows/otras apps: 6 GB como mínimo (Windows 11 + navegador + ComfyUI inactivo) o el 12,5 % de la RAM, hasta 10 GB. ESTIMADO. */
+export const reservaSistemaMB = (ramUsableMB: number): number => Math.round(Math.min(10 * GB, Math.max(6 * GB, ramUsableMB * 0.125)));
+
+export function perfilHardware(snapshot: MemorySnapshot, deteccion: DeteccionEquipo = {}, options: { precisionAceptada?: boolean } = {}): PerfilHardware {
+  const ramMB = snapshot.ramUsableMB, ramGB = snapshot.ramInstalledNominalGB;
+  const vramGB = snapshot.vramTotalMB === null ? null : Math.round(snapshot.vramTotalMB / GB);
+  const reserva = reservaSistemaMB(ramMB);
+  const paraModelos = Math.max(0, ramMB - reserva);
+  const notas: string[] = ["Cifras ESTIMADAS a partir de lo detectado; hay que calibrarlas en el PC real."];
+
+  const offPermitido = vramGB !== null && paraModelos >= 12 * GB;
+  const offloading = {
+    permitido: offPermitido, ramMaxMB: offPermitido ? Math.round(paraModelos * 0.75) : 0,
+    motivo: vramGB === null ? "Sin GPU con VRAM dedicada: no hay nada que descargar a la RAM."
+      : offPermitido ? `Se pueden descargar pesos a la RAM hasta unos ${Math.round((paraModelos * 0.75) / GB)} GB (75 % de lo que queda tras reservar ${Math.round(reserva / GB)} GB al sistema).`
+      : `Tras reservar ${Math.round(reserva / GB)} GB al sistema quedan menos de 12 GB de RAM: descargar pesos a la RAM apretaría a Windows, no se recomienda.`,
+  };
+  const vramPequena = vramGB !== null && vramGB < 24;
+  const fragmentos = {
+    recomendado: vramGB === null || vramPequena || paraModelos < 24 * GB,
+    motivo: vramGB === null ? "Sin GPU: todo por fragmentos y en CPU será muy lento."
+      : vramPequena ? `Con ${vramGB} GB de VRAM los vídeos largos y las resoluciones altas se procesan mejor por fragmentos (sin cambiar resolución ni duración final).`
+      : "La VRAM es holgada: los fragmentos solo se usan si el trabajo no cabe.",
+  };
+  const cacheMB = Math.round(Math.max(0, paraModelos - (offloading.ramMaxMB || 0)) * 0.5);
+  const cache = {
+    reutilizar: cacheMB >= 2 * GB, ramCacheMB: cacheMB,
+    motivo: cacheMB >= 2 * GB ? `Se pueden reutilizar en RAM hasta unos ${Math.round(cacheMB / GB)} GB (codificadores de texto, VAE, resultados intermedios) para no recargar de disco.` : "Poca RAM sobrante: la caché en RAM queda desactivada y se recarga desde el disco (más lento, mismo resultado).",
+  };
+  const cuantizacion = {
+    ofrecible: options.precisionAceptada === true, aplicada: false as const,
+    motivo: options.precisionAceptada === true
+      ? "El usuario aceptó bajar la precisión: se podrían usar fp8/int8 SOLO cuando no quepa de otra forma."
+      : "No se baja la precisión (fp8/int8) sin tu autorización explícita; antes se usan offloading, fragmentos y caché, que no cambian el resultado.",
+  };
+  const clave = estimatedProfileFor(snapshot);
+  const perfilSugerido: ResolvedProfile | null = clave?.profile ?? null;
+  if (ramGB !== null && ramGB <= 32 && vramGB !== null && vramGB <= 16) notas.push("Con 32 GB de RAM y 16 GB de VRAM, descargar modelos grandes a la RAM deja poco margen: una ampliación a 64 GB sube el presupuesto de offloading y de caché.");
+  if (deteccion.plataforma === "win32") notas.push("Windows: la reserva de RAM incluye el uso del escritorio y el navegador; sin sensor de temperatura de CPU propio.");
+  const cpu = deteccion.cpuModel ?? null, gpu = snapshot.gpuName;
+  const discos = deteccion.discos ?? [];
+  if (discos.some((d) => d.tipo === "externa")) notas.push("Hay un disco externo: los modelos que viven allí se cargan más despacio; conviene mantener los más usados en el SSD interno y no iniciar descargas si el disco está desconectado.");
+  return {
+    estimado: true,
+    equipo: { gpu, vramGB, ramGB, cpu, plataforma: deteccion.plataforma ?? null, discos: discos.length, coincideConReferenciaDelDueno: /7800x3d/i.test(cpu ?? "") && /5070\s*ti/i.test(gpu ?? "") },
+    reservaSistemaMB: reserva, ramParaModelosMB: paraModelos, offloading, fragmentos, cache, cuantizacion, perfilSugerido, notas,
+  };
+}
+
+/** Resuelve la estrategia con el perfil automático: NUNCA baja la precisión salvo `precisionAceptada`; la respuesta incluye el perfil de hardware. */
+export function resolverConPerfilHardware(snapshot: MemorySnapshot, needs: ToolNeeds, deteccion: DeteccionEquipo = {}, options: ResolveOptions = {}) {
+  const hardware = perfilHardware(snapshot, deteccion, { precisionAceptada: options.precisionAceptada });
+  const resolucion = resolveProfile(snapshot, "automatico", needs, options);
+  return { hardware, resolucion };
+}
+
+/** Qué cambia si la RAM instalada pasa a `ramNuevaGB` (p. ej. 32 → 64): sirve para mostrar el beneficio de ampliar sin comprar nada. */
+export function proyeccionAmpliacion(snapshot: MemorySnapshot, ramNuevaGB: number, deteccion: DeteccionEquipo = {}): { antes: PerfilHardware; despues: PerfilHardware; cambios: string[] } {
+  const antes = perfilHardware(snapshot, deteccion);
+  const simulada: MemorySnapshot = { ...snapshot, ramInstalledNominalGB: ramNuevaGB, ramUsableMB: Math.round(ramNuevaGB * GB * 0.97), ramAvailableMB: Math.round(ramNuevaGB * GB * 0.97 - (snapshot.ramUsableMB - snapshot.ramAvailableMB)) };
+  const despues = perfilHardware(simulada, deteccion);
+  const cambios: string[] = [];
+  const g = (mb: number) => `${Math.round(mb / GB)} GB`;
+  if (despues.ramParaModelosMB !== antes.ramParaModelosMB) cambios.push(`RAM utilizable por los modelos: ${g(antes.ramParaModelosMB)} → ${g(despues.ramParaModelosMB)}.`);
+  if (despues.offloading.ramMaxMB !== antes.offloading.ramMaxMB) cambios.push(`Offloading permitido: ${g(antes.offloading.ramMaxMB)} → ${g(despues.offloading.ramMaxMB)}.`);
+  if (despues.cache.ramCacheMB !== antes.cache.ramCacheMB) cambios.push(`Caché en RAM: ${g(antes.cache.ramCacheMB)} → ${g(despues.cache.ramCacheMB)}.`);
+  if (antes.fragmentos.recomendado !== despues.fragmentos.recomendado) cambios.push(`Procesar por fragmentos: ${antes.fragmentos.recomendado ? "recomendado" : "solo si hace falta"} → ${despues.fragmentos.recomendado ? "recomendado" : "solo si hace falta"}.`);
+  if (antes.perfilSugerido !== despues.perfilSugerido) cambios.push(`Perfil orientativo: ${antes.perfilSugerido ?? "—"} → ${despues.perfilSugerido ?? "—"}.`);
+  return { antes, despues, cambios };
+}
