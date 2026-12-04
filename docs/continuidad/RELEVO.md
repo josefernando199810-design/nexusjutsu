@@ -86,6 +86,17 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   herramientas locales detectadas (sin simular); conexión con la pantalla y el proyecto activos; confirmación antes de
   modificar nada; procesamiento local, historial por usuario y coordinación con el gestor de recursos sin interrumpir
   generaciones. Contrato: `docs/lab/asistente/CONTRATO_CHAT.md`.
+- **Encargo del usuario (2026-12-04, «Asistente inteligente, optimización global y revisión visual»):** asistente especializado en
+  Nexusjutsu con memoria persistente por usuario (confirmado frente a supuesto; consultar, editar, desactivar y borrar), RAG
+  y biblioteca de conocimientos con actualización incremental, experiencias de trabajos, herramientas y skills, sin entrenar
+  ni tocar pesos; aprovechar Qwen 3.5 9B y los modelos de visión ya instalados sin descargar otros sin comprobar; **gestor
+  global de recursos prioritario** (ampliar el existente, no otro): todos los motores con carga bajo demanda, liberación
+  por inactividad (3 min configurable, por motor), liberación manual, un solo pesado, aplicaciones externas, reserva para
+  Windows, OOM y procesos bloqueados; el asistente no compite por la GPU; perfiles para Ryzen 7 7800X3D + RTX 5070 Ti 16 GB +
+  32/64 GB sin bajar calidad sin autorización; supervisión de temperaturas y recursos sin inventar sensores; panel
+  /recursos reutilizado; limpieza que nunca borra modelos, LoRA, personajes, proyectos, generaciones aprobadas, archivos
+  personales ni memoria; estilo Doodle 2D dentro de Historias animadas; demostración visual completa y auditoría del
+  estado real; privacidad local y Tailscale privado.
 - **Resueltas:** fusión de gestores de descargas (→ único gestor) y «ave sin mapeo» (→ máscaras y movimiento con aviso).
 
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.

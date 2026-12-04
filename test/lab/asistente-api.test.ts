@@ -35,7 +35,7 @@ async function entrar(m: Mundo, nombre: string, rol: "admin" | "guest"): Promise
 }
 const get = (m: Mundo, u: Sesion, ruta: string) => fetch(m.base + ruta, { headers: { cookie: u.cookie } });
 const postJson = (m: Mundo, u: Sesion, ruta: string, cuerpo: unknown = {}, csrf = true) => fetch(m.base + ruta, { method: "POST", headers: { cookie: u.cookie, "content-type": "application/json", ...(csrf ? { "x-csrf": u.csrf } : {}) }, body: JSON.stringify(cuerpo) });
-const subir = (m: Mundo, u: Sesion, chat: string, nombre: string, datos: Uint8Array, tipo = "application/octet-stream") => fetch(`${m.base}/api/asistente/adjuntos?conversacion=${chat}`, { method: "POST", headers: { cookie: u.cookie, "x-csrf": u.csrf, "x-nombre": encodeURIComponent(nombre), "content-type": tipo }, body: datos });
+const subir = (m: Mundo, u: Sesion, chat: string, nombre: string, datos: Uint8Array, tipo = "application/octet-stream") => fetch(`${m.base}/api/asistente/adjuntos?conversacion=${chat}`, { method: "POST", headers: { cookie: u.cookie, "x-csrf": u.csrf, "x-nombre": encodeURIComponent(nombre), "content-type": tipo }, body: datos as BodyInit });
 const nuevoChat = async (m: Mundo, u: Sesion) => ((await (await postJson(m, u, "/api/asistente/conversaciones", {})).json()) as { id: string }).id;
 type Estado = { id: string; estado: string; progreso: number; resumen?: string; motivo?: string; mensaje?: string; tipo: string; enviado?: boolean };
 async function esperarListo(m: Mundo, u: Sesion, id: string, fin = ["listo", "no-disponible", "error"], ms = 20000): Promise<Estado> {
@@ -97,7 +97,7 @@ test("adjuntos: formato falso 415, tamaño 413, máximo 10, ajeno 404, CSRF; ima
     const grande = new Uint8Array(21 * 1024 * 1024); grande.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
     assert.equal((await subir(m, bruno, chat, "enorme.png", grande)).status, 413);
     // CSRF
-    assert.equal((await fetch(`${m.base}/api/asistente/adjuntos?conversacion=${chat}`, { method: "POST", headers: { cookie: bruno.cookie, "x-nombre": "a.png" }, body: png(2, 2) })).status, 403);
+    assert.equal((await fetch(`${m.base}/api/asistente/adjuntos?conversacion=${chat}`, { method: "POST", headers: { cookie: bruno.cookie, "x-nombre": "a.png" }, body: png(2, 2) as BodyInit })).status, 403);
     // Subida válida con progreso y vista previa
     const r = await subir(m, bruno, chat, "Mi foto.png", png(40, 30), "image/png");
     assert.equal(r.status, 201); const a = (await r.json()) as { id: string; nombre: string; tipo: string; formato: string; bytes: number; estado: string };
@@ -243,5 +243,26 @@ test("privacidad: al borrar la conversación o el usuario se borran sus adjuntos
     await assert.rejects(access(join(m.dir, "adjuntos", "usuarios", "carla", "chats", c2)));
     assert.equal((await get(m, carla, `/api/asistente/adjuntos/${a2.id}`)).status, 404);
     void ana;
+  } finally { await m.cerrar(); }
+});
+
+test("el turno sigue en el servidor si el cliente corta el SSE a mitad: termina «completo» y la API lo muestra (sin duplicar turnos)", async () => {
+  const m = await mundo({ ollama: { respuestaAsistente: "Respuesta completa del asistente." } });
+  try {
+    const u = await entrar(m, "ana", "admin"); const chat = await nuevoChat(m, u);
+    const c = new AbortController();
+    const r = await fetch(`${m.base}/api/prompts/${chat}/turno`, { method: "POST", signal: c.signal, headers: { cookie: u.cookie, "content-type": "application/json", "x-csrf": u.csrf }, body: JSON.stringify({ texto: "hola" }) });
+    const lector = r.body!.getReader(); await lector.read(); // llega algo y el cliente «navega a otra pantalla»
+    c.abort(); await lector.cancel().catch(() => {});
+    const t = Date.now();
+    for (;;) {
+      const d = (await (await get(m, u, `/api/asistente/conversaciones/${chat}`)).json()) as { mensajes: { rol: string; estado: string; texto: string }[]; enCurso: boolean };
+      const a = d.mensajes.find((x) => x.rol === "assistant");
+      if (a?.estado === "completo") { assert.equal(a.texto, "Respuesta completa del asistente."); assert.equal(d.enCurso, false); break; }
+      assert.ok(Date.now() - t < 5000, JSON.stringify(d)); await new Promise((x) => setTimeout(x, 40));
+    }
+    assert.equal(m.f.llamadas.chatOpenAi, 1, "un solo turno, sin duplicados");
+    assert.equal((await postJson(m, u, `/api/prompts/${chat}/cancelar`)).status, 200);
+    assert.equal((await postJson(m, await entrar(m, "otro", "guest"), `/api/prompts/${chat}/cancelar`)).status, 404);
   } finally { await m.cerrar(); }
 });

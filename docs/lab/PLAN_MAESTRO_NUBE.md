@@ -1,6 +1,6 @@
 # PLAN MAESTRO DE LA NUBE — Nexusjutsu (laboratorio)
 
-**Actualizado:** 2026-12-04 (añadidas T28–T35 y el encargo «Completar funciones pendientes»; conciliado tras recuperar el ZIP; rama de trabajo `ccr-121d3786-khqmzu`) · **Rama original:** `lab/nube-fases-5-17` (sin push: el origin es público) · El `PLAN_MAESTRO.md` real solo existe en el PC del usuario (`D:\claude\nexusjutsu`); este archivo es su equivalente para el trabajo de la nube y debe fusionarse con él.
+**Actualizado:** 2026-12-04 (añadidas T28–T35 y el encargo «Completar funciones pendientes»; añadidas T38–T44 y los encargos «Últimos ajustes de integración» y «Asistente IA completo y flotante»; conciliado tras recuperar el ZIP; rama de trabajo `ccr-121d3786-khqmzu`) · **Rama original:** `lab/nube-fases-5-17` (sin push: el origin es público) · El `PLAN_MAESTRO.md` real solo existe en el PC del usuario (`D:\claude\nexusjutsu`); este archivo es su equivalente para el trabajo de la nube y debe fusionarse con él.
 
 **Orden de prioridades del usuario:** 1 Estabilidad · 2 Calidad visual · 3 Protección de recursos · 4 Privacidad · 5 Compatibilidad · 6 Automatización · 7 Velocidad.
 
@@ -47,6 +47,13 @@ Orden sugerido; cada punto indica la ficha de `RELEVO_NUBE.md` con el detalle. N
 17. **Editor de nodos** (T33): gestos táctiles, lector de pantalla y Windows.
 18. **Carpetas vigiladas** (T34): discos de red y extraíbles, uniones y bloqueos de Windows.
 19. **Regeneración y unión** (T35): ComfyUI real, manejadores de las etapas 10/11 (`fragmentos.json`) y validar la decisión de 5 a 12 escenas.
+20. **Buscador en vivo** (T38): `NX_BUSCADOR_VIVO=1 node --test --experimental-strip-types test/lab/buscador-vivo.test.ts` y las 9 comprobaciones de `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md`; decidir la segunda petición `?blobs=true` de Hugging Face.
+21. **Carpetas vigiladas con entrada real** (T39): disco externo y de red con archivos grandes y `.crdownload`; decidir si `editar-imagen`/IA aceptan la entrada.
+22. **Etapas 10/11 con motor real** (T40): plantilla `fragmento` de ComfyUI y/o tarea de LightX2V, `motorFragmentos` desde `video.ts`, manejadores 2–9, fotogramas exactos y umbrales de costura con Wan.
+23. **Editor de nodos en dispositivos** (T41): tablet y teléfono reales, Safari y Firefox (los gestos están verificados solo mediante simulación).
+24. **Descarga única** (T42): el mismo modelo pequeño desde catálogo y buscador a la vez, una sola transferencia; enlace duro y `process.kill(pid,0)` en Windows.
+25. **Asistente completo** (T43): modelo de visión de Ollama (p. ej. `qwen2.5vl`/`gemma3`), `whisper-cli` con `NEXUS_WHISPER_MODELO`, `pdftotext` y ffmpeg en Windows, análisis junto a una generación real.
+26. **Chat flotante** (T44): navegadores y dispositivos reales; botón «Detener» pendiente.
 9. **Integración Codex** (T5): `docs/lab/integracion/INTEGRACION_CODEX.md` (almacén, sesiones, cola con árbitro común `Symbol.for("nexusjutsu.arbitro")`, motores, hardware, instalador, `D:\Nexusjutsu`/`D:\NexusjutsuData`).
 
 ## Verificado en la nube frente a lo que requiere el PC (cierre, 2026-12-04)
@@ -74,9 +81,16 @@ Pruebas de cierre: `test/lab` 1007/1007 tres veces seguidas (T19) y 1062/1062 al
 | Gestor de descargas con red (T32) | Real contra servidor HTTP local (21 pruebas) | Sin validar | — | Hugging Face real, archivos multi-GB |
 | Editor visual de nodos (T33) | Real (Chromium y ffmpeg reales) | Sin validar | — | — |
 | Carpetas vigiladas (T34) | Real en Linux (15 pruebas con disco real) | Discos de red/extraíbles, uniones | — | — |
-| Regeneración por fragmentos, etapa 13 y 5–12 escenas (T35) | Real con ffmpeg y generador sintético | — | Generación real con ComfyUI | Wan/VACE; manejadores 10/11 (bloqueado) |
+| Regeneración por fragmentos, etapa 13 y 5–12 escenas (T35) | Real con ffmpeg y generador sintético | — | Generación real con ComfyUI | Wan/VACE; manejadores 10/11: ver fila de T40 |
+| Contratos del buscador (T38) | Contrastados con fuentes oficiales en GitHub; **sin respuesta real** (dominios inaccesibles); 9 pruebas de contrato | Sin validar | — | Respuesta real de HF, Civitai y Registro (red); `NX_BUSCADOR_VIVO=1` |
+| Carpetas vigiladas como entrada real de nodos (T39) | Real en Linux (disco, ffmpeg y ffprobe reales; 63/63 del coordinador) | Discos de red/extraíbles, bloqueos, archivos grandes | — | — |
+| Etapas 10/11 y avisos del modo de máscaras (T40) | Real: ffmpeg, manifiesto, HTTP · simulado: motor de vídeo (69/69 del coordinador) | — | Plantilla `fragmento` y manejadores 2–9 | Wan/VACE |
+| Editor de nodos: rehacer, gestos, selección múltiple, autoguardado (T41) | Real en Chromium · **gestos mediante simulación** (CDP sintético) | Sin validar | — | Tablet/teléfono físicos, Safari |
+| Gestor de descargas único (T42) | Real contra servidor HTTP local (`npm test` 409/409) | Enlace duro, `process.kill(pid,0)` | — | Hugging Face real, archivos multi-GB |
+| Asistente completo con adjuntos (T43) | Real: HTTP, ZIP, ffprobe/ffmpeg, `pdftotext`, docx/xlsx · simulado: visión (Ollama falso) y whisper | `pdftotext`, ffmpeg | Análisis junto a una generación real | Modelo de visión, `whisper-cli` + modelo ggml |
+| Chat flotante en todas las pantallas (T44) | Real en Chromium con Ollama falso | Sin validar | — | Modelo real; Safari/Firefox y dispositivo físico |
 
-Integración T36 (buscador con gestor y menú, carpetas a `motion-flujo`, anatomía en etapas, defectos D1/D2 de modelos): **en curso**, sin resultados en esta tabla.
+Integración T36 y T37 (anatomía en etapas, defectos D1/D2 de modelos, buscador con gestor y menú, entrada de carpetas a `motion-flujo`): hecha; ver sus fichas en `docs/lab/RELEVO_NUBE.md`.
 
 ## Encargo «Completar funciones pendientes» (2026-12-04)
 Ocho funciones; estado según las fichas de `docs/lab/RELEVO_NUBE.md`.
@@ -90,6 +104,26 @@ Ocho funciones; estado según las fichas de `docs/lab/RELEVO_NUBE.md`.
 | 6 | Carpetas vigiladas | T34 | Verificado realmente en Linux; Windows sin validar |
 | 7 | Buscador de recursos en internet | T28 | Verificado mediante simulación; API reales sin validar |
 | 8 | Ave, serpentiforme y otras estructuras | T29 | Verificado mediante simulación y HTTP real; cableado en etapas en curso (T36); detectores reales pendientes |
+
+## Encargo «Últimos ajustes de integración» (2026-12-04)
+Siete decisiones del usuario (`docs/continuidad/RELEVO.md` §4); estado según las fichas.
+| # | Decisión | Ficha | Estado |
+| --- | --- | --- | --- |
+| 1 | Un único gestor de descargas | T42 | Verificado realmente con servidor local; sin red externa ni Windows |
+| 2 | Anatomías sin mapeo: máscaras y movimiento con aviso, nunca esqueleto humano | T40 | Avisos verificados por HTTP y simulación; calidad real sin validar |
+| 3 | Archivo de carpeta vigilada como entrada real, nunca procesado mientras se copia | T39 | Verificado realmente en Linux; Windows sin validar |
+| 4 | Editor de nodos con rehacer, gestos, selección múltiple, duplicar y autoguardado | T41 | Chromium real; gestos mediante simulación |
+| 5 | Etapas 10 y 11 preparadas sin GPU | T40 | Implementadas con motor inyectado; ejecución real bloqueada (GPU) |
+| 6 | Contratos del buscador con documentación oficial | T38 | Contrastados con fuentes oficiales; sin respuesta real |
+| 7 | Confirmadas: una sola aplicación, 5 escenas (hasta 12), Remotion+FFmpeg, desinstalación conservadora, multidisco nativo, conservar ramas y LoRA | — | Decisiones; validar en el PC |
+
+## Encargo «Asistente IA completo y flotante» (2026-12-04)
+Un solo asistente con chat completo (en el menú) y chat flotante en todas las pantallas, mismo motor, historial y conversaciones. Contrato: `docs/lab/asistente/CONTRATO_CHAT.md`.
+| Parte | Ficha | Estado |
+| --- | --- | --- |
+| Adjuntos múltiples y análisis local, contexto, confirmación antes de modificar, privacidad y árbitro de recursos | T43 | Real con HTTP y herramientas existentes; visión y whisper mediante simulación |
+| Chat flotante (ampliar, minimizar, redimensionar, estado entre páginas, adjuntos) | T44 | Real en Chromium con Ollama falso; sin modelo real |
+| Pendiente | — | Modelo de visión y whisper reales; botón «Detener» del flotante; prueba de navegador del chat completo con adjuntos; sincronización entre pestañas |
 
 Además, T31 (desinstalación conservadora, `D:\descargas_nexusjutsu`, verificación del multidisco): multidisco verificado en la nube; desinstalador implementado sin validación real.
 

@@ -212,6 +212,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/INFORME_PRUEBAS.md` | Documento: Informe de pruebas — Nexusjutsu 0.2.0 |
 | `docs/INVENTARIO_LICENCIAS.md` | Documento: Inventario de licencias de Nexusjutsu |
 | `docs/INVENTARIO_MODELOS.md` | Documento: Inventario de modelos de IA de Nexusjutsu |
+| `docs/lab/app/capturas/chat-flotante-pc.jpg` | Captura real (Chromium, 1440×900) del chat flotante del asistente (T44). |
+| `docs/lab/app/capturas/chat-flotante-telefono.jpg` | Captura real (Chromium, 390×844) del chat flotante a pantalla completa en teléfono (T44). |
 | `docs/lab/app/capturas/cola-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/cola-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/cola-820.jpg` | Captura de pantalla real (imagen) |
@@ -389,6 +391,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/color.ts` | Fix colours: post-processing for a finished video. Image Detail Contrast (comfyui-image-detail-contrast) softens H3's crunchy fine detail, then Orion4D's DCTL Tone Mapper grades the frames: by default H3 soft, a lighter |
 | `lib/comfy.ts` | Archivo de ts |
 | `lib/contracts.ts` | Contrato compartido entre la interfaz, la API interna, el motor y la app de escritorio de Nexusjutsu. Cambiar un tipo de aquí es un cambio de contrato: avisa al coordinador (ver docs/arquitectura/CONTRATO.md). |
+| `lib/descargas/global.ts` | Núcleo de descargas COMPARTIDO del proceso (singleton en globalThis[Symbol.for("nexusjutsu.descargas")], como el árbitro de recursos). |
+| `lib/descargas/nucleo.ts` | NÚCLEO ÚNICO DE DESCARGAS de Nexusjutsu (decisión del usuario, 2026-12-04: un solo gestor de descargas para toda la aplicación). |
 | `lib/engine/actions.ts` | Archivo de ts |
 | `lib/engine/download.ts` | Archivo de ts |
 | `lib/engine/free.ts` | Libera la memoria de vídeo: descarga los modelos y vacía la caché de ComfyUI. La biblioteca la llama al terminar cada trabajo para que la siguiente herramienta (con otro modelo) tenga la VRAM libre. Nunca lanza: es una o |
@@ -422,6 +426,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/estatico/buscador.js` | Buscar recursos: la casilla de licencia habilita el botón de confirmar (el servidor la exige igualmente). |
 | `lib/lab/app/estatico/carpetas.css` | Carpetas vigiladas — complementos de la pantalla (el resto viene de nexus-app.css). |
 | `lib/lab/app/estatico/carpetas.js` | Carpetas vigiladas — mejora progresiva: muestra solo los campos del destino elegido (flujo o tipo de trabajo). Sin JS, todo se ve. |
+| `lib/lab/app/estatico/chat-flotante.css` | Nexusjutsu · chat flotante del asistente. Usa las variables de nexus-lab.css (oscuro, azul y violeta). |
+| `lib/lab/app/estatico/chat-flotante.js` | Nexusjutsu · chat flotante del asistente (esquina inferior derecha, todas las pantallas con sesión). |
 | `lib/lab/app/estatico/cliente.js` | Nexusjutsu · laboratorio — JavaScript común (mejora progresiva: sin JS todo funciona con formularios). Expone window.Nx: csrf, api() (fetch JSON con token CSRF), subirArchivo(), escuchar() (SSE) y vivo() (progreso de tra |
 | `lib/lab/app/estatico/cola.css` | Cola de generación: tarjetas de trabajo con barra de progreso adaptable (sin desbordamiento horizontal). |
 | `lib/lab/app/estatico/cola.js` | Cola: mantiene accesible (aria-valuenow) la barra que cliente.js mueve con los eventos en vivo. |
@@ -453,6 +459,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/nucleo/subidas.ts` | Aplicación de laboratorio — archivos subidos por cada usuario (imágenes, vídeos, audio, referencias, logotipos). El tipo se decide por los PRIMEROS BYTES (no por la extensión ni por lo que diga el navegador); el nombre e |
 | `lib/lab/app/nucleo/trabajos.ts` | Aplicación de laboratorio — cola de generación REAL y persistente. Qué hace: guarda cada trabajo en disco, ejecuta uno a la vez (la GPU es compartida) con el ejecutor registrado para su tipo, publica el progreso y, tras |
 | `lib/lab/app/paginas/acceso.ts` | Pantallas de acceso: primer arranque (crear administración), entrar y salir. |
+| `lib/lab/app/paginas/asistente-api.ts` | API JSON del asistente ampliado (contrato: docs/lab/asistente/CONTRATO_CHAT.md), compartida por el chat completo y el flotante: |
+| `lib/lab/app/paginas/asistente-comun.ts` | Piezas compartidas del asistente ampliado (chat completo /creacion-prompts y chat flotante): servicio de adjuntos con análisis local |
 | `lib/lab/app/paginas/biblioteca.ts` | Aplicación de laboratorio — «Mis generaciones», «Mis personajes», «Mis proyectos» y colecciones (bibliotecas personales y compartidas). Qué hace: usa c.s.compartir (lib/lab/compartir/biblioteca.ts) para listar, buscar, v |
 | `lib/lab/app/paginas/buscador.ts` | Pantalla en construcción (2026-12-04): la desarrolla un agente en este bloque. Dueño único de este archivo. |
 | `lib/lab/app/paginas/carpetas-vigiladas.ts` | Pantalla en construcción (2026-12-04): la desarrolla un agente en este bloque. Dueño único de este archivo. |
@@ -471,6 +479,17 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/paginas/workflows-lab.ts` | Pantalla «Biblioteca de workflows» (/workflows): importar (archivo o texto pegado), validar, buscar, versiones, restaurar, clasificar, activar, visibilidad (solo administración), eliminar y descargar. Usa c.s.workflows ( |
 | `lib/lab/app/servicios.ts` | Aplicación de laboratorio — composición de servicios con persistencia REAL en `<datos>/`. Une los módulos del laboratorio (workflows, bibliotecas compartidas, conversaciones, cola, motor) sobre almacenes en disco, y hace |
 | `lib/lab/app/servidor.ts` | Aplicación de laboratorio — servidor HTTP (solo 127.0.0.1). Une enrutador, sesión, CSRF, archivos estáticos y páginas. Reglas comunes: sin usuarios → /bienvenida; sin sesión → /entrar (API → 401); todo POST exige token C |
+| `lib/lab/asistente/adjuntos.ts` | Servicio de adjuntos del asistente (chat completo y flotante, mismo almacén): subir → detectar formato por firma → guardar en |
+| `lib/lab/asistente/analisis/arbitro.ts` | Turno de recursos para el análisis pesado (modelo de visión, transcripción) mediante el árbitro compartido (lib/lab/recursos/arbitro.ts). |
+| `lib/lab/asistente/analisis/documentos.ts` | Análisis local de documentos: PDF (pdftotext), Word .docx y Excel .xlsx (ZIP leído EN MEMORIA con zlib y límites). .doc/.xls antiguos |
+| `lib/lab/asistente/analisis/herramientas.ts` | Detección REAL de herramientas locales del análisis de adjuntos (ffmpeg, ffprobe, pdftotext, transcriptor) y ejecución segura. |
+| `lib/lab/asistente/analisis/index.ts` | Analizador local de adjuntos del asistente: despacha por tipo a un procesador (imagen/vídeo/audio → medios.ts; pdf/word/excel → |
+| `lib/lab/asistente/analisis/medios.ts` | Análisis local de imagen, vídeo y audio. Datos técnicos SIEMPRE reales (cabeceras propias / ffprobe); el contenido semántico solo |
+| `lib/lab/asistente/analisis/texto.ts` | Análisis local de texto, código, JSON, workflows de ComfyUI y ZIP (listado EN MEMORIA). Texto con límite de lectura. Workflows: |
+| `lib/lab/asistente/analisis/tipos.ts` | Tipos comunes del análisis local de adjuntos del asistente. |
+| `lib/lab/asistente/analisis/vision.ts` | Visión local con Ollama para el análisis de imágenes y fotogramas (solo 127.0.0.1; nada sale del equipo). |
+| `lib/lab/asistente/analisis/zip.ts` | Lector de ZIP EN MEMORIA para los adjuntos del asistente (nunca escribe ni extrae nada a disco). |
+| `lib/lab/asistente/formatos.ts` | Formatos de adjuntos del asistente (chat completo y flotante): detección por FIRMA (bytes mágicos), coherencia con la extensión |
 | `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
 | `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
 | `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
@@ -761,6 +780,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/catalog.test.ts` | Archivo de ts |
 | `test/characters.test.ts` | Archivo de ts |
 | `test/color.test.ts` | Archivo de ts |
+| `test/descargas-unificado.test.ts` | Pruebas del NÚCLEO ÚNICO de descargas (lib/descargas/nucleo.ts) con sus dos fachadas: el DownloadManager del catálogo de modelos y el |
 | `test/electron-desinstalacion.test.ts` | Análisis ESTÁTICO de build/installer.nsh (instalador y desinstalador NSIS). NSIS y Windows no se pueden ejecutar aquí: estas |
 | `test/electron-seguridad.test.ts` | electron/ es CommonJS (electron/package.json), así que Node no puede importar el .ts con sintaxis ESM directamente: se quitan los tipos y se carga como módulo ESM desde una URL data: (solo importa módulos node:*). |
 | `test/engine-fake.mjs` | Proceso falso que imita a ComfyUI (GET /system_stats) o al proxy (GET /api/v2/health) para probar el supervisor. Uso: node engine-fake.mjs --port N --role comfy/proxy [--mode ok/crash-once/crash-always/never-ready/hang] |
@@ -799,6 +819,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/app-sistema.test.ts` | Pruebas de las pantallas Inicio, Configuración, Usuarios y Recursos (servicios reales sobre carpeta temporal y servidor HTTP real en 127.0.0.1; el motor usa dobles que fallan -> SIMULADO: no hay ComfyUI/GPU/ffmpeg). |
 | `test/lab/app-video.test.ts` | Pruebas de «Crear video» y «Editar video» de la aplicación de laboratorio. REAL = ffmpeg/ffprobe, disco y servidor HTTP reales en 127.0.0.1; ComfyUI NO existe aquí (las rutas de IA se prueban solo en su camino «pendiente |
 | `test/lab/app-workflows.test.ts` | Pruebas de /workflows. REAL: servicios y servidor sobre disco temporal, HTTP real, reinicio. SIMULADO: el /object_info de ComfyUI es un servidor local falso (no hay ComfyUI, GPU ni modelos). |
+| `test/lab/asistente-adjuntos.test.ts` | Pruebas de formatos y análisis local de adjuntos del asistente. REAL: ffmpeg/ffprobe/pdftotext del sistema, archivos generados |
+| `test/lab/asistente-api.test.ts` | Pruebas de la API JSON del asistente ampliado con HTTP REAL (servidor del laboratorio en 127.0.0.1, servicios sobre carpeta temporal y |
+| `test/lab/asistente-ayudas.ts` | Ayudas de las pruebas del asistente ampliado (no es una prueba): constructores de archivos mínimos REALES (PNG, PDF, DOCX, XLSX, |
 | `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
 | `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |
@@ -823,6 +846,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/carpetas-entrada-nodos.test.ts` | Carpetas vigiladas → ENTRADA REAL de flujos y trabajos de edición. Disco real, cola real, ffmpeg/ffprobe reales (sin GPU ni IA). |
 | `test/lab/carpetas-vigiladas-pantalla.test.ts` | Pantalla «Carpetas vigiladas»: servidor HTTP real en 127.0.0.1:0, almacén JSON y carpetas reales en disco temporal. |
 | `test/lab/carpetas-vigiladas.test.ts` | Carpetas vigiladas — pruebas con DISCO REAL (carpetas temporales), almacén JSON real y la cola real con un ejecutor de prueba. |
+| `test/lab/chat-flotante-navegador.test.ts` | Chat flotante del asistente en Chromium REAL (Playwright preinstalado; si no está, la prueba se OMITE y lo dice). |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
 | `test/lab/cola-motor-liberacion.test.ts` | [SIMULADO] M1 de la revisión independiente: la liberación «antes de pesado» entre motores SÍ se dispara desde la cola real. |
 | `test/lab/comfy-estrategia.test.ts` | Estrategia de memoria aplicada al grafo de ComfyUI. SIMULADO: servidor HTTP FALSO en 127.0.0.1 (no hay ComfyUI real aquí). |

@@ -1,6 +1,7 @@
 // Pruebas de formatos y análisis local de adjuntos del asistente. REAL: ffmpeg/ffprobe/pdftotext del sistema, archivos generados
 // (vídeo y audio lavfi, PDF escrito a mano, DOCX/XLSX/ZIP construidos aquí). FALSO: el Ollama (servidor local que imita /api/tags,
 // /api/show y /api/chat) y el transcriptor (whisper-cli simulado por un ejecutor inyectado). Sin Ollama de visión → «no-disponible».
+import { esperarCondicion } from "./ayudantes/esperar.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -216,9 +217,9 @@ test("árbitro: con una generación activa el análisis ESPERA (no carga el mode
     const a = crearAnalizador({ vision: async () => crearVision({ baseUrl: f.url }), pesado: crearPesadoConArbitro({ arbitro: () => arb, esperaMaxMs: 60_000 }) });
     const e = await guardar(dir, "a.png", png(8, 8));
     const prom = a.analizar(e, (_p, m) => { if (m) mensajes.push(m); });
-    await new Promise((r) => setTimeout(r, 300));
+    // Espera por condición (no por tiempo fijo): bajo carga el aviso puede tardar más de 300 ms.
+    await esperarCondicion("aviso «En espera» del análisis", async () => mensajes.some((m) => /En espera.*GPU/.test(m)));
     assert.equal(f.llamadas.chatNativo, 0, "no se carga el modelo mientras hay una generación");
-    assert.ok(mensajes.some((m) => /En espera.*GPU/.test(m)), mensajes.join("|"));
     assert.equal(generacion.liberada, false, "la generación sigue viva");
     generacion.liberar();
     const r = await prom;

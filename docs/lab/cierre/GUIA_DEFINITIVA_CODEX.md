@@ -2,6 +2,7 @@
 
 > Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo
 > Actualizada el 2026-12-04 con T28–T35 (pasos 14–21, lista de «sigue sin implementar» y decisiones).
+> Actualizada el 2026-12-04 con T38–T44 (pasos 22–29 y sección 7 «Preparado para la integración definitiva en Windows»).
 
 Esta guía es el **punto de entrada único** para la integración en el PC. Ordena y enlaza los documentos de detalle. Si
 algo se contradice, prevalece esta guía en el **orden** y el documento de detalle en el **contenido técnico**.
@@ -80,6 +81,14 @@ Cada paso termina con:
 | 19 | **Carpetas vigiladas** (T34) en discos de red y extraíbles de Windows, uniones y archivos bloqueados. | `test/lab/carpetas-vigiladas*.test.ts` y prueba manual | Un archivo que cae lanza el flujo una sola vez; nada se borra; mover a procesados/errores no sobrescribe. |
 | 20 | **Regeneración real y etapas 10/11** (T35). Con ComfyUI real, escribir los manejadores de las etapas 10/11 (`fragmentos.json`) y regenerar por fragmentos. | `test/lab/regeneracion-fragmentos.test.ts` más un trabajo real | Regenerar un fragmento no cambia el sha256 de los aprobados; la unión (13) compone el resultado y la etapa 16 lo exporta. |
 | 21 | **Decisiones del usuario a validar** (2026-12-04): 5 escenas por defecto hasta 12; Remotion y FFmpeg complementarios; desinstalación conservadora. | Prueba manual con el usuario | El usuario confirma o corrige cada una; se anota en la ficha. |
+| 22 | **Contratos del buscador en vivo** (T38). Con red: `NX_BUSCADOR_VIVO=1 node --test --experimental-strip-types test/lab/buscador-vivo.test.ts` (solo GET anónimos, consulta «lora», 3 resultados) y las 9 comprobaciones de `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` (OpenAPI de HF en `/.well-known/openapi.json`, `?blobs=true`, Civitai, Registro). | `buscador-vivo.test.ts` (3 pruebas) y `buscador-contratos.test.ts` (9) | 3 pruebas OK y una línea por proveedor. Ninguna ruta obligatoria fallida; cada fila FO del documento pasa a VR o se corrige en `analizadores.ts`, `contratos.ts` y el fixture. Decisión anotada: hacer o no la segunda petición `?blobs=true` a HF. Hasta entonces ningún formato se declara verificado con respuesta real. |
+| 23 | **Descarga única** (T42). Descargar un modelo pequeño del catálogo y el mismo desde el buscador a la vez, en el PC. | `test/descargas-unificado.test.ts` y prueba manual | Una sola transferencia y un solo archivo; la segunda solicitud se une o espera consentimiento. Límite 2 (`NEXUSJUTSU_DESCARGAS_CONCURRENTES`) respetado. Reanudación con un único registro. Token de HF ausente de vistas y errores. Comprobar el enlace duro y `process.kill(pid,0)` en Windows; ningún archivo final ni LoRA sobrescritos o borrados. |
+| 24 | **Carpetas vigiladas con archivos reales** (T39). Carpeta en disco externo y de red, con archivos grandes, y descarga de navegador con `.crdownload` (más `.part`, `.tmp`). | `test/lab/carpetas-entrada-nodos.test.ts`, `carpetas-vigiladas*.test.ts` y prueba manual | Un archivo no se encola hasta terminar de copiarse o descargarse; el renombrado final lo procesa una sola vez; un archivo bloqueado (EBUSY) espera; uno truncado acaba en `errores/` con motivo. `informe-flujo.json` con `entradaUsada` y sha256. Nada se borra. Decidir si `editar-imagen`/IA aceptan la entrada de carpeta. |
+| 25 | **Editor de nodos en dispositivos reales** (T41). Tablet y teléfono físicos, y Safari y Firefox. | `test/lab/editor-nodos-gestos.test.ts` y prueba manual | Pellizco, desplazamiento con un dedo, selección múltiple, duplicar, rehacer y autoguardado funcionan con dedos reales; sin desbordamiento en 390×844, 1024×768 y 1366×768; objetivos ≥ 44 px. Hasta entonces los gestos constan como «verificado mediante simulación» (eventos sintéticos). |
+| 26 | **Etapas 10 y 11 con motor real** (T40). Escribir la plantilla `fragmento` de ComfyUI y/o la tarea `fragmento` de LightX2V (leen `artefactos.parametros`, `movimiento`, `imagen_inicial`, `ultimo_fotograma_anterior`); instanciar el motor con `motorFragmentosDesdeEjecutor` y pasarlo como `motorFragmentos` desde `lib/lab/app/ejecutores/video.ts`; manejadores reales 2–9. | `test/lab/etapas-10-11.test.ts` más un trabajo real 10 → 11 → 13 → 16 | Cada fragmento con fotogramas, fps y tamaño exactos medidos con ffprobe; `fragmentos.json` válido para la 13; la 11 predice los fotogramas que mide la 13; umbrales de costura medidos con Wan. Sin motor, la etapa 10 sigue «bloqueada» con motivo. |
+| 27 | **Asistente con visión y audio reales** (T43). `ollama pull` de un modelo de visión (p. ej. `qwen2.5vl` o `gemma3`; solo con autorización del usuario), `whisper-cli` con modelo ggml y `NEXUS_WHISPER_MODELO`, y `pdftotext` y ffmpeg en Windows. | `test/lab/asistente-adjuntos.test.ts`, `asistente-api.test.ts` y prueba manual | Imagen y fotogramas descritos solo si el modelo declara capacidad `vision`; sin ella, «no-disponible». Transcripción solo con whisper detectado. PDF, docx y xlsx leídos; `.doc`/`.xls` «no disponible». Varias imágenes por petición. Nada se inventa. |
+| 28 | **Asistente junto a una generación real** (T43, T44). Con ComfyUI generando, abrir el chat flotante y adjuntar un archivo. | Prueba manual, VRAM con `nvidia-smi` | El análisis espera sin cargar modelo y nunca interrumpe la generación; navegar entre pantallas con una respuesta en curso no duplica el turno; el turno sigue si se cierra la pestaña y se cancela con `POST /api/prompts/:id/cancelar`. Modificaciones solo tras confirmación. |
+| 29 | **Chat flotante en el PC** (T44). Probar en Edge/Chrome, Safari y teléfono. | `test/lab/chat-flotante-navegador.test.ts` y prueba manual | Burbuja en todas las pantallas con sesión y no en `/entrar`; estado por usuario entre páginas; «Abrir en pantalla completa» a la misma conversación. Anotar que el flotante aún no tiene botón «Detener». |
 
 ## 3. Errores conocidos y riesgos abiertos
 
@@ -104,6 +113,7 @@ Cada paso termina con:
   - gestos táctiles y «rehacer» del editor de nodos;
   - fusión con `lib/models/downloader.ts` (decisión pendiente);
   - detectores reales de pose para ave y serpiente.
+- **Cambios tras T38–T44** (2026-12-04): ya no están en la lista anterior los manejadores de las etapas 10/11 (existen con motor inyectado; falta el motor real), los gestos táctiles y «rehacer» (T41, verificados mediante simulación) ni la fusión con `DownloadManager` (T42, gestor único). **Sigue pendiente:** plantillas `fragmento` de ComfyUI y LightX2V y manejadores reales 2–9; visión y whisper reales del asistente; `editar-imagen`/IA con entrada de carpeta; ejecutor de audio; botón «Detener» del chat flotante; pantalla de cuarentena; segunda petición `?blobs=true` de HF (decisión abierta).
 - **Ya implementado tras T28–T35** (estado y límites en `COBERTURA_PLAN.md` §2): regeneración por fragmentos, etapa 13 «unión», esqueletos de ave, serpentiforme y «otro» (modo flujo o mapeo explícito), lienzo visual de nodos, Remotion, gestor de descargas con red, carpetas vigiladas y buscador de recursos. Una integración T36 (buscador con gestor y menú, entrada de carpetas a `motion-flujo`, anatomía en etapas, defectos D1/D2 de modelos) está **en curso**: sin resultados todavía.
 - **Bloqueado por falta de motor** (la acción encola y queda «pendiente de validación» con motivo):
   - crear imagen y vídeo con IA;
@@ -137,7 +147,8 @@ Cada paso termina con:
 3. Remotion o ffmpeg para motion (D8): decidido, complementarios; validar en el PC y revisar la licencia de Remotion.
 4. `D:\descargas_nexusjutsu` en las carpetas conocidas (D9): hecho en código (T31); falta la pantalla que la proponga.
 5. Confirmación separada para `models\` al desinstalar (H3): implementada en el guion NSIS (T31) con «No» por defecto; sin validación real hasta compilar el instalador.
-5b. Fusionar o no el gestor de descargas nuevo con `DownloadManager` (T32).
+5b. ~~Fusionar o no el gestor de descargas nuevo con `DownloadManager` (T32)~~: **resuelta por el usuario el 2026-12-04**: un único gestor para toda la aplicación (implementado en T42).
+5c. Segunda petición `?blobs=true` a Hugging Face en el buscador (T38), `editar-imagen`/IA con entrada de carpeta (T39) y botón «Detener» del flotante (T44): abiertas.
 6. Política para motores con `modelos: []`.
 7. Borrar las ramas antiguas (solo cuando el usuario lo diga).
 8. Nombre en el código: `openjutsu` o `Nexusjutsu`.
@@ -146,8 +157,34 @@ Cada paso termina con:
 
 - `npm test`, `npm run test:lab` y `npm run build` en verde en Windows, con las cifras en la ficha.
 - `Ejecutar-PruebasPC.ps1` completo sin «fallo», y cada «pendiente» o «bloqueado» con su motivo.
-- Pasos 1–21 con su ficha. Las validaciones 1–11 de `PLAN_MAESTRO_NUBE.md` (y las 12–19 añadidas para T28–T35) quedan verificadas realmente o documentadas como pendientes.
+- Pasos 1–29 con su ficha. Las validaciones 1–11 de `PLAN_MAESTRO_NUBE.md` (y las 12–19 añadidas para T28–T35 y las 20–26 para T38–T44) quedan verificadas realmente o documentadas como pendientes.
 - Remotion renderiza en Windows; el instalador compilado pasa E1, E5 y E6 sin perder datos; los analizadores del buscador coinciden con respuestas reales; una descarga real pequeña pasa SHA-256; las decisiones del usuario del paso 21 quedan anotadas.
 - Escenarios E1–E10 del instalador sin pérdida de datos.
 - Ningún servicio fuera de loopback salvo Tailscale privado. Funnel apagado.
 - Mapa, plan, relevo, conexiones y registro al día. `verificar.mjs` sin errores. Rama subida.
+
+## 7. Preparado para la integración definitiva en Windows
+
+> Añadida el 2026-12-04. Decisión del usuario: **una sola aplicación Nexusjutsu**. El laboratorio es temporal y sus funciones se integran en el programa original. Nada de esto se ha ejecutado en Windows: es el orden que debe seguir Codex.
+
+Garantías que acompañan a todo el proceso:
+- No se pierde ninguna función ni prueba: 388 originales (390 tras T20, 409 tras T42) más las del laboratorio.
+- Se conservan **todas las ramas antiguas** (sección 0, regla 8) y **todos los LoRA**: ninguna operación automática los borra, mueve ni sustituye (`POLITICA_CONSERVACION`).
+- Almacenamiento **multidisco nativo** (ubicaciones, identidad de volumen, desconexión), `D:\descargas_nexusjutsu` entre las carpetas conocidas.
+- «Crear video» con **5 escenas por defecto, ampliable a 12**.
+- **Remotion y FFmpeg complementarios** según la operación; sin Remotion, «no disponible», nunca sustitución silenciosa.
+- **Desinstalación conservadora**: por defecto conserva modelos, LoRA, proyectos y datos; borrarlos exige una confirmación independiente.
+
+Orden, en resumen (cada punto remite al paso de la sección 2):
+1. Conciliar `CLAUDE.md`, `AGENTS.md`, `PLAN_MAESTRO.md` y `docs/REGLAS_AGENTES.md` del PC con los provisionales de la nube, sin perder reglas (sección 0, regla 9). Incluye las reglas 21–25 de `docs/continuidad/provisionales/REGLAS_AGENTES.md`.
+2. Línea base del PC y traer el laboratorio inerte, con `test:lab` y build en verde (pasos 1–2).
+3. Unificar datos y acceso: almacén, sesiones y usuarios únicos, rutas del laboratorio bajo `/lab` o integradas en el menú único (pasos 3–5).
+4. Unificar cola, árbitro, hardware y descargas: un solo árbitro; **un solo gestor de descargas** (`lib/descargas/`, T42) usado por el catálogo, el buscador y el laboratorio; hardware del original sin cambios (pasos 6–8 y 23).
+5. Integrar modelos y multidisco con D:\ y el SSD reales; comprobar que ComfyUI ve los modelos de los dos discos (paso 8).
+6. Conectar los motores reales (ComfyUI, LightX2V, Ollama) en 127.0.0.1 y las validaciones con GPU y modelos (pasos 9–10), incluidas las etapas 10/11 con motor real y los manejadores 2–9 (paso 26).
+7. Integrar las funciones nuevas con sus pruebas manuales: Remotion (14), buscador en vivo (16 y 22), carpetas vigiladas (19 y 24), editor de nodos (25), anatomía y avisos (18), regeneración (20), asistente completo y flotante (27–29).
+8. Unificar las pantallas: una sola aplicación, un solo menú, el chat flotante en todas las pantallas con sesión y el chat completo conservado en el menú. Sin pantallas del laboratorio duplicadas con las del original; `controles-conectados` con 0 destinos rotos.
+9. Instalador NSIS y desinstalación conservadora; escenarios E1–E10 (pasos 11 y 15).
+10. Acceso privado con Tailscale (Funnel apagado) y ampliación a 64 GB (pasos 12–13).
+11. Confirmar con el usuario las decisiones del paso 21 y las abiertas de la sección 5; solo entonces retirar el laboratorio como aplicación aparte, sin borrar ramas.
+12. Cierre: criterios de la sección 6, fichas, mapa, registro y `verificar.mjs`; commit y push.
