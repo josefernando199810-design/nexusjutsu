@@ -2,11 +2,12 @@
 // Qué hace: describe cada intermedio (etapa, parámetros canónicos, dependencias, archivos con sha256, estado),
 // escribe el manifiesto y los archivos de forma atómica (temporal + fsync + rename) y valida rutas e ids.
 // Al integrarse: sustituir/reutilizar la escritura atómica de lib/store/index.ts y colgar el directorio del trabajo
-// de la carpeta de datos de Nexusjutsu. Solo usa node:*.
+// de la carpeta de datos de Nexusjutsu. Solo usa node:* y el hash en streaming de lib/lab/modelos/hash.ts.
 // Sin verificar: comportamiento ante fallos de disco reales o cortes de energía (solo pruebas simuladas en tmp), Windows.
 import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, open, readFile, realpath, rename, rm } from "node:fs/promises";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
+import { sha256Archivo } from "../modelos/hash.ts";
 
 export const MANIFEST_SCHEMA_VERSION = 1;
 export const MANIFEST_FILE = "manifiesto.json";
@@ -224,7 +225,8 @@ export async function writeIntermediate(dir: string, stageId: string, name: stri
 /** SHA-256 de un archivo del trabajo; undefined si no existe. */
 export async function hashFile(dir: string, relative: string): Promise<string | undefined> {
   try {
-    return sha256Hex(await readFile(await resolveInsideReal(dir, relative)));
+    // En streaming (un intermedio de vídeo puede ser grande) y solo de archivos regulares (modelos/hash.ts: sin colgarse en una tubería).
+    return await sha256Archivo(await resolveInsideReal(dir, relative));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw error;

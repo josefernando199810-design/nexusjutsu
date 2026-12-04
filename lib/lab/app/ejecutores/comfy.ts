@@ -89,13 +89,26 @@ async function json(r: Response): Promise<unknown> {
 }
 
 /** GET /object_info[/clase]: esquema real de los nodos instalados (para validar grafos). */
-export async function objectInfo(url: string, clase?: string, f: typeof fetch = fetch): Promise<Record<string, unknown>> {
+export async function objectInfo(url: string, clase?: string, f: typeof fetch = fetch, senal?: AbortSignal): Promise<Record<string, unknown>> {
   const b = base(url);
-  const r = await f(`${b}/object_info${clase ? `/${encodeURIComponent(clase)}` : ""}`, { redirect: "error", signal: AbortSignal.timeout(15000) });
+  const r = await f(`${b}/object_info${clase ? `/${encodeURIComponent(clase)}` : ""}`, { redirect: "error", signal: conSenales(AbortSignal.timeout(15000), senal) });
   if (!r.ok) throw new Error(`ComfyUI respondió ${r.status} en /object_info.`);
   const j = await json(r);
   if (!esObjeto(j)) throw new Error("Respuesta inesperada de /object_info.");
   return j;
+}
+
+/**
+ * POST /free: descarga los modelos y libera la memoria de ComfyUI (gancho «antes de pesado» entre motores). Solo URLs locales y
+ * SIN seguir redirecciones (`redirect: "error"`); NO usa lib/engine/free.ts porque aquel sí las sigue. true = ComfyUI respondió 2xx;
+ * false = no respondió, rechazó o intentó redirigir (nunca lanza por red; sí por una URL no local).
+ */
+export async function liberarComfy(url: string, f: typeof fetch = fetch): Promise<boolean> {
+  const b = base(url);
+  try {
+    const r = await f(`${b}/free`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ unload_models: true, free_memory: true }), redirect: "error", signal: AbortSignal.timeout(10_000) });
+    return r.ok;
+  } catch { return false; }
 }
 
 export type EstadoCola = { enCurso: string[]; pendientes: string[] };
@@ -288,11 +301,13 @@ export function conEstrategia(x: { estrategia?: MemoryStrategy; intento?: number
 }
 
 /** Consulta /object_info solo de las clases de teselas que el grafo necesitaría; null (con motivo) si ComfyUI no responde. */
-async function esquemasParaEstrategia(url: string, grafo: GrafoApi, f: typeof fetch): Promise<{ esquemas: Record<string, unknown> | null; motivo: string }> {
+async function esquemasParaEstrategia(url: string, grafo: GrafoApi, f: typeof fetch, senal: AbortSignal, tiempoMaxMs: number): Promise<{ esquemas: Record<string, unknown> | null; motivo: string }> {
   const destinos = [...new Set(Object.values(grafo).map((n) => REEMPLAZOS_TILING[n.class_type]).filter((x): x is string => !!x))];
   const esquemas: Record<string, unknown> = {};
+  // La consulta respeta la cancelación del trabajo y el tiempo máximo (antes de iniciar el temporizador principal de `ejecutar`).
+  const limite = AbortSignal.any([senal, AbortSignal.timeout(tiempoMaxMs)]);
   try {
-    for (const d of destinos) Object.assign(esquemas, await objectInfo(url, d, f));
+    for (const d of destinos) Object.assign(esquemas, await objectInfo(url, d, f, limite));
     return { esquemas, motivo: "" };
   } catch (e) {
     return { esquemas: null, motivo: `no se pudo consultar /object_info de ComfyUI (${e instanceof Error ? e.message : String(e)})` };
@@ -314,7 +329,7 @@ export function clienteComfy(url: string, f: typeof fetch = fetch, ajustes: Ajus
       if (senal.aborted) throw new Error("Ejecución cancelada.");
       let grafo = structuredClone(grafoEntrada) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
       if (opciones.estrategia) {
-        const { esquemas, motivo } = await esquemasParaEstrategia(url, grafo, f);
+        const { esquemas, motivo } = await esquemasParaEstrategia(url, grafo, f, senal, opciones.tiempoMaxMs ?? TIEMPO_MAX_DEFECTO);
         if (senal.aborted) throw new Error("Ejecución cancelada.");
         const r = aplicarEstrategia(grafo, opciones.estrategia, esquemas, opciones.intento ?? 1, motivo);
         grafo = r.grafo as typeof grafo;

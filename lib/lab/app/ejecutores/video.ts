@@ -14,7 +14,7 @@ import type { MemoryStrategy } from "../../recursos/perfiles.ts";
 import type { ContextoEjecutores } from "./index.ts";
 import { clienteComfy, conEstrategia, escribirInformeEstrategia, type InformeEstrategia, type OpcionesComfy } from "./comfy.ts";
 import { informeCalidadVideo } from "./calidad.ts";
-import { ejecutarEtapasGenjutsu, planEtapasGenjutsu } from "./genjutsu-etapas.ts";
+import { ejecutarEtapasGenjutsu, planEtapasGenjutsu, registrarErrorEtapas } from "./genjutsu-etapas.ts";
 import { rellenarPlantilla, sinPlantilla, type HerramientaPlantilla, type Valores } from "./plantillas.ts";
 import { masksAtTime } from "../../edicion/regiones.ts";
 import { union } from "../../edicion/mascaras.ts";
@@ -512,7 +512,12 @@ async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortS
     try {
       const r = await ejecutarEtapasGenjutsu(x.dir, t, tool, medios, { video: tramo, senal: x.senal, continuarIndependientes: true });
       extra.push(...r.salidas);
-    } catch { if (x.senal.aborted) throw new Error("cancelado"); /* informativo: un fallo aquí no tumba el vídeo ya generado */ }
+    } catch (e) {
+      if (x.senal.aborted) throw new Error("cancelado");
+      // Informativo: un fallo aquí (p. ej. manifiesto dañado) no tumba el vídeo ya generado, pero se deja dicho en etapas.json
+      // (`errorEtapas`) y en estado-etapas.json (`error`), sin rutas, para que la cola lo muestre.
+      for (const sal of await registrarErrorEtapas(x.dir, t, e)) { const i = extra.findIndex((y) => y.nombre === sal.nombre); if (i >= 0) extra[i] = sal; else extra.push(sal); }
+    }
   }
   x.progreso(1, "Terminado");
   return [await resumenSalida(x.dir, "salida.mp4", video.mime), await resumenSalida(x.dir, "plantilla.json", "application/json"), calidad.salida, ...extra, ...(await memoria.salidas(x.dir))];

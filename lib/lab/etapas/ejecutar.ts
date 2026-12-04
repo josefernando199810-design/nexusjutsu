@@ -7,8 +7,8 @@
 // en el manifiesto y se repite al reanudar. Un error de un manejador NO se propaga: queda como etapa «fallida».
 // Escribe además `estado-etapas.json` (estado legible por etapa) tras cada cambio.
 // Al integrarse: ejecutores/genjutsu-etapas.ts (`ejecutarEtapasGenjutsu`) y recursos/recuperacion.ts (`registrarPuntoProgreso`, vía
-// lib/lab/app/servicios.ts). LIMITACIÓN: nucleo/trabajos.ts borra la carpeta del trabajo al empezar cada ejecución nueva
-// (no entre reintentos por OOM), así que la reanudación tras reiniciar la app exige conservar esa carpeta (cambio fuera de este módulo).
+// lib/lab/app/servicios.ts). Reanudación: nucleo/trabajos.ts (`prepararCarpetaTrabajo`) conserva la carpeta si tiene un manifiesto
+// válido de ESE trabajo y dueño (borrando solo lo que el manifiesto no respalda) y empieza limpia si no; aquí se decide por sha256.
 // Sin verificar: motores reales con GPU; solo manejadores simulados y ffmpeg real.
 import { mkdir, stat } from "node:fs/promises";
 import { dirname, join } from "node:path";
