@@ -80,6 +80,12 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   aplicación Nexusjutsu, 5 escenas por defecto ampliables a 12, Remotion y FFmpeg complementarios, desinstalación
   conservadora, almacenamiento multidisco nativo, **conservar todas las ramas antiguas** y **conservar todos los LoRA de
   imágenes** (ninguna operación automática los borra, mueve ni sustituye).
+- **Encargo del usuario (2026-12-04, «Asistente IA completo y flotante»):** un solo asistente con dos modalidades — chat
+  completo (se conserva en el menú con todas sus funciones) y chat flotante en la esquina inferior derecha de todas las
+  pantallas — con el mismo motor, historial y conversaciones; adjuntos múltiples de todos los formatos; análisis solo con
+  herramientas locales detectadas (sin simular); conexión con la pantalla y el proyecto activos; confirmación antes de
+  modificar nada; procesamiento local, historial por usuario y coordinación con el gestor de recursos sin interrumpir
+  generaciones. Contrato: `docs/lab/asistente/CONTRATO_CHAT.md`.
 - **Resueltas:** fusión de gestores de descargas (→ único gestor) y «ave sin mapeo» (→ máscaras y movimiento con aviso).
 
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.

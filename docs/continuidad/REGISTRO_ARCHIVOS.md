@@ -284,6 +284,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/workflows-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/workflows-820.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
+| `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/COBERTURA_PLAN.md` | Cobertura del plan maestro — prioridades 0 a 10 |
 | `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
