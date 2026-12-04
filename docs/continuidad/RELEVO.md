@@ -68,6 +68,19 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   ampliable a 12; Remotion y FFmpeg complementarios según la operación; `D:\descargas_nexusjutsu` entre las ubicaciones
   conocidas de modelos; la desinstalación conserva por defecto modelos, LoRA, proyectos y datos personales (borrarlos
   exige una confirmación independiente y explícita); no se elimina ninguna rama antigua.
+- **Decididas por el usuario (2026-12-04, encargo «Últimos ajustes de integración»):** (1) un **único gestor de descargas**
+  centralizado para toda la aplicación que reúna `DownloadManager` (original) y el gestor del laboratorio sin duplicar
+  descargas, colas, registros, archivos ni recursos; (2) anatomías: sin mapeo compatible se conserva el modo de máscaras y
+  movimiento, informando claramente de sus limitaciones; nunca esqueleto humano para animales ni bajada silenciosa de calidad;
+  (3) el archivo de una carpeta vigilada debe ser entrada real de los nodos (vídeo, imagen, audio, automatizaciones) y nunca
+  se procesa mientras se copia o descarga; (4) editor de nodos con rehacer, zoom con dos dedos, desplazamiento táctil,
+  selección múltiple, duplicar nodos, guardado automático seguro y adaptación a PC, tablet y teléfono; (5) manejadores de las
+  etapas 10 y 11 preparados sin GPU, con la ejecución real pendiente para Codex; (6) buscador: contratos de API verificados
+  con la documentación oficial o, si no es posible, pruebas preparadas y lista exacta para Codex; (7) confirmadas: una sola
+  aplicación Nexusjutsu, 5 escenas por defecto ampliables a 12, Remotion y FFmpeg complementarios, desinstalación
+  conservadora, almacenamiento multidisco nativo, **conservar todas las ramas antiguas** y **conservar todos los LoRA de
+  imágenes** (ninguna operación automática los borra, mueve ni sustituye).
+- **Resueltas:** fusión de gestores de descargas (→ único gestor) y «ave sin mapeo» (→ máscaras y movimiento con aviso).
 
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
 - Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
