@@ -28,7 +28,7 @@ se perdió (las 13 suites originales siguen en `test/` y pasan, 388/388).
 | Archivos versionados | 799 al crear el registro | `node scripts/continuidad/registro.mjs --pendientes` |
 | Pantallas del laboratorio | 17 (en `lib/lab/app/paginas/`) | declarado en el ZIP; listadas en `docs/lab/MAPA_TRABAJO_NUBE.md` |
 | Pruebas originales | 388/388 | `npm test` (incluye `tsc --noEmit`) |
-| Pruebas del laboratorio | 779/779 al recuperar; 937/937 el 2026-12-04 (T13) | `node --test --experimental-strip-types test/lab/*.test.ts` |
+| Pruebas del laboratorio | 779/779 al recuperar; 937/937 el 2026-12-04 (T13); 1007/1007 ×3 al cerrar la nube (T19) | `node --test --experimental-strip-types test/lab/*.test.ts` |
 | Capturas de interfaz | 58 (declarado al recuperar); 70 tras regenerar el 2026-12-04 (T13) | `ls docs/lab/app/capturas/*.jpg \| wc -l`; regenerar con `NX_CAPTURAS=1` |
 
 ## Conciliación capa A ↔ capa B

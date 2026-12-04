@@ -91,7 +91,10 @@ Punto de entrada para cualquier IA que continúe el trabajo de la nube. Todo viv
 - Calidad con decisión y reintento selectivo propuesto: `lib/lab/calidad/decision.ts`; tarjetas de calidad, etapas y «Requiere tu decisión» en la cola (solo el dueño).
 - Asistente local (Ollama, solo loopback, `keep_alive: 0` antes de pesados): `lib/lab/asistente/`; pantalla `/creacion-prompts/herramientas` y selector de servidor en Configuración.
 - Automatización de Motion ejecutable: ejecutor `motion-flujo` + edición de nodos (`lib/lab/motion/flujos/{ejecucion,edicion}.ts`).
-- Validaciones pendientes en el PC: `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC».
+- Validaciones pendientes en el PC: `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC» y tabla «Verificado en la nube frente a lo que requiere el PC».
+- Reintentos: «Reintentar» (reanuda desde `manifiesto.json`) y «Reiniciar desde cero» (`trabajos.reiniciar`, `POST /cola/:id/reiniciar`); invalidación selectiva con `origin` en `lib/lab/etapas/reanudar.ts`.
+- Almacenamiento multidisco: `lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base,servicio}.ts`; pantalla `/modelos/ubicaciones`; `extra_model_paths.yaml` para ComfyUI y argumentos para Forge Neo, sin enlaces simbólicos.
+- Ayudante de pruebas: `test/lab/ayudantes/esperar.ts` (esperar por condición, nunca por tiempo fijo).
 - Biblioteca universal de modelos con varias raíces: `lib/lab/modelos/{raices,universal,firmas,workflows}.ts` + pantalla `lib/lab/app/paginas/modelos.ts`; firmas del usuario en `<datos>/firmas-modelos.json`.
 - Aplicación de laboratorio: `lib/lab/app/` (`node --experimental-strip-types lib/lab/app/iniciar.ts`, solo 127.0.0.1).
 - Nexus AI Engine: `lib/lab/motores/` · recursos: `lib/lab/recursos/` · modelos: `lib/lab/modelos/`, `lib/lab/importador/`, `lib/lab/biblioteca/` · calidad: `lib/lab/calidad/` · benchmark: `lib/lab/benchmark/` · GENJUTSU: `lib/lab/genjutsu/`, `lib/lab/edicion/`, plan `etapas.json` por anatomía en `lib/lab/app/ejecutores/genjutsu-etapas.ts` · vídeo largo: `lib/lab/video/`, `lib/lab/largos/`, `lib/lab/continuidad/` · etapas/caché: `lib/lab/etapas/` · workflows: `lib/lab/workflows/` · worker: `lib/lab/worker/`.

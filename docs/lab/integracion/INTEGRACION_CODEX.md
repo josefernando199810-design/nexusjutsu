@@ -394,6 +394,13 @@ Medidas provisionales del usuario, solo como ejemplo: interno 115,01 GiB · SSD 
 
 «Reintentar» reanuda desde la última etapa válida (`manifiesto.json`); «Reiniciar desde cero» (`POST /cola/:id/reiniciar`) borra el progreso y repite todo. Si cambia una etapa, solo se repiten sus dependientes (motivo en `estado-etapas.json` → `invalidacion`). Si la cola de Codex (`lib/queue/`) sustituye a la del laboratorio, debe ofrecer las dos acciones con la misma semántica. **SOLO EN EL PC:** comprobarlo con etapas que usen GPU.
 
+### 3.8 Cierre de la nube (añadido 2026-12-04)
+
+- Qué está verificado en la nube y qué requiere Windows, GPU o modelos reales: tabla en `docs/lab/PLAN_MAESTRO_NUBE.md` → «Verificado en la nube frente a lo que requiere el PC». Lo que la tabla no marca como real **no se da por bueno** hasta validarlo en el PC.
+- Cola: `detener()` vacía las escrituras de progreso en vuelo (T19). Si la cola de Codex sustituye a la del laboratorio, conservar esa garantía (prueba `test/lab/trabajos-detener-escrituras.test.ts`).
+- Ramas: no se ha borrado ninguna (orden del usuario). `wip/agentes-en-curso` contiene solo instantáneas ya integradas en `ccr-121d3786-khqmzu`; las ramas de sesiones anteriores siguen en `origin`. Borrarlas solo con autorización expresa.
+- Integración: partir de `ccr-121d3786-khqmzu` (al día en GitHub). Sin ZIP: el código está en GitHub. Pruebas en el PC: `npm test`, `node --test --experimental-strip-types test/lab/*.test.ts` y `npm run build`.
+
 ## 4. Instalador Electron: instalación limpia, actualización, reparación, restauración, rollback, datos existentes
 
 ### 4.1 Lo que ya existe (verificado en el código)

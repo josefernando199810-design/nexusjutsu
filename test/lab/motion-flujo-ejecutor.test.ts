@@ -12,6 +12,7 @@ import { crearEjecutores } from "../../lib/lab/app/ejecutores/index.ts";
 import { TIPO_FLUJO, tablaFlujos } from "../../lib/lab/app/ejecutores/motion-flujo.ts";
 import { clasificarTipo } from "../../lib/lab/app/nucleo/recursos.ts";
 import { probeVideo, nodeExec } from "../../lib/lab/video/ffmpeg.ts";
+import { esperarCondicion } from "./ayudantes/esperar.ts";
 import { PUBLICA_EN_REDES, TIPOS_NODO, parsearGuionHistoria, parsearGuionPublicidad, parsearPersonajes, planificar, proponerFlujo, traducirFlujo } from "../../lib/lab/motion/flujos/index.ts";
 
 const prop = (descripcion: string, herramienta: "historias" | "publicidad" | "creativa") => proponerFlujo({ descripcion, herramienta, id: "t", creadoEn: "2026-12-04T00:00:00Z" });
@@ -143,7 +144,8 @@ test("REAL: «Ejecutar flujo» renderiza con ffmpeg los nodos listos, informa lo
     assert.equal(por("metadatos").estado, "ejecutado");
     const meta = JSON.parse(await readFile(join(dirT, "metadatos.json"), "utf8")) as { titulos: string[]; aviso: string };
     assert.ok(meta.titulos.length >= 1 && /no se publica/.test(meta.aviso));
-    assert.ok(t.elementoId, "aparece en Mis generaciones");
+    // El elemento se crea después de marcar «completado» (alCompletar): se espera a la condición, no se lee de inmediato.
+    await esperarCondicion("aparece en Mis generaciones (elementoId)", async () => (await e.s.almacenes.trabajos.get(t.id))?.elementoId);
     assert.match(await (await pedir(e, ana, "/motion-graphics")).text(), /Flujo: Flujo de prueba/);
   } finally { await e.cerrar(); }
 });

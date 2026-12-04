@@ -15,24 +15,20 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Ramas auxiliares:** `wip/genjutsu-anatomia` (integrada, `a8baa26`); `wip/agentes-en-curso` (instantáneas de agentes
   en curso; todo su contenido revisado ya está en la rama de trabajo: obsoleta, no se borra sin autorización).
 - **Guardado:** regla R9 (commit y push tras cada bloque; sin force push; respaldos solo a petición o si falla el push).
-- **Pruebas (2026-12-04, tras T15/T16):** `npm test` 388/388 (incluye `tsc`), `test/lab` 971/971, prueba de navegador
-  real (Chromium) de todas las pantallas sin problemas; 70 capturas en `docs/lab/app/capturas/`.
+- **Pruebas (2026-12-04, cierre T19):** `npm test` 388/388 (incluye `tsc`), `test/lab` 1007/1007 tres veces seguidas,
+  prueba de navegador real (Chromium) de todas las pantallas; 70 capturas en `docs/lab/app/capturas/`.
 - **Hecho hoy (fichas en `docs/lab/RELEVO_NUBE.md`):** T0 recuperación · T1 reglas/validación · T2 GENJUTSU anatomías ·
   T3 auditoría de seguridad · T4 Motion flujos · T5 guía Codex · T6 edición inteligente · T7 árbitro + OOM · T8 biblioteca
   multicarpeta · T9 calidad y reintentos · T10 canalización y etapas · T11 cableado · T12 asistente Ollama · T13
-  motion-flujo y pantallas · T14 revisión independiente · T15 correcciones · T16 pantalla del asistente.
+  motion-flujo y pantallas · T14 revisión independiente · T15 correcciones · T16 pantalla del asistente · T17
+  reintentos y «Reiniciar desde cero» · T18 almacenamiento multidisco · T19 pruebas ffmpeg estables bajo carga.
 
 ## 2. Siguiente paso
 
-0. **Encargo del usuario (2026-12-04, antes de cerrar la nube), en curso con Orquestar:** (1) «Reintentar» desde la
-   última etapa válida + acción independiente «Reiniciar desde cero» + invalidación solo de etapas dependientes;
-   (2) almacenamiento multidisco de modelos (ubicaciones con identificación persistente aunque cambie la letra,
-   conexión/desconexión, estados disponible/desconectado/pendiente/dañado, sin descargas duplicadas, continuidad con
-   modelos internos, recuperación ante desconexión, biblioteca compartida con ComfyUI y Forge Neo sin enlaces
-   simbólicos, conservar todos los LoRA y sus bases, configuración desde «Modelos y LoRA»; distribución provisional:
-   interno 115,01 GiB, SSD externo 233,65 GiB, en evaluación 44,50 GiB); (3) estabilizar las dos pruebas ffmpeg lentas
-   bajo carga sin ocultar errores; (4) **no eliminar ninguna rama antigua todavía**; actualizar mapa, plan, relevo e
-   instrucciones para Codex; pruebas, commit y push; sin ZIP.
+0. **Encargo final de la nube (2026-12-04): COMPLETADO.** (1) Reintentos → T17; (2) multidisco → T18; (3) pruebas
+   ffmpeg → T19 (causa real en `detener()`, corregida con prueba); (4) mapa, plan, relevo e instrucciones para Codex al
+   día; ninguna rama borrada; sin ZIP. Qué está verificado en la nube y qué requiere Windows, GPU o modelos reales:
+   `docs/lab/PLAN_MAESTRO_NUBE.md` → «Verificado en la nube frente a lo que requiere el PC».
 1. Después: esperar indicaciones del usuario. En la nube no queda otro trabajo del plan que pueda validarse sin el PC.
 2. En el PC (Codex o una sesión local): seguir `docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC» y
    `docs/lab/integracion/INTEGRACION_CODEX.md`.
@@ -47,8 +43,6 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   etapas GENJUTSU 2–5 y 7–15 (motores de GPU), regeneración por tramo de la calidad.
 - Seguridad pendiente de `docs/SEGURIDAD.md`: L8 (puerto de métricas de LightX2V), X2/X3 (TOCTOU, baja), X4 (URLs
   loopback en `image_path`); comportamiento real de junctions NTFS y FIFO en Windows.
-- Dos pruebas REAL con ffmpeg (`app-motion`, `motion-flujo-ejecutor`) pueden agotar el tiempo bajo carga alta (pasan
-  solas y al repetir).
 - `npm run build` terminaba con código 1 por el aviso de vulnerabilidad de Next.js: revisar al tocar el build.
 - Ramas de sesiones anteriores en `origin` (`ccr-113075ca-qxrbvu`, `claude/audit-local-ai-windows-qbo0fb`,
   `claude/ecstatic-mendel-dfpbrm`) y `wip/agentes-en-curso`: no se borran sin autorización.
@@ -114,3 +108,13 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Evidencia:** `test/lab` 971/971, `npm test` 388/388, `verificar.mjs` sin errores, rama al día con `origin`.
 - **No verificado:** todo lo que requiere GPU, Windows, modelos reales, Ollama o los discos `D:`.
 - **Siguiente:** validaciones en el PC (`docs/lab/PLAN_MAESTRO_NUBE.md` → «Validaciones en el PC»).
+
+### 2026-12-04 · session_01FUpGGhSkAnKqtjV7rikVBa · Encargo final de la nube (T17–T19) y entrega a Codex
+- **Hecho:** «Reintentar» desde la última etapa válida + «Reiniciar desde cero» + invalidación selectiva (T17);
+  almacenamiento multidisco con identidad de volumen, desconexión, estados, sin descargas duplicadas, YAML para ComfyUI y
+  argumentos para Forge Neo sin enlaces simbólicos (T18); pruebas ffmpeg estables bajo carga con la causa real corregida
+  en `detener()` (T19); mapas, plan, relevo e instrucciones para Codex actualizados.
+- **Evidencia:** `test/lab` 1007/1007 ×3, `npm test` 388/388, `verificar.mjs` sin errores, rama al día con `origin`.
+- **Ramas:** ninguna borrada (orden del usuario).
+- **No verificado:** Windows, GPU, modelos reales, ComfyUI/Forge Neo reales, SSD extraíble (tabla en `PLAN_MAESTRO_NUBE.md`).
+- **Siguiente:** integración definitiva de Codex en el PC (`docs/lab/integracion/INTEGRACION_CODEX.md` §3.6–3.8).

@@ -12,6 +12,7 @@ import { crearServicios, type Servicios } from "../../lib/lab/app/servicios.ts";
 import { crearEjecutores } from "../../lib/lab/app/ejecutores/index.ts";
 import { ejecutoresMotion, normalizarParametros } from "../../lib/lab/app/ejecutores/motion.ts";
 import { probeVideo, nodeExec } from "../../lib/lab/video/ffmpeg.ts";
+import { esperarCondicion } from "./ayudantes/esperar.ts";
 
 type Sesion = { cookie: string; csrf: string; id: string };
 type Entorno = { dir: string; s: Servicios; server: Server; base: string; cerrar(): Promise<void> };
@@ -105,9 +106,8 @@ for (const [h, tipo, form, pideSalida] of [
       assert.equal(descarga.headers.get("content-type"), "video/mp4");
       const poster = await pedir(e, u, `/motion-graphics/salida/${t.id}/poster.png`);
       assert.equal(Buffer.from(await poster.arrayBuffer()).subarray(1, 4).toString(), "PNG");
-      await new Promise((r2) => setTimeout(r2, 200));
-      const final = (await e.s.almacenes.trabajos.get(t.id))!;
-      assert.ok(final.elementoId, "elemento creado en Mis generaciones");
+      // El elemento se crea después de marcar «completado» (alCompletar): se espera a la condición, no un tiempo fijo.
+      const final = await esperarCondicion("elemento creado en Mis generaciones", async () => { const x = (await e.s.almacenes.trabajos.get(t.id))!; return x.elementoId ? x : null; });
       const el = (await e.s.almacenes.elementos.list()).find((x) => x.id === final.elementoId)!;
       assert.equal((el as { ownerId?: string }).ownerId, u.id);
       const otra = await pedir(e, u, `/motion-graphics/${h}`);
@@ -142,15 +142,14 @@ test("REAL: cancelar un render en curso mata ffmpeg y deja el trabajo «cancelad
     await pedir(e, u, "/motion-graphics/creativa/renderizar", { cuerpo: { ...FORM_CREATIVA, calidad: "final", formato: "9:16", duracion: "60", fps: "30", frase: "uno dos tres cuatro cinco seis siete ocho" } });
     const id = (await ultimo(e, "motion-creativa")).id;
     await esperar(e, id, ["ejecutando"]);
-    await new Promise((r) => setTimeout(r, 800));
+    // Se cancela con ffmpeg realmente en marcha (condición), no tras un tiempo fijo.
+    const contar = () => Number(execFileSync("sh", ["-c", `ps -eo args | grep -c "[f]fmpeg.*${id}" || true`]).toString().trim());
+    await esperarCondicion("ffmpeg del trabajo en marcha", async () => contar() > 0, 30_000);
     const r = await pedir(e, u, `/motion-graphics/trabajos/${id}/cancelar`, { cuerpo: {} });
     assert.equal(r.status, 303);
     const t = await esperar(e, id, ["cancelado", "completado", "fallido"], 30_000);
     assert.equal(t.estado, "cancelado");
-    const contar = () => execFileSync("sh", ["-c", `ps -eo args | grep -c "[f]fmpeg.*${id}" || true`]).toString().trim();
-    let vivo = contar();
-    for (let i = 0; i < 30 && vivo !== "0"; i++) { await new Promise((r2) => setTimeout(r2, 100)); vivo = contar(); }
-    assert.equal(vivo, "0", "no queda ffmpeg del trabajo");
+    await esperarCondicion("no queda ffmpeg del trabajo", async () => contar() === 0, 30_000, 100);
   } finally { await e.cerrar(); await rm(e.dir, { recursive: true, force: true }); }
 });
 
@@ -161,12 +160,16 @@ test("REAL: reinicio a mitad — un trabajo «ejecutando» al caer se reanuda y 
   await pedir(e, u, "/motion-graphics/creativa/renderizar", { cuerpo: { ...FORM_CREATIVA, calidad: "final", formato: "9:16", duracion: "60", fps: "30", frase: "uno dos tres cuatro cinco seis" } });
   const id = (await ultimo(e, "motion-creativa")).id;
   await esperar(e, id, ["ejecutando"]);
-  // Foto del disco en el instante de la caída (como un kill -9): detener() cancelaría limpiamente y eso no es una caída.
+  // Caída (como un kill -9): detener() no marca nada como cancelado, el trabajo queda «ejecutando» en disco.
   const tabla = join(dir, "tablas", "trabajos.json");
+  await e.cerrar();
+  // Causa de la inestabilidad: el ejecutor escribe el progreso sin esperar (`void actualizar(...)`) y detener() no espera esas
+  // escrituras; bajo carga una escritura atrasada de la instancia vieja aterrizaba DESPUÉS de reescribir la tabla aquí,
+  // restauraba el render de 60 s a 1080p y la reanudación tardaba más que el límite. Una escritura awaited por la misma cola
+  // serializada garantiza que todas las anteriores ya están en disco antes de leer y modificar la tabla.
+  await e.s.almacenes.trabajos.update(id, {});
   const caido = await readFile(tabla, "utf8");
   assert.match(caido, /"ejecutando"/);
-  await e.cerrar();
-  await writeFile(tabla, caido);
   // Se vuelve a pedir un render corto para que la reanudación sea rápida: se cambia el trabajo caído por parámetros cortos.
   const filas = JSON.parse(caido) as unknown;
   const lista = (Array.isArray(filas) ? filas : (filas as { filas?: unknown[] }).filas ?? []) as { id: string; parametros: { entrada: { duracionSec?: number }; calidad: string } }[];

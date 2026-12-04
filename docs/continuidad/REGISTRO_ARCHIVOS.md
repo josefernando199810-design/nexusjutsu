@@ -729,6 +729,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/app-workflows.test.ts` | Pruebas de /workflows. REAL: servicios y servidor sobre disco temporal, HTTP real, reinicio. SIMULADO: el /object_info de ComfyUI es un servidor local falso (no hay ComfyUI, GPU ni modelos). |
 | `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
+| `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas: espera por CONDICIÓN (no por tiempo fijo). Evita carreras bajo carga: p. ej. la cola marca el trabajo |
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |
 | `test/lab/biblioteca.test.ts` | Pruebas simuladas (datos en memoria, sin GPU ni disco real) de la biblioteca central de recursos. |
@@ -815,6 +816,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/seguridad-recursos.test.ts` | [simulado] Revisión de seguridad de recursos y cola: concesiones que caducan, callbacks que fallan, cancelación durante |
 | `test/lab/seleccion-planificador.test.ts` | Pruebas SIMULADAS (biblioteca y memoria inventadas, sin GPU ni modelos) del planificador conjunto modelo/LoRA/workflow. |
 | `test/lab/sistema-asistente.test.ts` | Configuración → «Servidor del asistente» (solo administración): selector Ollama / OpenAI compatible / personalizado que fija `llmUrl` |
+| `test/lab/trabajos-detener-escrituras.test.ts` | detener() vacía las escrituras de progreso en vuelo: ninguna aterriza en disco después de parar la cola. |
 | `test/lab/transversal-autorizacion.test.ts` | Pruebas TRANSVERSALES de autorización (prioridad 11): cada operación con un actor ajeno responde como "no encontrado" (igual que si no existiera) y el almacén queda IDÉNTICO después (sin efectos secundarios). También pue |
 | `test/lab/transversal-datos.test.ts` | Pruebas TRANSVERSALES de datos no confiables (prioridad 11): inyección de delimitadores y de bloques nexus-* en resultados de herramientas y adjuntos del asistente; JSON hostil (__proto__, constructor, profundidad, tamañ |
 | `test/lab/transversal-recuperacion.test.ts` | Pruebas TRANSVERSALES de recuperación (prioridad 11): simulacros de reinicio cruzado. Los almacenes se envuelven para que el "proceso muera" en la N-ésima escritura (esa y todas las siguientes fallan), se "reinicia" con |
