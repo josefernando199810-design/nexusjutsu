@@ -121,6 +121,33 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
   y confirmación aparte para `models\` al desinstalar (guía de Codex §5).
 - Borrado de `wip/agentes-en-curso` y de las ramas antiguas de `origin`: el usuario ordena **no eliminarlas todavía** (2026-12-04).
 
+### Encargo «Cierre definitivo del desarrollo, secuencia cinematográfica y preparación de auditoría local» (usuario, 2026-12-04)
+
+Hacer en la nube todo el desarrollo posible; Codex solo ejecuta, mide, compara y corrige incompatibilidades de Windows.
+
+**Bloques del encargo**
+1. GENJUTSU completo: manejadores de las 16 etapas, `motorFragmentos` cableado y workflows ComfyUI con nodos reales verificados en el código fuente oficial.
+2. Nuevo módulo **Secuencia cinematográfica**:
+   - menú justo debajo de «Crear imagen»;
+   - reutiliza el motor de imagen y las calidades Normal/Medio/Ultra;
+   - guía visual con bloqueos y editor de escenas;
+   - «Mejorar secuencia a Ultra» y «Crear video secuencial» con ffmpeg/Remotion;
+   - contrato en `docs/lab/secuencia/CONTRATO_SECUENCIA.md`.
+3. Integración de motores, modelos y workflows sin inventar nodos ni endpoints.
+4. Biblioteca multidisco sin copiar archivos: `D:\lora`, `C:\Users\<usuario>\Downloads\Nexusjutsu`, `Downloads`, `C:\Forge-Neo`…
+5. Motor automatizado de auditoría de modelos, reanudable y con invalidación.
+6. Clasificación de modelos y carpeta `NO_UTIL_NEXUSJUTSU` (subcarpetas 01–05, en la misma unidad).
+   - **Nunca borrar nada**; los LoRA de imagen y sus bases siempre se conservan.
+7. Consolidación preparada; los traslados solo los hace Codex.
+8. Optimización final y asistente conectado (planificación de secuencias).
+9. Ejecutor único de 17 fases para Codex, reanudable.
+10. Auditoría de interfaz, revisión independiente, demo actualizada e inicio rápido para Codex.
+
+**Hardware definitivo**
+- 7800X3D, RTX 5070 Ti 16 GB, **32 GB de RAM (ya no se ampliará a 64 GB)**, MSI MAG B650 Tomahawk WiFi, Windows.
+- Disco D: aplicación, motores, modelos, LoRA, workflows, configuración y bases de datos.
+- Disco C: imágenes, vídeos, audios, exportaciones y temporales.
+
 ## 5. Bitácora de relevos (histórico — solo añadir al final)
 
 ### 2026-12-04 · session_01FUpGGhSkAnKqtjV7rikVBa · Fase CONTINUIDAD

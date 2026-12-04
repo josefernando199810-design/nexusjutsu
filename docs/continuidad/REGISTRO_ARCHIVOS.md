@@ -389,6 +389,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/recursos/CONTRATO_GESTOR.md` | Contrato del gestor de recursos de motores |
 | `docs/lab/REGLAS_LAB.md` | Documento: Reglas del laboratorio en la nube (rama local `lab/nube-fases-5-17`) |
 | `docs/lab/RELEVO_NUBE.md` | Documento: RELEVO DE LA NUBE — fases 5 a 17 (modo aislado) |
+| `docs/lab/secuencia/CONTRATO_SECUENCIA.md` | Contrato: Secuencia cinematográfica |
 | `docs/LIMITACIONES.md` | Documento: Limitaciones y pendientes |
 | `docs/MANUAL_INSTALACION.md` | Documento: Manual de instalación de Nexusjutsu |
 | `docs/MANUAL_USUARIO.md` | Documento: Manual de usuario de Nexusjutsu |
