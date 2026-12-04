@@ -283,6 +283,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/investigacion/F5_MEMORIA_COMFYUI.md` | Documento: Fase 5.2 — Mecanismos de memoria de ComfyUI (investigación) |
 | `docs/lab/investigacion/F7_MODELOS_LOCALES.md` | Documento: F7 - Modelos locales de lenguaje y visión para "Creación de prompts" (A VERIFICAR) |
 | `docs/lab/investigacion/LIGHTX2V.md` | Documento: LightX2V: análisis del código fuente para Nexus AI Engine |
+| `docs/lab/investigacion/MOTION_NODOS.md` | Motion Graphics — flujos de nodos y editor visual (decisión) |
 | `docs/lab/investigacion/PLAN_DESCARGAS.md` | Documento: Plan de descargas de modelos — Nexusjutsu (imagen y vídeo locales) |
 | `docs/lab/MAPA_TRABAJO_NUBE.md` | Documento: Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17) |
 | `docs/lab/paquete/crear-paquete-acumulativo.sh` | Crea el paquete ACUMULATIVO: todos los avances del laboratorio desde su comienzo (commit f3896ce del repositorio, el último que comparten la nube y Codex) hasta HEAD. Salida: .export/nexusjutsu-lab-acumulado.tgz (excluid |
@@ -424,6 +425,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/paginas/index.ts` | Registro de todas las pantallas. Cada módulo de paginas/ es de un solo dueño; aquí solo se enumeran. |
 | `lib/lab/app/paginas/inicio.ts` | Aplicación de laboratorio — pantalla Inicio (/): estado real del motor, accesos a herramientas con su estado, últimos trabajos y generaciones del usuario y transferencias pendientes (aceptar/rechazar de verdad). Depende |
 | `lib/lab/app/paginas/modelos.ts` | Pantalla «Modelos y LoRA» (/modelos, solo administración) y registro de la biblioteca de workflows (workflows-lab.ts). Catálogo REAL en la tabla «recursos» (<datos>/tablas/recursos.json; este módulo es su único escritor) |
+| `lib/lab/app/paginas/motion-automatizacion.ts` | Aplicación de laboratorio — Motion Graphics · «Automatización» (Prioridad 9): modo sencillo + guardar/duplicar flujos. |
 | `lib/lab/app/paginas/motion.ts` | Aplicación de laboratorio — Motion Graphics: índice y las tres herramientas (Historias, Publicidad, Animación creativa). Cada herramienta tiene formulario completo, «Vista previa del plan» (POST, sin ffmpeg: escenas, dur |
 | `lib/lab/app/paginas/prompts.ts` | Pantalla «Creación de prompts» (/creacion-prompts): asistente conversacional LOCAL real conectado al laboratorio. Qué hace: lista/crea/renombra/borra conversaciones del usuario, muestra mensajes (generando/completo/incom |
 | `lib/lab/app/paginas/sistema.ts` | Aplicación de laboratorio — pantallas de sistema: Configuración, Usuarios y Recursos de procesamiento. Configuración: ajustes del motor (solo administración; invitados en lectura), «Comprobar ahora» y cambio de la propia |
@@ -490,6 +492,13 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/modelos/hash.ts` | Huellas de archivos de modelo: SHA-256 completo en streaming (con progreso y cancelación), hash rápido PARCIAL (solo pista de duplicado, nunca identidad) y AutoV2 de Civitai (10 primeros caracteres del SHA-256, sin red). |
 | `lib/lab/modelos/inventario.ts` | Inventario de modelos: escanea raíces permitidas (lista inyectada), lee la CABECERA de cada archivo de modelo, lo clasifica (clasificar.ts), agrupa duplicados y devuelve un PLAN de biblioteca "registrar en sitio". Solo l |
 | `lib/lab/motion/escenas.ts` | Fase 13: contrato de proyecto de motion graphics (Historias animadas, Publicidad animada, Animación creativa). Qué hace: tipos del guion por escenas (duración, texto en pantalla, diálogos con personaje/texto/voz, música, |
+| `lib/lab/motion/flujos/carpetas.ts` | Flujos de nodos de Motion Graphics — carpetas vigiladas: SOLO diseño, contrato y validación. |
+| `lib/lab/motion/flujos/grafo.ts` | Flujos de nodos de Motion Graphics — grafo: nodos, conexiones, validación de tipos, ciclos, orden topológico y plan. |
+| `lib/lab/motion/flujos/index.ts` | Flujos de nodos de Motion Graphics (Prioridad 9): punto de entrada. Ver cabeceras de cada módulo y docs/lab/investigacion/MOTION_NODOS.md. |
+| `lib/lab/motion/flujos/metadatos.ts` | Flujos de nodos de Motion Graphics — metadatos para redes (títulos, descripción, hashtags) sin LLM. |
+| `lib/lab/motion/flujos/modo-sencillo.ts` | Flujos de nodos de Motion Graphics — modo sencillo: descripción en español + herramienta → flujo inicial revisable. |
+| `lib/lab/motion/flujos/persistencia.ts` | Flujos de nodos de Motion Graphics — guardar, cargar (validación estricta), duplicar y biblioteca por usuario. |
+| `lib/lab/motion/flujos/tipos.ts` | Flujos de nodos de Motion Graphics — catálogo de tipos de nodo, puertos tipados y parámetros con validación. |
 | `lib/lab/motion/herramientas/capas.ts` | Fase 13 (herramientas): modelo de "capas" y renderizador ffmpeg propio para las tres herramientas de motion graphics (Historias, Publicidad, Animación creativa), como capa SOBRE el motor de ../render.ts. Qué hace: una es |
 | `lib/lab/motion/herramientas/creativa.ts` | Fase 13 (herramientas): «Animación creativa» (capacidad `animacion-creativa`). Qué hace: contrato de entrada validado (palabras o frase, paleta, estilo, BPM opcional), presets (pulso, neón-loop, minimal) y constructor qu |
 | `lib/lab/motion/herramientas/historias.ts` | Fase 13 (herramientas): «Historias animadas» (capacidad `historias-animadas`). Qué hace: contrato de entrada validado (personajes, narrador, escenas con líneas de diálogo), plantillas (cuento, noche, aventura) y construc |
@@ -705,6 +714,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/modelos-clasificar.test.ts` | Pruebas de clasificar.ts con cabeceras SINTÉTICAS (formas/nombres inventados según las firmas heurísticas documentadas). No prueban nada sobre archivos reales: las firmas deben verificarse con modelos del PC del usuario. |
 | `test/lab/modelos-hash.test.ts` | Pruebas de hash.ts con archivos sintéticos pequeños. |
 | `test/lab/modelos-inventario.test.ts` | Pruebas de inventario.ts y carpetas-conocidas.ts con árboles SINTÉTICOS en un directorio temporal. |
+| `test/lab/motion-flujos-pantalla.test.ts` | Pantalla «Automatización» de Motion Graphics. REAL: servidor HTTP en 127.0.0.1:0 y almacén JSON en disco temporal. Sin ffmpeg (no se renderiza). |
+| `test/lab/motion-flujos.test.ts` | Flujos de nodos de Motion Graphics (modelo puro). SIMULADO: no se ejecuta ningún nodo ni ffmpeg; solo planificación y datos. |
 | `test/lab/motion-herramientas-render.test.ts` | Fase 13 (herramientas). Renders REALES con ffmpeg/ffprobe en CPU (vista previa, 3-4 s) de las tres herramientas. Se omiten con aviso si no hay ffmpeg o ninguna fuente. |
 | `test/lab/motion-herramientas.test.ts` | Fase 13 (herramientas). Pruebas PURAS de contratos, presets, maquetación y argumentos ffmpeg (sin render). |
 | `test/lab/motion.test.ts` | Fase 13. Pruebas puras (contrato, SRT/ASS) y una prueba REAL con ffmpeg en CPU (2 escenas x 2 s en 9:16). |

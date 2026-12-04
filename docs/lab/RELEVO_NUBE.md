@@ -179,3 +179,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (servidor HTTP real en 127.0.0.1, ffmpeg y FIFO reales en Linux; LightX2V y GPU simulados).
 - **Commit:** ver `git log --grep "auditoría de seguridad"`.
 - **Siguiente tarea exacta:** Prioridad 3: conectar `Arbitro` y `ejecutarConRecuperacion` en `lib/lab/app/nucleo/trabajos.ts`.
+
+### T4 · 2026-12-04 · Motion Graphics: automatización visual con flujos de nodos (Prioridad 9)
+- **Objetivo:** modo sencillo (descripción → proyecto) y modo avanzado (nodos conectados) dentro de Motion Graphics, sin eliminar las tres herramientas existentes.
+- **Archivos creados:** `lib/lab/motion/flujos/{tipos,grafo,persistencia,metadatos,modo-sencillo,carpetas,index}.ts`, `lib/lab/app/paginas/motion-automatizacion.ts`, `test/lab/motion-flujos.test.ts` (14), `test/lab/motion-flujos-pantalla.test.ts` (3), `docs/lab/investigacion/MOTION_NODOS.md`. **Archivos modificados:** `lib/lab/app/paginas/motion.ts` (3 líneas: import, tarjeta «Automatización», registro de rutas).
+- **Funciones y responsabilidades:** 20 tipos de nodo con puertos tipados y ejecutabilidad honesta; `agregarConexion` (tipos, ciclos, entradas duplicadas), `ordenTopologico`, `planificar` (listo/bloqueado con motivo); `guardarFlujo`/`cargarFlujo` (JSON versionado, carga estricta, rechaza `__proto__`)/`duplicarFlujo`; `crearBiblioteca` (marcas, proyectos, estilos, referencias por usuario); `generarMetadatos` (títulos, descripción, hashtags deterministas); `proponerFlujo` (modo sencillo por palabras clave); `validarConfigCarpeta` (carpetas vigiladas: contrato, desactivadas por defecto).
+- **Conexiones entre módulos:** pantalla → `motion/flujos/` → almacén `crearAlmacenArchivo` (`escribirAtomico`); fila nueva en `CONEXIONES.md`.
+- **Dependencias:** ninguna nueva. `@xyflow/react` (MIT, 1,3 MB, requiere React) recomendado solo para la app Next.js definitiva (`docs/lab/investigacion/MOTION_NODOS.md`).
+- **Decisiones técnicas:** sin nodos de publicación (`PUBLICA_EN_REDES = false`, probado); nodos de IA/voz/3D marcados «motor local no disponible», nunca simulados; lista editable en el laboratorio, editor visual en la app definitiva.
+- **Errores encontrados:** el modo sencillo conectaba proyecto→tema con tipos incompatibles (lo detectó el propio validador); prueba que esperaba 404 donde la app redirige con 303. **Soluciones aplicadas:** conexión eliminada; aserciones ajustadas a la convención comprobando que no se hace nada.
+- **Pruebas:** `test/lab` → 835/835 al terminar el agente y 838/838 en la batería conjunta; `npm test` → 388/388; `npx tsc --noEmit` → 0 errores.
+- **Limitaciones:** los flujos aún no se ejecutan (solo propuesta y plan); carpetas vigiladas sin watcher; sin navegador real; `eliminarUsuario` no limpia `flujos-motion`.
+- **Estado real:** verificado mediante simulación (servidor HTTP real y almacén en disco; sin motores de IA).
+- **Commit:** ver `git log --grep "flujos de nodos"`.
+- **Siguiente tarea exacta:** ejecutor `motion-flujo` que lance los nodos «listo» con `construirHistoria/Publicidad/Creativa` y `renderizarProyecto`; limpiar `flujos-motion` al borrar usuario.

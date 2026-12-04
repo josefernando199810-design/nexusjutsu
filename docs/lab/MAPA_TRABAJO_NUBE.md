@@ -71,3 +71,4 @@ Plan y estado por bloque: [PLAN_MAESTRO_NUBE.md](PLAN_MAESTRO_NUBE.md) · Conexi
 | GENJUTSU: anatomía del sustituto por identidad y `etapas.json` (plan) | Integrado en la app · simulación | `lib/lab/app/ejecutores/genjutsu-etapas.ts`, `lib/lab/app/paginas/genjutsu.ts`, `lib/lab/app/ejecutores/video.ts` | 9 + 1 ampliada (`test/lab/app-genjutsu-etapas.test.ts`, `test/lab/app-genjutsu.test.ts`) |
 | Clasificador de modelos | En integración | `lib/lab/modelos/` | — |
 | Conexión con la app (cola, calidad, pantalla) | Pendiente (siguiente) | `lib/lab/app/` | — |
+| Motion Graphics: automatización visual (flujos de nodos, modo sencillo, metadatos, carpetas vigiladas: contrato) | Integrado en la app · pruebas unitarias y HTTP real | `lib/lab/motion/flujos/`, `lib/lab/app/paginas/motion-automatizacion.ts` | 17 (`test/lab/motion-flujos.test.ts`, `test/lab/motion-flujos-pantalla.test.ts`) |

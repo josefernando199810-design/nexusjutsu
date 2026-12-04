@@ -13,6 +13,7 @@ import {
 } from "../ejecutores/motion.ts";
 import { contraste } from "../../motion/herramientas/paletas.ts";
 import { servirArchivo } from "../nucleo/archivo.ts";
+import { TARJETA_AUTOMATIZACION, registrarAutomatizacion } from "./motion-automatizacion.ts";
 
 type Valores = Record<string, string>;
 const HERRAMIENTAS: HerramientaMotion[] = ["historias", "publicidad", "creativa"];
@@ -292,9 +293,10 @@ export function registrar(r: Rutas) {
       return `<section class="nx-tarjeta"><h2>${esc(ETIQUETA[h])}</h2><p>${esc(DESCRIPCION[h])}</p><p>${m ? insignia("Pendiente de validación", "pendiente") : insignia("Disponible (ffmpeg local)", "ok")}</p>${m ? `<p class="nx-pequeno">${esc(m)}</p>` : ""}<a class="nx-boton nx-boton--primario" href="${ruta(h)}">Abrir ${esc(ETIQUETA[h])}</a></section>`;
     }).join("");
     const cuerpo = `${HEAD}<p class="nx-texto-2">Animaciones programadas con ffmpeg: no usan GPU ni modelos. Los resultados aparecen aquí y en «Mis generaciones».</p>
-${pendiente(AVISO_TTS)}<div class="nx-rejilla">${tarjetas}</div>${await panelTrabajos(c)}`;
+${pendiente(AVISO_TTS)}<div class="nx-rejilla">${tarjetas}${TARJETA_AUTOMATIZACION}</div>${await panelTrabajos(c)}`;
     return pagina(c.v, { titulo: "Motion Graphics", activa: "motion", cuerpo });
   });
+  registrarAutomatizacion(r);
   for (const h of HERRAMIENTAS) ligadura(r, h);
   r.post("/motion-graphics/trabajos/:id/cancelar", async (p, c) => {
     const t = await trabajoPropio(c, p.params.id);
