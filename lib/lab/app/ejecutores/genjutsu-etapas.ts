@@ -18,6 +18,7 @@ import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { clavesDePlan, construirPlanDetallado, type AsignacionPlan, type Herramienta, type OpcionesGenjutsu } from "../../genjutsu/etapas.ts";
 import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
+import { validarMapeoExplicito, type MapeoExplicito } from "../../genjutsu/anatomia/transferencia.ts";
 import { escribirAtomico } from "../nucleo/almacen.ts";
 import type { ArchivoSalida, TrabajoFila } from "../nucleo/trabajos.ts";
 import { ejecutarEtapas, ESTADO_ETAPAS_FILE, type Manejador, type ResultadoEtapas } from "../../etapas/ejecutar.ts";
@@ -54,13 +55,24 @@ export function opcionesDePeticion(t: TrabajoFila, herramienta: Herramienta, med
     if (q.assignments.length > MAX_IDENTIDADES_PLAN) throw new Error(`Hay demasiadas identidades (${q.assignments.length}): el máximo es ${MAX_IDENTIDADES_PLAN}.`);
     const anat = q.anatomias === undefined ? {} : q.anatomias;
     if (!esObj(anat)) throw new Error("Las anatomías de la petición no son válidas.");
+    const mapeos = q.mapeos === undefined ? {} : q.mapeos;
+    if (!esObj(mapeos)) throw new Error("Los mapeos de la petición no son válidos.");
     for (const a of q.assignments) {
       if (!esObj(a)) throw new Error("Una asignación de la petición no es válida.");
       const identidad = identificador(a.identityId, "El identificador de una identidad");
       const referencia = identificador(a.referenceId, `La referencia de la identidad ${identidad}`);
       const valor = Object.hasOwn(anat, identidad) ? anat[identidad] : "humanoide";
       if (typeof valor !== "string" || !ANATOMIAS.includes(valor as Anatomia)) throw new Error(`Anatomía desconocida para la identidad ${identidad}. Opciones: ${ANATOMIAS.join(", ")}.`);
-      asignaciones.push({ origenId: identidad, destinoId: `destino-${identidad}`, referencias: [referencia], anatomia: valor as Anatomia });
+      let mapeo: MapeoExplicito | undefined;
+      if (Object.hasOwn(mapeos, identidad)) {
+        const m = mapeos[identidad];
+        if (!esObj(m)) throw new Error(`El mapeo de la identidad ${identidad} no es válido: debe ser un objeto.`);
+        if (valor !== "ave" && valor !== "serpentiforme") throw new Error(`La identidad ${identidad} trae un mapeo, pero su anatomía (${valor}) no admite mapeo explícito: solo ave o serpentiforme.`);
+        const r = validarMapeoExplicito(m as unknown as MapeoExplicito);
+        if (!r.ok) throw new Error(`Mapeo no válido para la identidad ${identidad}: ${r.errores.join(" ")}`);
+        mapeo = m as unknown as MapeoExplicito;
+      }
+      asignaciones.push({ origenId: identidad, destinoId: `destino-${identidad}`, referencias: [referencia], anatomia: valor as Anatomia, ...(mapeo ? { mapeo } : {}) });
     }
   } else {
     // «Video con referencia» no tiene identidades: un único sujeto «video» -> «resultado» con las referencias del prompt.

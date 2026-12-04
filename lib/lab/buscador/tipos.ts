@@ -108,7 +108,9 @@ export type PedidoDescarga = {
   licencia?: string;
   origen: string;
 };
-export type SolicitarDescarga = (pedido: PedidoDescarga) => Promise<unknown> | unknown;
+/** Quién confirma (la pantalla lo rellena con el admin de la sesión); el adaptador del gestor lo necesita como `solicitante`. */
+export type ContextoSolicitud = { solicitante?: { id: string; rol: string } };
+export type SolicitarDescarga = (pedido: PedidoDescarga, contexto?: ContextoSolicitud) => Promise<unknown> | unknown;
 
 export type ConfigProveedor = { activo: boolean; avisoAceptado: boolean; token: string | null };
 export type ConfigBuscador = { proveedores: Record<string, ConfigProveedor> };

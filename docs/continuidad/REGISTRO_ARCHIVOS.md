@@ -233,6 +233,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/editar-video-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/editar-video-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/editar-video-820.jpg` | Captura de pantalla real (imagen) |
+| `docs/lab/app/capturas/editor-nodos.jpg` | Captura real (Chromium) del editor visual de nodos tras ejecutar un flujo (T33). |
 | `docs/lab/app/capturas/entrar-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/genjutsu-control-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/genjutsu-control-390.jpg` | Captura de pantalla real (imagen) |
@@ -288,6 +289,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
 | `docs/lab/cierre/INVENTARIO_INTEGRACION.md` | Inventario mecánico de integración laboratorio ↔ programa original |
+| `docs/lab/cierre/MULTIDISCO_VERIFICACION.md` | Almacenamiento multidisco: verificación de que está implementado y probado (no solo documentado) |
 | `docs/lab/cierre/PRUEBAS_LOCALES_PC.md` | Pruebas locales del PC (punto 4) |
 | `docs/lab/cierre/SELECCION_AUTOMATICA.md` | Selección automática sin degradar (punto 5) |
 | `docs/lab/diseno/captura-1440.png` | Imagen / recurso gráfico |
@@ -413,6 +415,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/estatico/biblioteca.js` | Bibliotecas: al subir una imagen de referencia, avisa con un texto accesible (cliente.js hace la subida real). |
 | `lib/lab/app/estatico/buscador.css` | Buscar recursos |
 | `lib/lab/app/estatico/buscador.js` | Buscar recursos: la casilla de licencia habilita el botón de confirmar (el servidor la exige igualmente). |
+| `lib/lab/app/estatico/carpetas.css` | Carpetas vigiladas — complementos de la pantalla (el resto viene de nexus-app.css). |
+| `lib/lab/app/estatico/carpetas.js` | Carpetas vigiladas — mejora progresiva: muestra solo los campos del destino elegido (flujo o tipo de trabajo). Sin JS, todo se ve. |
 | `lib/lab/app/estatico/cliente.js` | Nexusjutsu · laboratorio — JavaScript común (mejora progresiva: sin JS todo funciona con formularios). Expone window.Nx: csrf, api() (fetch JSON con token CSRF), subirArchivo(), escuchar() (SSE) y vivo() (progreso de tra |
 | `lib/lab/app/estatico/cola.css` | Cola de generación: tarjetas de trabajo con barra de progreso adaptable (sin desbordamiento horizontal). |
 | `lib/lab/app/estatico/cola.js` | Cola: mantiene accesible (aria-valuenow) la barra que cliente.js mueve con los eventos en vivo. |
@@ -425,6 +429,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/estatico/motion.css` | Motion Graphics — estilos propios (se suman a nexus-app.css). Sin desbordamiento horizontal a 390 px. |
 | `lib/lab/app/estatico/motion.js` | Motion Graphics — mejora progresiva: resalta la paleta de la plantilla elegida y desactiva «formato» con las tres variantes. |
 | `lib/lab/app/estatico/nexus-app.css` | Nexusjutsu · aplicación de laboratorio. Oscuro, azul eléctrico y violeta. Usa los tokens de nexus-lab.css (.nx-raiz). |
+| `lib/lab/app/estatico/nodos.css` | Nexusjutsu · laboratorio — editor visual de nodos (se suma a nexus-app.css). Sin desbordamiento horizontal a 390 px. |
+| `lib/lab/app/estatico/nodos.js` | Nexusjutsu · laboratorio — editor visual de nodos (lienzo) de «Automatización» de Motion Graphics. |
 | `lib/lab/app/estatico/prompts.css` | Creación de prompts: conversación, adjuntos y borradores. Sin desbordamiento horizontal. |
 | `lib/lab/app/estatico/prompts.js` | Creación de prompts: envío por SSE (fetch con streaming) con pintado en vivo y cancelación. Sin JS, el formulario hace POST normal. |
 | `lib/lab/app/estatico/video.css` | «Crear video» y «Editar video»: lienzo del editor de regiones, listas y trabajos. Sin desbordamiento horizontal. |
@@ -462,6 +468,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/servidor.ts` | Aplicación de laboratorio — servidor HTTP (solo 127.0.0.1). Une enrutador, sesión, CSRF, archivos estáticos y páginas. Reglas comunes: sin usuarios → /bienvenida; sin sesión → /entrar (API → 401); todo POST exige token C |
 | `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
 | `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
+| `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
+| `lib/lab/automatizacion/permisos.ts` | Carpetas vigiladas — qué carpetas puede vigilar cada usuario. |
+| `lib/lab/automatizacion/reglas.ts` | Carpetas vigiladas — tipos y validación PURA de las reglas (sin tocar el disco). |
+| `lib/lab/automatizacion/servicio.ts` | Carpetas vigiladas — servicio: reglas persistidas (almacén común), permisos por dueño, entrada de cada archivo y vigilante. |
+| `lib/lab/automatizacion/vigilante.ts` | Carpetas vigiladas — el vigilante. Una sola instancia por servicios; todo inyectado (almacenes, permisos, importar, encolar). |
 | `lib/lab/benchmark/almacen.ts` | Persistencia JSON atómica del laboratorio de benchmarking: escritura a archivo temporal en el mismo directorio + rename, bajo una raíz validada (absoluta, sin ".."; opcionalmente dentro de directorios permitidos inyectad |
 | `lib/lab/benchmark/comparar.ts` | Comparación de ejecuciones de benchmark: agrupa las comparables (mismo entorno, misma tarea y mismo origen), calcula medianas por configuración y recomienda "la mejor calidad que cabe en los recursos con estabilidad". Or |
 | `lib/lab/benchmark/esquema.ts` | Esquema del laboratorio de benchmarking: tipos de una Ejecución (configuración comparada, entorno y mediciones) y validación. Campo OBLIGATORIO `origen`: "medido" / "simulado". Una comparación no puede mezclar ejecucione |
@@ -488,6 +499,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/continuidad/color.ts` | Igualación de color/brillo entre fragmentos consecutivos de la misma escena (continuidad, prioridad 8). Qué hace: mide con ffmpeg real (signalstats) media de Y, U y V y la dispersión de luminancia (YHIGH-YLOW, percentile |
 | `lib/lab/continuidad/costura.ts` | Métrica de costura entre fragmentos de vídeo (continuidad, prioridad 8). Qué hace: mide con ffmpeg real (filtros ssim, psnr y signalstats) cuánto "salta" la imagen en la unión de dos fragmentos. Devuelve números: SSIM, P |
 | `lib/lab/continuidad/plan.ts` | Plan de continuidad para el generador de vídeo (prioridad 8): contrato puro y serializable. Qué hace: dado el plan de fragmentos (LongFragment de lib/lab/largos/escenas.ts), decide para cada fragmento QUÉ hay que pasarle |
+| `lib/lab/continuidad/regeneracion.ts` | Regeneración selectiva de fragmentos de vídeo conservando las partes aprobadas. |
+| `lib/lab/continuidad/union-completa.ts` | Etapa 13 «unión» COMPLETA (ffmpeg real): une fragmentos con continuidad, audio, fps, resolución y transiciones y mide el resultado. |
 | `lib/lab/continuidad/union.ts` | Unión de fragmentos con solapamiento: fundido cruzado o corte seco (continuidad, prioridad 8). Qué hace: construye los argumentos de ffmpeg (siempre array, nunca shell) que unen fragmentos con recorte EXACTO de fotograma |
 | `lib/lab/diseno/componentes.ts` | Nuevo diseño visual de Nexusjutsu: componentes AISLADOS (prioridad 4, fase 8). No están conectados a ninguna página. Qué hace: componentes React sin estado propio (todo por props) escritos con createElement, sin JSX, par |
 | `lib/lab/diseno/demo.ts` | Demostración del nuevo diseño (prioridad 4): genera UNA página HTML estática con todos los componentes en sus estados, alimentados por los contratos REALES del laboratorio (menú, plan de selección, eventos del asistente, |
@@ -545,6 +558,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/modelos/desconexion.ts` | DESCONEXIÓN DE DISCO durante o antes de un trabajo: clasificación de errores y guardia de modelos para los ejecutores. |
 | `lib/lab/modelos/estado-modelo.ts` | ESTADO DE UN MODELO respecto a su ubicación y su integridad, y RESOLUCIÓN de un modelo a un archivo concreto: |
 | `lib/lab/modelos/firmas.ts` | Firmas de familias de modelos: tabla INTEGRADA + firmas del USUARIO (archivo JSON en la carpeta de datos, validado de |
+| `lib/lab/modelos/gestor-descargas.ts` | GESTOR DE DESCARGA DE MODELOS del laboratorio (descargas con red, multidisco, con consentimiento explícito). |
 | `lib/lab/modelos/hash.ts` | Huellas de archivos de modelo: SHA-256 completo en streaming (con progreso y cancelación), hash rápido PARCIAL (solo pista de duplicado, nunca identidad) y AutoV2 de Civitai (10 primeros caracteres del SHA-256, sin red). |
 | `lib/lab/modelos/inventario.ts` | Inventario de modelos: escanea raíces permitidas (lista inyectada), lee la CABECERA de cada archivo de modelo, lo clasifica (clasificar.ts), agrupa duplicados y devuelve un PLAN de biblioteca "registrar en sitio". Solo l |
 | `lib/lab/modelos/lora-base.ts` | Vista «LoRA ↔ base compatible» (por la FAMILIA detectada en T8): para cada LoRA de la biblioteca, qué modelos base de la misma |
@@ -557,6 +571,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motion/escenas.ts` | Fase 13: contrato de proyecto de motion graphics (Historias animadas, Publicidad animada, Animación creativa). Qué hace: tipos del guion por escenas (duración, texto en pantalla, diálogos con personaje/texto/voz, música, |
 | `lib/lab/motion/flujos/carpetas.ts` | Flujos de nodos de Motion Graphics — carpetas vigiladas: SOLO diseño, contrato y validación. |
 | `lib/lab/motion/flujos/edicion.ts` | Flujos de nodos de Motion Graphics — edición de los parámetros de texto de un nodo (pantalla Automatización, T14). |
+| `lib/lab/motion/flujos/editor.ts` | Flujos de nodos de Motion Graphics — soporte del EDITOR VISUAL (lienzo): catálogo para el cliente, validación en el SERVIDOR |
 | `lib/lab/motion/flujos/ejecucion.ts` | Flujos de nodos de Motion Graphics — traducción de un flujo guardado a lo que SÍ se puede ejecutar hoy. |
 | `lib/lab/motion/flujos/grafo.ts` | Flujos de nodos de Motion Graphics — grafo: nodos, conexiones, validación de tipos, ciclos, orden topológico y plan. |
 | `lib/lab/motion/flujos/index.ts` | Flujos de nodos de Motion Graphics (Prioridad 9): punto de entrada. Ver cabeceras de cada módulo y docs/lab/investigacion/MOTION_NODOS.md. |
@@ -735,6 +750,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/catalog.test.ts` | Archivo de ts |
 | `test/characters.test.ts` | Archivo de ts |
 | `test/color.test.ts` | Archivo de ts |
+| `test/electron-desinstalacion.test.ts` | Análisis ESTÁTICO de build/installer.nsh (instalador y desinstalador NSIS). NSIS y Windows no se pueden ejecutar aquí: estas |
 | `test/electron-seguridad.test.ts` | electron/ es CommonJS (electron/package.json), así que Node no puede importar el .ts con sintaxis ESM directamente: se quitan los tipos y se carga como módulo ESM desde una URL data: (solo importa módulos node:*). |
 | `test/engine-fake.mjs` | Proceso falso que imita a ComfyUI (GET /system_stats) o al proxy (GET /api/v2/health) para probar el supervisor. Uso: node engine-fake.mjs --port N --role comfy/proxy [--mode ok/crash-once/crash-always/never-ready/hang] |
 | `test/engine-install.test.ts` | Archivo de ts |
@@ -788,6 +804,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/calidad-reintentos-pantalla.test.ts` | [real: ffmpeg + servidor HTTP en 127.0.0.1] La tarjeta de la cola muestra decisión, criterios no evaluados y mejor intento, |
 | `test/lab/calidad-reintentos.test.ts` | Pruebas SIMULADAS de la política de reintentos (pura). |
 | `test/lab/canalizacion-real.test.ts` | Canalización con adaptadores reales. Etiquetas: REAL = ffmpeg/ffprobe de verdad sobre un clip sintético; SIMULADO = servidor HTTP FALSO |
+| `test/lab/carpetas-conocidas-descargas.test.ts` | Pruebas de la carpeta D:\descargas_nexusjutsu entre las carpetas conocidas de modelos (decisión del usuario, 2026-12-04). |
+| `test/lab/carpetas-vigiladas-pantalla.test.ts` | Pantalla «Carpetas vigiladas»: servidor HTTP real en 127.0.0.1:0, almacén JSON y carpetas reales en disco temporal. |
+| `test/lab/carpetas-vigiladas.test.ts` | Carpetas vigiladas — pruebas con DISCO REAL (carpetas temporales), almacén JSON real y la cola real con un ejecutor de prueba. |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
 | `test/lab/cola-motor-liberacion.test.ts` | [SIMULADO] M1 de la revisión independiente: la liberación «antes de pesado» entre motores SÍ se dispara desde la cola real. |
 | `test/lab/comfy-estrategia.test.ts` | Estrategia de memoria aplicada al grafo de ComfyUI. SIMULADO: servidor HTTP FALSO en 127.0.0.1 (no hay ComfyUI real aquí). |
@@ -795,6 +814,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/compartir-permisos.test.ts` | Archivo de ts |
 | `test/lab/continuidad.test.ts` | Pruebas de continuidad entre fragmentos: unitarias puras (simuladas) y REALES con ffmpeg en CPU sobre vídeos sintéticos (testsrc2 + salto de brillo artificial). NO prueban calidad con modelos reales. |
 | `test/lab/controles-conectados.test.ts` | Auditoría automática de controles: cada <form action>, <a href> interno y data-turno de TODAS las pantallas del menú |
+| `test/lab/crear-video-escenas.test.ts` | «Crear video»: 5 escenas por defecto, ampliable hasta 12, con validación en el servidor (13 se rechaza). |
+| `test/lab/descargas-gestor.test.ts` | Pruebas REALES del gestor de descargas (lib/lab/modelos/gestor-descargas.ts) contra un servidor HTTP local en 127.0.0.1 |
+| `test/lab/descargas-pantalla.test.ts` | Pruebas de la pantalla «Modelos y LoRA → Descargas» (/modelos/descargas) con servicios reales y un servidor HTTP local (127.0.0.1): |
 | `test/lab/diseno-navegador.test.ts` | Verificación REAL en navegador (Chromium con Playwright) de la demo del nuevo diseño. Si Playwright o Chromium no están disponibles (p. ej. en el PC), la prueba se OMITE y lo dice; no se da por buena. |
 | `test/lab/diseno.test.ts` | Pruebas del nuevo diseño: renderizado en servidor (react-dom/server) y reductores puros. Datos de ejemplo. |
 | `test/lab/edicion-genjutsu-control.test.ts` | Archivo de ts |
@@ -808,6 +830,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/edicion-mascaras.test.ts` | Archivo de ts |
 | `test/lab/edicion-regiones.test.ts` | Archivo de ts |
 | `test/lab/edicion-video.test.ts` | Archivo de ts |
+| `test/lab/editor-nodos-http.test.ts` | Editor visual de nodos — API HTTP REAL (servidor en 127.0.0.1:0, almacén JSON en disco temporal; sin ffmpeg: no se ejecuta nada). |
+| `test/lab/editor-nodos-navegador.test.ts` | Editor visual de nodos — NAVEGADOR REAL (Chromium con Playwright preinstalado; si no está, la prueba se OMITE y lo dice). |
+| `test/lab/editor-nodos-validador.test.ts` | Editor visual de nodos — validador del SERVIDOR (lib/lab/motion/flujos/editor.ts). PURO: sin red, sin disco, sin ffmpeg. |
 | `test/lab/eliminar-usuario-motion.test.ts` | Baja de usuario y Motion Graphics: no quedan flujos ni biblioteca de motion del usuario eliminado; los de otros siguen. |
 | `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
 | `test/lab/etapas-invalidacion.test.ts` | Invalidación selectiva de etapas al reanudar (lib/lab/etapas/reanudar.ts + ejecutar.ts). |
@@ -841,6 +866,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/motores-historial.test.ts` | Pruebas SIMULADAS del historial de motores (datos sintéticos, sin ejecuciones reales). |
 | `test/lab/motores-selector.test.ts` | Pruebas SIMULADAS del selector de motores (motores y contextos sintéticos, sin hardware real). |
 | `test/lab/multidisco-app.test.ts` | Pruebas de la aplicación con varios discos (pantalla «Modelos y LoRA» → Ubicaciones, escaneo, desconexión, cola y ComfyUI). |
+| `test/lab/multidisco-e2e.test.ts` | Prueba EXTREMO A EXTREMO del almacenamiento multidisco, por HTTP contra la aplicación real (crearServicios + crearAplicacion) y con |
 | `test/lab/multidisco.test.ts` | Pruebas del almacenamiento MULTIDISCO (lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base}.ts). |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
@@ -854,6 +880,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/recursos-recuperacion.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/recuperacion.ts (motores, memoria y reloj de espera inventados; sin GPU ni procesos reales). |
 | `test/lab/recursos-reservas.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/reservas.ts (mediciones inventadas; no miden el equipo real). |
 | `test/lab/recursos.test.ts` | Pruebas SIMULADAS de lib/lab/recursos (datos inventados; no miden GPU ni Windows reales). |
+| `test/lab/regeneracion-fragmentos.test.ts` | [real: ffmpeg] Regeneración selectiva de fragmentos (continuidad/regeneracion.ts) con un generador SINTÉTICO (lavfi), no el motor real. |
 | `test/lab/reintentos-reiniciar.test.ts` | «Reintentar» (continúa desde la última etapa válida) vs «Reiniciar desde cero» (borra el progreso guardado). |
 | `test/lab/remotion-adaptador.test.ts` | Adaptador Remotion: detección, props validadas, argumentos sin shell, progreso, cancelación y tiempo máximo. |
 | `test/lab/remotion-ejecutor.test.ts` | Ejecutor de Motion con el motor elegido: ffmpeg por defecto sin cambios, Remotion bajo petición, sin sustitución silenciosa. |
@@ -878,6 +905,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/transversal-recuperacion.test.ts` | Pruebas TRANSVERSALES de recuperación (prioridad 11): simulacros de reinicio cruzado. Los almacenes se envuelven para que el "proceso muera" en la N-ésima escritura (esa y todas las siguientes fallan), se "reinicia" con |
 | `test/lab/transversal-recursos.test.ts` | Pruebas TRANSVERSALES de recursos (prioridad 11): entradas enormes que deben rechazarse con un límite claro y rápido (sin colgarse ni agotar memoria): máscaras de resolución gigante, polígonos/trazos con miles de vértice |
 | `test/lab/transversal-rutas.test.ts` | Pruebas TRANSVERSALES de rutas (prioridad 11): traversal, rutas absolutas, separadores Windows, unidades, UNC, NUL, Unicode raro y enlaces simbólicos REALES en un directorio temporal, contra cada función del laboratorio |
+| `test/lab/union-completa.test.ts` | [real: ffmpeg] Etapa 13 «unión» completa (continuidad/union-completa.ts) sobre clips sintéticos (lavfi): fps distintos, un fragmento |
+| `test/lab/union-etapa13.test.ts` | [real: ffmpeg] Etapa 13 «unión» como manejador real del ejecutor de etapas y etapa 16 «exportación» a partir de su salida. |
 | `test/lab/video-ffmpeg.test.ts` | Pruebas de constructores de argumentos (puras/simuladas) y prueba "real local, CPU" con ffmpeg. |
 | `test/lab/video-fragmentos.test.ts` | Pruebas puras (simuladas, sin ffmpeg) del planificador de fragmentos. |
 | `test/lab/worker_robustez.test.ts` | Pruebas SIMULADAS de robustez de Nexus Worker (Fase 17): respuestas firmadas, rotación, persistencia, límites. Worker SIMULADO en 127.0.0.1 (no ejecuta modelos, sin GPU, sin red real, sin Windows). |

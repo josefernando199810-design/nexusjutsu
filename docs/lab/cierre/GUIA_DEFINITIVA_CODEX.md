@@ -1,6 +1,7 @@
 # Guía definitiva para Codex: integración de Nexusjutsu en el PC
 
 > Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo
+> Actualizada el 2026-12-04 con T28–T35 (pasos 14–21, lista de «sigue sin implementar» y decisiones).
 
 Esta guía es el **punto de entrada único** para la integración en el PC. Ordena y enlaza los documentos de detalle. Si
 algo se contradice, prevalece esta guía en el **orden** y el documento de detalle en el **contenido técnico**.
@@ -71,6 +72,14 @@ Cada paso termina con:
 | 11 | **Instalador y recuperación** (fase 8). Corregir H2 en NSIS, H3, H4 y H5 y ejecutar los escenarios E1–E10. | `npm run build:electron` y escenarios E1–E10 | Ningún escenario pierde modelos, LoRA, personajes, proyectos ni configuración. |
 | 12 | **Acceso remoto privado.** `INTEGRACION_CODEX.md` §5: `tailscale serve status`, `tailscale funnel status` y `Get-NetTCPConnection`. | Comandos de §5 | Todo en loopback salvo el servicio privado de Tailscale. Funnel apagado. L8 cerrado con el cortafuegos. |
 | 13 | **Ampliación a 64 GB.** Repetir el paso 9 con `-Comparar <informe de 32 GB>` y calibrar reservas con `-CalibrarReposo`. | Informe comparado | Perfil de 64 GB detectado. Reservas calibradas con mediciones reales (hoy son ESTIMADAS). |
+| 14 | **Remotion** (T30). `cd remotion && npm ci`. Requiere Chrome o Edge, o el navegador de Remotion. Revisar la licencia de Remotion para empresas (`remotion/README.md`). Render de prueba con Publicidad y con título tipográfico. | `test/lab/remotion-*.test.ts` (las 3 de render real dejan de omitirse con `node_modules`) y render manual | Render real en Windows sin errores. Sin Remotion, las operaciones de Remotion salen «no disponible» y no se cambian por ffmpeg. Decisión sobre cómo se distribuye `remotion/` con el instalador. |
+| 15 | **Instalador NSIS y desinstalación conservadora** (T31). Compilar el instalador y probar E1, E5 y E6 de `INSTALADOR_Y_RECUPERACION.md` con datos ficticios y una junction. | `test/electron-desinstalacion.test.ts` y escenarios E1, E5, E6 | Desinstalar con las respuestas por defecto conserva modelos, LoRA, proyectos y datos. El borrado solo ocurre con las dos confirmaciones y no sigue la junction. Datos dentro de la carpeta de instalación rechazados (H2). |
+| 16 | **Buscador de recursos** (T28). Con respuestas reales de Hugging Face, Civitai y el Registro de ComfyUI, comprobar los analizadores: hoy usan formatos SUPUESTOS. Verificar la tabla de exclusiones regionales de licencias. | `test/lab/buscador-*.test.ts` más búsquedas manuales con consentimiento | Cada analizador corregido o confirmado con una respuesta real guardada como ejemplo. Proveedores apagados por defecto. Nunca se solicita pickle. |
+| 17 | **Descargas reales y fusión** (T32). Descargar con el gestor un modelo pequeño real (con consentimiento por descarga). Decidir si el gestor absorbe `DownloadManager` (`lib/models/downloader.ts`). | `test/lab/descargas-*.test.ts` y descarga manual | Progreso, pausa, reanudación y SHA-256 correctos con un host real. Una segunda descarga igual se bloquea. Decisión de fusión anotada en la ficha. |
+| 18 | **Anatomía y detectores de pose** (T29). Elegir y validar detectores reales de pose para ave y para cuerpos alargados (serpiente). | `test/lab/anatomia-*.test.ts` y clip de prueba | Detector elegido y verificado con archivos reales; mientras tanto, ave/serpiente/otro siguen en modo flujo sin esqueleto humano. |
+| 19 | **Carpetas vigiladas** (T34) en discos de red y extraíbles de Windows, uniones y archivos bloqueados. | `test/lab/carpetas-vigiladas*.test.ts` y prueba manual | Un archivo que cae lanza el flujo una sola vez; nada se borra; mover a procesados/errores no sobrescribe. |
+| 20 | **Regeneración real y etapas 10/11** (T35). Con ComfyUI real, escribir los manejadores de las etapas 10/11 (`fragmentos.json`) y regenerar por fragmentos. | `test/lab/regeneracion-fragmentos.test.ts` más un trabajo real | Regenerar un fragmento no cambia el sha256 de los aprobados; la unión (13) compone el resultado y la etapa 16 lo exporta. |
+| 21 | **Decisiones del usuario a validar** (2026-12-04): 5 escenas por defecto hasta 12; Remotion y FFmpeg complementarios; desinstalación conservadora. | Prueba manual con el usuario | El usuario confirma o corrige cada una; se anota en la ficha. |
 
 ## 3. Errores conocidos y riesgos abiertos
 
@@ -88,15 +97,14 @@ Cada paso termina con:
   - Junctions y FIFO en Windows sin probar.
   - Estado de M1 y B1–B6: ficha T27.
 - **Cola:** hasta el paso 6, las dos colas no comparten árbitro.
-- **No implementado** (`COBERTURA_PLAN.md`):
-  - regeneración real por tramo;
-  - etapa 13 «unión», con lo que la 16 no compone el resultado de la 13;
-  - esqueletos de ave, serpentiforme y «otro»;
-  - lienzo visual de nodos;
-  - Remotion;
-  - gestor de descargas con red en el laboratorio;
-  - carpetas vigiladas;
-  - explorador de recursos en línea.
+- **Sigue sin implementar** (`COBERTURA_PLAN.md` §3, reescrita tras T28–T35):
+  - manejadores de las etapas 10/11 que escriban `fragmentos.json` (bloqueado, GPU);
+  - registro automático en «recursos» al terminar una descarga;
+  - pantalla de cuarentena de descargas;
+  - gestos táctiles y «rehacer» del editor de nodos;
+  - fusión con `lib/models/downloader.ts` (decisión pendiente);
+  - detectores reales de pose para ave y serpiente.
+- **Ya implementado tras T28–T35** (estado y límites en `COBERTURA_PLAN.md` §2): regeneración por fragmentos, etapa 13 «unión», esqueletos de ave, serpentiforme y «otro» (modo flujo o mapeo explícito), lienzo visual de nodos, Remotion, gestor de descargas con red, carpetas vigiladas y buscador de recursos. Una integración T36 (buscador con gestor y menú, entrada de carpetas a `motion-flujo`, anatomía en etapas, defectos D1/D2 de modelos) está **en curso**: sin resultados todavía.
 - **Bloqueado por falta de motor** (la acción encola y queda «pendiente de validación» con motivo):
   - crear imagen y vídeo con IA;
   - GENJUTSU (prueba y render);
@@ -125,10 +133,11 @@ Cada paso termina con:
 ## 5. Decisiones pendientes del usuario
 
 1. Montar el laboratorio bajo `/lab` o en un proceso aparte.
-2. Máximo de escenas: el plan pide 5 y el código admite 12 (D1).
-3. Remotion o ffmpeg para motion (D8).
-4. Añadir `D:\descargas_nexusjutsu` a las carpetas conocidas (D9).
-5. Confirmación separada para `models\` al desinstalar (H3; se propone «No» por defecto).
+2. Máximo de escenas (D1): decidido el 2026-12-04 (5 por defecto, hasta 12); validar en el PC.
+3. Remotion o ffmpeg para motion (D8): decidido, complementarios; validar en el PC y revisar la licencia de Remotion.
+4. `D:\descargas_nexusjutsu` en las carpetas conocidas (D9): hecho en código (T31); falta la pantalla que la proponga.
+5. Confirmación separada para `models\` al desinstalar (H3): implementada en el guion NSIS (T31) con «No» por defecto; sin validación real hasta compilar el instalador.
+5b. Fusionar o no el gestor de descargas nuevo con `DownloadManager` (T32).
 6. Política para motores con `modelos: []`.
 7. Borrar las ramas antiguas (solo cuando el usuario lo diga).
 8. Nombre en el código: `openjutsu` o `Nexusjutsu`.
@@ -137,7 +146,8 @@ Cada paso termina con:
 
 - `npm test`, `npm run test:lab` y `npm run build` en verde en Windows, con las cifras en la ficha.
 - `Ejecutar-PruebasPC.ps1` completo sin «fallo», y cada «pendiente» o «bloqueado» con su motivo.
-- Pasos 1–13 con su ficha. Las validaciones 1–11 de `PLAN_MAESTRO_NUBE.md` quedan verificadas realmente o documentadas como pendientes.
+- Pasos 1–21 con su ficha. Las validaciones 1–11 de `PLAN_MAESTRO_NUBE.md` (y las 12–19 añadidas para T28–T35) quedan verificadas realmente o documentadas como pendientes.
+- Remotion renderiza en Windows; el instalador compilado pasa E1, E5 y E6 sin perder datos; los analizadores del buscador coinciden con respuestas reales; una descarga real pequeña pasa SHA-256; las decisiones del usuario del paso 21 quedan anotadas.
 - Escenarios E1–E10 del instalador sin pérdida de datos.
 - Ningún servicio fuera de loopback salvo Tailscale privado. Funnel apagado.
 - Mapa, plan, relevo, conexiones y registro al día. `verificar.mjs` sin errores. Rama subida.

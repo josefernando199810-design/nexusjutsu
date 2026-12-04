@@ -28,6 +28,7 @@ import { escanearInventario, POLITICA_CONSERVACION, type EntradaInventario } fro
 import { FORGE_NEO_VERIFICACION, NOMBRE_YAML_COMFY, escribirExtraModelPaths, generarArgumentosForge, generarYamlComfy, planCompartir, textoWebuiUser } from "../../modelos/compartir-motores.ts";
 import { ETIQUETA_ESTADO_MODELO, estadoDeRegistro, type EstadoModelo, type ResolucionModelo, type VistaEstado } from "../../modelos/estado-modelo.ts";
 import { ETIQUETA_TIPO, MARCADOR, TIPOS_UBICACION, type EstadoUbicacion, type UbicacionFila } from "../../modelos/ubicaciones.ts";
+import { plantillasCarpetas, type ConfiguracionCarpetas, type PlantillaCarpeta } from "../../modelos/carpetas-conocidas.ts";
 import { combinarRaices, validarListaRaices, validarRaiz } from "../../modelos/raices.ts";
 import { CARPETA_POR_TIPO, ETIQUETA_ESTADO_DESCARGA, crearGestorDescargas, formatearBytes, type DepsGestorDescargas, type GestorDescargas, type VistaDescarga } from "../../modelos/gestor-descargas.ts";
 import { clasificarUniversal, type ClasificacionUniversal } from "../../modelos/universal.ts";
@@ -606,6 +607,31 @@ async function planActual(c: Ctx, incluirEvaluacion: boolean) {
   return { plan, yaml: generarYamlComfy(plan), forge: generarArgumentosForge(plan) };
 }
 
+// ---------- Carpetas conocidas (D2) ----------
+// Plantillas de carpetas típicas (carpetas-conocidas.ts) que EXISTEN en disco y aún no están registradas como ubicación.
+// La configuración (rutas y plataforma) es inyectable para las pruebas; por defecto son las plantillas reales del PC.
+let configCarpetasConocidas: ConfiguracionCarpetas = {};
+/** Solo para pruebas: sustituye la configuración de carpetas conocidas (sin argumento, vuelve a la de por defecto). */
+export function fijarCarpetasConocidas(config: ConfiguracionCarpetas = {}): void { configCarpetasConocidas = config; }
+const normalizaRuta = (r: string) => r.replace(/[\\/]+$/, "").replace(/\\/g, "/").toLowerCase();
+
+export type CarpetaConocida = PlantillaCarpeta & { registrada: boolean };
+/** Plantillas sin comodín cuya carpeta existe en disco (solo directorios), con marca de si ya está registrada. */
+export async function carpetasConocidasExistentes(c: Ctx): Promise<CarpetaConocida[]> {
+  const registradas = new Set((await c.s.ubicaciones.listar()).map((u) => normalizaRuta(u.ruta)));
+  const vistas = new Set<string>(); const salida: CarpetaConocida[] = [];
+  for (const pl of plantillasCarpetas(configCarpetasConocidas)) {
+    if (pl.ruta.includes("*")) continue;
+    const clave = normalizaRuta(pl.ruta);
+    if (vistas.has(clave)) continue;
+    const st = await stat(pl.ruta).catch(() => null);
+    if (!st?.isDirectory()) continue;
+    vistas.add(clave);
+    salida.push({ ...pl, registrada: registradas.has(clave) });
+  }
+  return salida;
+}
+
 async function paginaUbicaciones(c: Ctx, p: Peticion): Promise<Respuesta> {
   const sm = c.s.modelosMultidisco;
   const incluirEval = p.query.get("evaluacion") === "1";
@@ -620,6 +646,8 @@ async function paginaUbicaciones(c: Ctx, p: Peticion): Promise<Respuesta> {
 <label class="nx-casilla"><input type="checkbox" name="soloLectura" value="1"> Solo lectura (nunca se escribe nada en ella; se identifica por el volumen)</label>
 <label class="nx-casilla"><input type="checkbox" name="marcador" value="1"> Confirmo que Nexusjutsu escriba <code>${MARCADOR}</code> (UUID, etiqueta, fecha) en esa carpeta para reconocer el disco si cambia de letra</label>
 <button class="nx-boton nx-boton--primario" type="submit">Añadir ubicación</button></div>`);
+  const conocidas = (await carpetasConocidasExistentes(c)).filter((k) => !k.registrada);
+  const conocidasHtml = conocidas.length ? tarjeta("Carpetas conocidas encontradas", `<p class="nx-pequeno">Estas carpetas habituales existen en el equipo pero no están registradas como ubicación. Registrarlas no escribe ni mueve nada (sin marcador); puedes editar etiqueta, tipo y prioridad después.</p><div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Carpeta</th><th>Ruta</th><th></th></tr></thead><tbody>${conocidas.map((k) => `<tr><td>${esc(k.etiqueta)}</td><td><code>${esc(k.ruta)}</code></td><td>${formulario(c.v, "/modelos/ubicaciones/conocida", `<input type="hidden" name="id" value="${esc(k.id)}"><button class="nx-boton" type="submit">Registrar</button>`)}</td></tr>`).join("")}</tbody></table></div>`) : "";
   const migrar = heredadas.length ? tarjeta("Carpetas heredadas de Configuración", `<p>«Otras carpetas de modelos» tiene ${heredadas.length} ruta(s): ${heredadas.map((r) => `<code>${esc(r)}</code>`).join(", ")}.</p>${formulario(c.v, "/modelos/ubicaciones/migrar", `<label>Tipo para todas <select name="tipo">${tipos}</select></label> <button class="nx-boton" type="submit">Migrar a ubicaciones</button>`)}<p class="nx-pequeno">Se registran sin marcador (no se escribe nada) y se quitan de ese campo; la «Carpeta de modelos» principal de Configuración sigue funcionando igual.</p>`) : "";
   const filasLora = await sm.loraBase();
   const tonoLB: Record<string, "ok" | "aviso" | "error"> = { "con-base": "ok", "base-solo-desconectada": "aviso", "base-parcial": "aviso", "sin-base": "error", "familia-desconocida": "aviso" };
@@ -643,7 +671,7 @@ ${consulta ? `<p>${insignia(consulta.accion === "descargar" ? "Se puede descarga
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css">
 <p><a href="/modelos">← Volver al catálogo</a></p>${avisosHtml}
 ${tarjeta("Ubicaciones de modelos", `${tablaUbicaciones(c, filas, true)}${formulario(c.v, "/modelos/ubicaciones/comprobar", `<button class="nx-boton" type="submit">Comprobar conexión ahora</button>`)}<p class="nx-pequeno">Se comprueba solo cada pocos segundos, al escanear y antes de lanzar un trabajo. Si un disco aparece con otra letra, se reasocia solo (por su marcador o por el volumen) y se avisa. Quitar una ubicación solo la saca del registro: nunca se borra ni se mueve ningún archivo.</p>`)}
-${tarjeta("Añadir una ubicación", alta)}${migrar}
+${tarjeta("Añadir una ubicación", alta)}${conocidasHtml}${migrar}
 ${comfy}${forgeHtml}${descargas}
 ${tarjeta("LoRA ↔ base compatible", `<p class="nx-pequeno">${esc(POLITICA_CONSERVACION)} La compatibilidad se deduce de la familia detectada (sin verificar con archivos reales).</p>${lora}`)}`;
   return pagina(c.v, { titulo: "Ubicaciones de modelos", activa: "modelos", cuerpo });
@@ -788,6 +816,18 @@ function registrarUbicaciones(r: Rutas) {
     await c.s.modelosMultidisco.vigilante.tick();
     return ir(res.avisos.length ? "aviso" : "ok", `Ubicación «${res.ubicacion.etiqueta}» añadida${res.marcadorEscrito ? " (marcador escrito)" : ""}. Vuelve a escanear para catalogar sus modelos. ${res.avisos.join(" ")}`);
   });
+  r.post("/modelos/ubicaciones/conocida", async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    const f = await p.formulario();
+    // Solo se acepta el id de una plantilla conocida que exista ahora mismo: nunca una ruta enviada por el cliente.
+    const k = (await carpetasConocidasExistentes(c)).find((x) => x.id === (f.get("id") ?? ""));
+    if (!k) return ir("error", "Esa carpeta conocida no existe en el equipo.");
+    if (k.registrada) return ir("aviso", "Esa carpeta ya está registrada.");
+    const res = await c.s.ubicaciones.registrar({ ruta: k.ruta, tipo: "interna", etiqueta: k.etiqueta.slice(0, 80), escribirMarcador: false });
+    if (!res.ok) return ir("error", res.motivo);
+    await c.s.modelosMultidisco.vigilante.tick();
+    return ir(res.avisos.length ? "aviso" : "ok", `Ubicación «${res.ubicacion.etiqueta}» registrada (sin marcador). Vuelve a escanear para catalogar sus modelos. ${res.avisos.join(" ")}`);
+  });
   r.post("/modelos/ubicaciones/comprobar", async (p, c) => {
     const no = admin(c, p); if (no) return no;
     const res = await c.s.modelosMultidisco.gestor.comprobar({ profundo: true });
@@ -901,7 +941,13 @@ export function registrar(r: Rutas) {
     if (x.parche.sizeBytes !== undefined) parche.sizeBytes = x.parche.sizeBytes;
     if (x.parche.mtimeMs !== undefined) parche.mtimeMs = x.parche.mtimeMs;
     if (x.parche.sha256Calculado) { parche.sha256Calculado = x.parche.sha256Calculado; parche.hashEn = new Date().toISOString(); parche.errorHash = null; }
+    // D1: si el archivo cambió de tamaño (o de fecha) y no se recalculó el hash, el SHA-256 guardado ya no le corresponde:
+    // se descarta (no puede quedar «disponible» con un hash antiguo) y se vuelve a calcular en segundo plano.
+    const hashObsoleto = x.estado === "pendiente-de-verificar" && !x.parche.sha256Calculado && !!rec.sha256Calculado
+      && ((x.parche.sizeBytes !== undefined && x.parche.sizeBytes !== rec.sizeBytes) || (x.parche.mtimeMs !== undefined && x.parche.mtimeMs !== rec.mtimeMs));
+    if (hashObsoleto) { parche.sha256Calculado = null; parche.hashEn = null; parche.errorHash = null; }
     await tablaRecursos(c.s).update(rec.id, parche);
+    if (hashObsoleto) lanzarHash(c.s, [rec.id]);
     return `${ETIQUETA_ESTADO_MODELO[x.estado]}${x.motivo ? `: ${x.motivo}` : "."}`;
   });
   accionRecurso(r, "hash", async (c, rec) => {

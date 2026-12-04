@@ -24,7 +24,30 @@ import { fijarClasificadorErrorDisco, liberarComfy } from "./ejecutores/comfy.ts
 import { crearServicioModelos, type RegistroCatalogo, type ServicioModelos } from "../modelos/servicio.ts";
 import { crearServicioCarpetas } from "../automatizacion/servicio.ts";
 import type { OpcionesVigilante } from "../automatizacion/vigilante.ts";
+import { crearBuscador, crearConfigArchivo, type Buscador, type PedidoDescarga as PedidoBuscador, type ContextoSolicitud } from "../buscador/index.ts";
 import { crearGestorUbicaciones, type DepsGestor, type DepsVigilante, type UbicacionFila } from "../modelos/ubicaciones.ts";
+
+/** Clase del buscador (TipoRecurso) → clase del gestor de descargas (CARPETA_POR_TIPO). Lo no listado (nodos, audio, flujos) no se descarga desde aquí. */
+const CLASE_GESTOR: Readonly<Record<string, string>> = {
+  checkpoint: "modelo-base", "diffusion-image": "modelo-base", "diffusion-video": "modelo-base", lora: "lora", vae: "vae", "text-encoder": "codificador-texto",
+  controlnet: "controlnet", upscaler: "upscaler", "clip-vision": "clip-vision",
+};
+/**
+ * Adaptador buscador → gestor de descargas. El buscador entrega la carpeta lógica en `destino` («loras»), pero el gestor espera el id de una
+ * ubicación multidisco: se descarta (elige la suya). Las dependencias del buscador son nombres, no ids del catálogo: no se pasan (sin validar).
+ * Un rechazo del gestor (`ok: false`) se convierte en excepción para que el buscador no marque la solicitud como usada.
+ */
+export async function adaptarPedidoBuscador(
+  gestor: { solicitarDescarga(p: import("../modelos/descargas.ts").PedidoDescarga): Promise<import("../modelos/descargas.ts").ResultadoSolicitud> },
+  p: PedidoBuscador, ctx?: ContextoSolicitud,
+) {
+  const tipo = CLASE_GESTOR[p.tipo];
+  if (!tipo) throw new Error(`Los recursos de tipo «${p.tipo}» no se descargan desde el gestor de modelos.`);
+  if (!ctx?.solicitante) throw new Error("Falta quién solicita la descarga.");
+  const r = await gestor.solicitarDescarga({ url: p.url, sha256: p.sha256 ?? null, nombre: p.nombre, tipo, licencia: p.licencia ?? null, origen: p.origen, solicitante: ctx.solicitante });
+  if (!r.ok) throw new Error(r.mensaje);
+  return r;
+}
 
 export type AjustesFila = Ajustes & { id: string; perfil: "automatico" | "economico" | "equilibrado" | "maxima-calidad-segura"; carpetaModelos: string | null; actualizadoEn: string };
 export const AJUSTES_POR_DEFECTO: Omit<AjustesFila, "id" | "actualizadoEn"> = {
@@ -91,7 +114,9 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   /** Vigilancia periódica de las ubicaciones (reloj/programador falsos en pruebas). `false` = no vigilar. */
   vigilarUbicaciones?: false | Pick<DepsVigilante, "intervaloMs" | "programar" | "ahora">;
   /** Carpetas vigiladas (lib/lab/automatizacion): opciones del vigilante (pruebas: sondeo corto) o `false` = no vigilar nunca. */
-  carpetasVigiladas?: false | Partial<OpcionesVigilante> }) {
+  carpetasVigiladas?: false | Partial<OpcionesVigilante>;
+  /** Buscador de recursos: `fetch` y proveedores inyectables (pruebas); por defecto el fetch global y los proveedores integrados. */
+  buscador?: { fetch?: typeof fetch; proveedores?: import("../buscador/index.ts").Proveedor[] } }) {
   const datos = resolve(opciones.datos);
   const dirTablas = join(datos, "tablas");
   await mkdir(dirTablas, { recursive: true });
@@ -149,9 +174,10 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   const motor = crearMotor({ ajustes, ...(opciones.motor ?? {}) });
   motorRef = motor;
   // Multidisco: ubicaciones de modelos + disponibilidad por disco (la tabla «recursos» es la de la pantalla Modelos, que es su escritora).
+  const tablaRecursos = tabla<RegistroCatalogo>("recursos");
   const modelosMultidisco: ServicioModelos = crearServicioModelos({
     gestor: crearGestorUbicaciones({ almacen: almacenes.ubicaciones, ...(opciones.ubicaciones ?? {}) }),
-    recursos: tabla<RegistroCatalogo>("recursos"),
+    recursos: tablaRecursos,
     ...(opciones.vigilarUbicaciones ? { vigilante: opciones.vigilarUbicaciones } : {}),
   });
   // ComfyUI lee los archivos: un error de disco en su respuesta se reclasifica como «ubicación desconectada» (ver ejecutores/comfy.ts).
@@ -208,6 +234,18 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   const carpetas = crearServicioCarpetas({
     datos, tabla, sesiones, subidas, trabajos, tiposTrabajo: () => Object.keys(ejecutoresCrudos),
     ...(opciones.carpetasVigiladas ? { opciones: opciones.carpetasVigiladas } : {}),
+  });
+
+  // Buscador de recursos en internet (solo administración; apagado hasta que se activa cada proveedor). `fetch` y la config son inyectables.
+  // El gestor de descargas se pide de forma perezosa (paginas/modelos.ts importa este archivo: evita el ciclo) y solo tras confirmar.
+  let yo: unknown = null;
+  const buscador: Buscador = crearBuscador({
+    fetch: opciones.buscador?.fetch ?? globalThis.fetch,
+    config: crearConfigArchivo(join(datos, "buscador.json")),
+    biblioteca: async () => (await tablaRecursos.list()).map((r) => ({ id: r.id, nombre: r.name ?? r.nombreArchivo ?? r.id, nombreArchivo: r.nombreArchivo ?? null, sha256: r.sha256Calculado ?? r.sha256 ?? null, clase: r.clase ?? null, familiaId: r.familiaId ?? null })),
+    solicitarDescarga: async (pedido, ctx) => adaptarPedidoBuscador((await import("./paginas/modelos.ts")).gestorDescargas(yo as never), pedido, ctx),
+    licencias: async () => null,
+    ...(opciones.buscador?.proveedores ? { proveedores: opciones.buscador.proveedores } : {}),
   });
 
   /**
@@ -271,6 +309,8 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
 
   // `trabajos.detener()` (lo que ya llaman el arranque y las pruebas) apaga también el vigilante de carpetas: nada queda vivo.
   const trabajosConVigilante = { ...trabajos, async detener() { await carpetas.vigilante.detener(); await trabajos.detener(); } };
-  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos: trabajosConVigilante, carpetas, detener: () => trabajosConVigilante.detener(), subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, modelosMultidisco, ubicaciones: modelosMultidisco.gestor, ultimoArranque: () => ultimoArranque };
+  const servicios = { buscador, datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos: trabajosConVigilante, carpetas, detener: () => trabajosConVigilante.detener(), subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, modelosMultidisco, ubicaciones: modelosMultidisco.gestor, ultimoArranque: () => ultimoArranque };
+  yo = servicios;
+  return servicios;
 }
 export type { Almacen, Usuario };

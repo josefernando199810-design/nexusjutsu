@@ -21,7 +21,7 @@ async function entorno() {
   await s.arrancar();
   const server: Server = await crearAplicacion(s, { registro: () => {} }).escuchar(0);
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
-  return { raiz, s, base, async cerrar() { server.close(); await s.trabajos.detener(); await rm(raiz, { recursive: true, force: true }); } };
+  return { raiz, s, base, async cerrar() { server.close(); await s.trabajos.detener(); await rm(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } };
 }
 async function entrar(s: Servicios, nombre: string, rol: "admin" | "guest"): Promise<Sesion> {
   await s.sesiones.crearUsuario({ nombre, rol, contrasena: "contrasena-larga-1" });

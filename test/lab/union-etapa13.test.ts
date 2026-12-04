@@ -15,7 +15,8 @@ const skip = spawnSync("ffmpeg", ["-version"]).status === 0 ? false : "ffmpeg no
 
 const plan = (transicion = "fundido"): EtapaEjecutable[] => [
   { stageId: "fragmentos", dependsOn: [], params: { n: 3 }, numero: 10, intermedios: [{ nombre: "fragmentos.json" }] },
-  { stageId: "union", dependsOn: ["fragmentos"], params: { transicion }, numero: 13, intermedios: [{ nombre: "union.mp4" }] },
+  { stageId: "continuidad", dependsOn: ["fragmentos"], params: {}, numero: 11 },
+  { stageId: "union", dependsOn: ["continuidad"], params: { transicion }, numero: 13, intermedios: [{ nombre: "union.mp4" }] },
   { stageId: "exportacion", dependsOn: ["union"], params: { formato: "mp4" }, numero: 16, intermedios: [{ nombre: "final.mp4" }, { nombre: "informe.json" }] },
 ];
 const fragmentosSinteticos = (): Manejador => async (ctx) => {
@@ -31,7 +32,7 @@ const fragmentosSinteticos = (): Manejador => async (ctx) => {
 test("[real] etapa 13: une los fragmentos de la etapa 10 y la 16 exporta a partir de union.mp4", { skip }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "nx-e13-"));
   try {
-    const manejadores = { ...manejadoresFfmpegGenjutsu({ video: join(dir, "no-se-usa.mp4") }), fragmentos: fragmentosSinteticos() };
+    const manejadores = { ...manejadoresFfmpegGenjutsu({ video: join(dir, "no-se-usa.mp4") }), fragmentos: fragmentosSinteticos(), continuidad: (async () => ({ archivos: [{ nombre: "continuidad.json", datos: "{}" }] })) as Manejador };
     const r = await ejecutarEtapas({ plan: plan(), dir, jobId: "trabajo1", ownerId: "dueno1", manejadores });
     assert.equal(r.estado, "completada", JSON.stringify(r.etapas.map((e) => [e.stageId, e.estado, e.motivo])));
     const u = await medirSalida(nodeExec, join(dir, "union", "union.mp4"));
@@ -59,21 +60,27 @@ test("[real] etapa 13: une los fragmentos de la etapa 10 y la 16 exporta a parti
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
-test("[real] etapa 13: sin fragmentos.json normaliza el único vídeo; sin vídeo falla con motivo claro; sin ffmpeg queda bloqueada", { skip }, async () => {
+test("[real] etapa 13: sin fragmentos (previa = vídeo completo) normaliza el único vídeo; sin vídeo falla con motivo claro; sin ffmpeg queda bloqueada", { skip }, async () => {
   const dir = await mkdtemp(join(tmpdir(), "nx-e13-"));
   try {
     const unico: Manejador = async (ctx) => { execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=160x120:rate=24:duration=1", "-pix_fmt", "yuv420p", await ctx.rutaSalida("m.mp4")]); return { archivos: [{ nombre: "m.mp4" }] }; };
-    const p: EtapaEjecutable[] = [{ stageId: "continuidad", dependsOn: [], params: {}, numero: 11 }, { stageId: "union", dependsOn: ["continuidad"], params: { transicion: "fundido" }, numero: 13 }];
-    const r = await ejecutarEtapas({ plan: p, dir, jobId: "t1", ownerId: "d1", manejadores: { ...manejadoresFfmpegGenjutsu({ video: "x" }), continuidad: unico } });
+    const p: EtapaEjecutable[] = [{ stageId: "sincronia_labial", dependsOn: [], params: {}, numero: 12 }, { stageId: "union", dependsOn: ["sincronia_labial"], params: { transicion: "fundido" }, numero: 13 }];
+    const r = await ejecutarEtapas({ plan: p, dir, jobId: "t1", ownerId: "d1", manejadores: { ...manejadoresFfmpegGenjutsu({ video: "x" }), sincronia_labial: unico } });
     assert.equal(r.estado, "completada");
     assert.equal((await medirSalida(nodeExec, join(dir, "union", "union.mp4"))).fotogramas, 24);
     const vacio = await mkdtemp(join(tmpdir(), "nx-e13-"));
-    const r2 = await ejecutarEtapas({ plan: p, dir: vacio, jobId: "t1", ownerId: "d1", manejadores: { ...manejadoresFfmpegGenjutsu({ video: "x" }), continuidad: async () => ({ archivos: [{ nombre: "c.json", datos: "{}" }] }) } });
+    const r2 = await ejecutarEtapas({ plan: p, dir: vacio, jobId: "t1", ownerId: "d1", manejadores: { ...manejadoresFfmpegGenjutsu({ video: "x" }), sincronia_labial: async () => ({ archivos: [{ nombre: "c.json", datos: "{}" }] }) } });
     assert.equal(r2.estado, "fallida");
     assert.match(r2.motivo!, /ni un vídeo/);
     await rm(vacio, { recursive: true, force: true });
+    // Con «continuidad» como previa hace falta fragmentos.json de la etapa 10: sin él, falla con motivo claro (no se inventa nada).
+    const sinLista = await mkdtemp(join(tmpdir(), "nx-e13-"));
+    const pc: EtapaEjecutable[] = [{ stageId: "continuidad", dependsOn: [], params: {} }, { stageId: "union", dependsOn: ["continuidad"], params: {} }];
+    const r4 = await ejecutarEtapas({ plan: pc, dir: sinLista, jobId: "t1", ownerId: "d1", manejadores: { ...manejadoresFfmpegGenjutsu({ video: "x" }), continuidad: async () => ({ archivos: [{ nombre: "c.json", datos: "{}" }] }) } });
+    assert.equal(r4.estado, "fallida"); assert.match(r4.motivo!, /fragmentos\.json/);
+    await rm(sinLista, { recursive: true, force: true });
     const sinProg = await mkdtemp(join(tmpdir(), "nx-e13-"));
-    const r3 = await ejecutarEtapas({ plan: p, dir: sinProg, jobId: "t1", ownerId: "d1", manejadores: { ...manejadoresFfmpegGenjutsu({ video: "x", ffmpeg: "ffmpeg-que-no-existe" }), continuidad: unico } });
+    const r3 = await ejecutarEtapas({ plan: p, dir: sinProg, jobId: "t1", ownerId: "d1", manejadores: { ...manejadoresFfmpegGenjutsu({ video: "x", ffmpeg: "ffmpeg-que-no-existe" }), sincronia_labial: unico } });
     assert.equal(r3.estado, "bloqueada");
     assert.match(r3.motivo!, /falta el programa/);
     await rm(sinProg, { recursive: true, force: true });

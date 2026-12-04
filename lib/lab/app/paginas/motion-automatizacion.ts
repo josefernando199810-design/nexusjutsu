@@ -192,7 +192,7 @@ async function estadoEditor(c: Ctx, fila: FilaFlujo, f: Flujo) {
   const nodos = estadosEditor(plan, ultimo && !desactualizado ? { estado: ultimo.estado === "completado" && !pasos ? "sin-informe" : ultimo.estado, mensaje: ultimo.mensaje, pasos } : null);
   return {
     version: fila.version ?? 0, nodos, listos: plan.listos, bloqueados: plan.bloqueados,
-    trabajo: ultimo ? { id: ultimo.id, estado: ultimo.estado, titulo: ultimo.titulo, mensaje: ultimo.mensaje, desactualizado } : null,
+    trabajo: ultimo ? { id: ultimo.id, estado: ultimo.estado, mensaje: ultimo.mensaje, desactualizado } : null, // sin título: la pantalla no vuelca textos de trabajos
   };
 }
 

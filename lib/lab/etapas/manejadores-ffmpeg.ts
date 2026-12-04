@@ -1,9 +1,9 @@
 // Manejadores REALES (ffmpeg/ffprobe) de las etapas de GENJUTSU que no necesitan GPU: 1 análisis de escena, 6 audio, 13 unión y 16 exportación.
 // Qué hace: usa lib/lab/video/ffmpeg.ts (probeVideo, localPath) y lib/lab/largos/escenas.ts (detectSceneCuts) con el binario real, con
 // la señal de cancelación del trabajo (execFile con signal). Sin ffmpeg/ffprobe en el PATH la etapa queda BLOQUEADA (no se simula).
-// 13 «unión» (continuidad/union-completa.ts): une los fragmentos de la etapa 10 (`fragmentos/fragmentos.json`: fps, y por fragmento archivo,
+// 13 «unión» (continuidad/union-completa.ts): une los fragmentos de la etapa 10 (`fragmentos/fragmentos.json` cuando la etapa previa es «continuidad»: fps, y por fragmento archivo,
 // usefulFrames, overlapFrames, continuesScene, transicion) con color, audio, fps, resolución y transiciones; si no hay `fragmentos.json`
-// normaliza el único vídeo de su dependencia. Deja `union.mp4` y `union.json` (todo lo medido). La 16 exporta a partir de la 13 (su dependencia
+// normaliza el único vídeo de su dependencia (p. ej. el de sincronía labial, que sustituye a los fragmentos). Deja `union.mp4` y `union.json` (todo lo medido). La 16 exporta a partir de la 13 (su dependencia
 // de vídeo es la etapa previa del plan) y no vuelve a tocar fps ni resolución.
 // No cubre (siguen «bloqueadas» sin motor): 2-5, 7-12, 14, 15 (ComfyUI/GPU/texto). El generador de la etapa 10 (fragmentos.json) necesita el motor.
 // Sin verificar: Windows; vídeos largos (solo clips sintéticos en pruebas).
@@ -81,7 +81,10 @@ export function manejadoresFfmpegGenjutsu(o: OpcionesFfmpegEtapas): Record<strin
     },
     async union(ctx) {
       const [previa] = ctx.etapa.dependsOn;
-      const lista = ctx.archivosDe("fragmentos").find((f) => f.path === "fragmentos/fragmentos.json");
+      // Con «continuidad» como etapa previa (sin vídeo propio) se une la lista de fragmentos de la etapa 10; si la previa ya es un vídeo
+      // completo (p. ej. «sincronia_labial»), ese vídeo sustituye a los fragmentos y solo se normaliza.
+      const lista = previa === "continuidad" ? ctx.archivosDe("fragmentos").find((f) => f.path === "fragmentos/fragmentos.json") : undefined;
+      if (previa === "continuidad" && !lista) throw new Error("La etapa «fragmentos» no dejó fragmentos.json: no hay nada que unir.");
       const porDefecto = (ctx.etapa.params as { transicion?: string } | undefined)?.transicion;
       let fragmentos: FragmentoUnion[];
       let fpsLista: number | undefined;

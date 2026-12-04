@@ -1,6 +1,6 @@
 # docs/REGLAS_AGENTES.md — PROVISIONAL (versión de la nube)
 
-> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo (reglas 17–20 añadidas el 2026-12-04, tras T28–T35)
 > **PROVISIONAL.** El `docs/REGLAS_AGENTES.md` real solo existe en el PC del usuario y no se ha visto. Este archivo
 > reúne las reglas de agentes vigentes en la nube para conciliarlas con el real; no lo sustituye.
 
@@ -41,6 +41,17 @@ Fuentes que reúne: `docs/lab/REGLAS_LAB.md` (reglas 1–15 del laboratorio), `.
 16. **Encargo cerrado:** cada agente recibe una lista cerrada de archivos; si el defecto está fuera, lo describe con
     archivo:línea y no lo toca. El coordinador registra solo los archivos que integra (filtra filas de otros agentes) y
     guarda el trabajo en curso de los agentes en `wip/agentes-en-curso` sin mezclarlo en la rama de trabajo.
+
+17. **Pruebas fuera de la lista** (T29, T35): un agente no modifica pruebas que no estén en su lista, salvo una
+    adaptación justificada que no debilite la comprobación (misma aserción sobre la conducta nueva pedida por el
+    usuario). La declara en su informe con archivo y motivo; nunca borra ni relaja.
+18. **Gestores con red** (T28, T32): exigen consentimiento de administración por cada operación (pedir no es
+    descargar) y solo HTTPS a hosts permitidos, con revalidación de redirecciones; sin secretos en la interfaz; pickle
+    rechazado por defecto.
+19. **Nunca esqueleto humano por defecto** (T29): ave, serpentiforme y «otro» no usan el esqueleto humano de forma
+    implícita; sin mapeo explícito validado van por máscaras y flujo.
+20. **No sustituir un motor en silencio** (T30): si Remotion o FFmpeg no están disponibles, la operación queda «no
+    disponible» o pide decisión al usuario; nunca se cambia de motor sin avisar ni se baja la calidad.
 
 ## Especialidades → skill a cargar
 

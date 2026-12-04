@@ -19,6 +19,6 @@ const app = crearAplicacion(s);
 const server = await app.escuchar(puerto);
 console.log(`Nexusjutsu (laboratorio) en http://127.0.0.1:${puerto} · datos: ${datos}`);
 console.log(`Recuperación al arrancar: ${JSON.stringify(informe)}`);
-const cerrar = async () => { server.close(); await s.trabajos.detener(); process.exit(0); };
+const cerrar = async () => { server.close(); await (s.detener ? s.detener() : s.trabajos.detener()); process.exit(0); };
 process.on("SIGINT", cerrar);
 process.on("SIGTERM", cerrar);

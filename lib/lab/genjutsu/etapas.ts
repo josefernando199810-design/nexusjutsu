@@ -22,6 +22,9 @@ import type { PlanStage } from "../etapas/reanudar.ts";
 import { planearTransferencia } from "./esqueletos.ts";
 import type { ModoTransferencia, TopologiaId } from "./esqueletos.ts";
 import type { Anatomia } from "./personajes.ts";
+import { planDeEtapasPorAnatomia } from "./anatomia/plan-etapas.ts";
+import { ANATOMIAS_SIN_ESQUELETO_HUMANO } from "./anatomia/topologias.ts";
+import type { MapeoExplicito } from "./anatomia/transferencia.ts";
 
 export type Herramienta = "video_con_referencia" | "intercambio_movimiento";
 export const HERRAMIENTAS: readonly Herramienta[] = ["video_con_referencia", "intercambio_movimiento"];
@@ -72,6 +75,8 @@ export interface AsignacionPlan {
   anatomia: Anatomia;
   estilo?: string;
   antropomorfo?: boolean;
+  /** Mapeo explícito humano -> ave/serpentiforme (se valida en el plan). Sin él, esas anatomías usan máscaras + flujo. */
+  mapeo?: MapeoExplicito;
 }
 
 export interface OpcionesGenjutsu {
@@ -130,13 +135,30 @@ export function construirPlanDetallado(herramienta: Herramienta, o: OpcionesGenj
   if (new Set(dest).size !== dest.length) throw new Error("Un destino está asignado a más de un origen: la asignación debe ser 1:1.");
   const topo = o.topologiaOrigen ?? "dwpose133";
   const transferencias: PlanDetallado["transferencias"] = [];
+  const detectores: Array<Record<string, unknown>> = [];
   for (const a of o.asignaciones) {
     if (!a.referencias?.length) throw new Error(`El destino ${a.destinoId} necesita al menos una imagen de referencia.`);
     if (a.antropomorfo && a.anatomia !== "humanoide") throw new Error(`El destino ${a.destinoId} pide un ${a.anatomia} con cuerpo humanoide: no se permiten animales humanoides.`);
-    const r = planearTransferencia(topo, a.anatomia);
-    if (!r.ok) throw new Error(`Destino ${a.destinoId}: ${r.error}`);
-    if (o.transferencia && r.plan.modo !== o.transferencia) throw new Error(`Se pidió transferencia ${o.transferencia}, pero el destino ${a.destinoId} (${a.anatomia}) solo admite la ${r.plan.modo}.`);
-    transferencias.push({ origenId: a.origenId, destinoId: a.destinoId, modo: r.plan.modo });
+    let modo: ModoTransferencia;
+    if (a.mapeo !== undefined) {
+      // Mapeo explícito: solo ave/serpentiforme; se valida y, si no vale, el plan falla (nunca cae al esqueleto humano).
+      if (a.anatomia !== "ave" && a.anatomia !== "serpentiforme") throw new Error(`Destino ${a.destinoId}: el mapeo explícito solo se admite para ave o serpentiforme, no para ${a.anatomia}.`);
+      const idDestino = a.anatomia === "ave" ? "ave22" : "serpiente";
+      if (!a.mapeo || typeof a.mapeo !== "object" || a.mapeo.destino?.id !== idDestino) throw new Error(`Destino ${a.destinoId}: el mapeo no corresponde a la anatomía ${a.anatomia}.`);
+      const pa = planDeEtapasPorAnatomia(a.anatomia, { mapeo: a.mapeo, n: a.mapeo.destino.n, origen: topo === "coco17" || topo === "dwpose133" ? topo : undefined });
+      if (!pa.ok) throw new Error(`Destino ${a.destinoId}: mapeo explícito no válido: ${pa.errores.join(" ")}`);
+      modo = pa.plan.transferencia.modo as ModoTransferencia;
+    } else {
+      const r = planearTransferencia(topo, a.anatomia);
+      if (!r.ok) throw new Error(`Destino ${a.destinoId}: ${r.error}`);
+      modo = r.plan.modo;
+    }
+    if (ANATOMIAS_SIN_ESQUELETO_HUMANO.includes(a.anatomia)) {
+      const pa = planDeEtapasPorAnatomia(a.anatomia, { mapeo: a.mapeo, n: a.mapeo?.destino.n, origen: topo === "coco17" || topo === "dwpose133" ? topo : undefined });
+      if (pa.ok) detectores.push({ origenId: a.origenId, destinoId: a.destinoId, anatomia: a.anatomia, metodo: pa.plan.metodo, topologiaDestino: pa.plan.topologiaDestino, detector: pa.plan.detector, modo: pa.plan.transferencia.modo, mapeo: a.mapeo ?? null });
+    }
+    if (o.transferencia && modo !== o.transferencia) throw new Error(`Se pidió transferencia ${o.transferencia}, pero el destino ${a.destinoId} (${a.anatomia}) solo admite la ${modo}.`);
+    transferencias.push({ origenId: a.origenId, destinoId: a.destinoId, modo });
   }
   transferencias.sort((x, y) => (x.origenId < y.origenId ? -1 : 1));
   const asignaciones = [...o.asignaciones].sort((x, y) => (x.origenId < y.origenId ? -1 : 1)).map((a) => ({ origenId: a.origenId, destinoId: a.destinoId, referencias: [...a.referencias], anatomia: a.anatomia, estilo: a.estilo ?? "", antropomorfo: a.antropomorfo === true }));
@@ -147,7 +169,8 @@ export function construirPlanDetallado(herramienta: Herramienta, o: OpcionesGenj
   const params: Record<string, unknown> = {
     analisis_escena: { videoId: o.videoId, duracionSeg: o.duracionSeg, fps: o.fps, umbralEscena: 0.3 },
     seguimiento_personajes: { maxOclusion: o.maxOclusion ?? 30, personajes: asignaciones.length },
-    extraccion_pose: { topologia: topo },
+    // Anatomías sin esqueleto humano (ave, serpentiforme, otro): detector declarado por destino (sin verificar).
+    extraccion_pose: detectores.length ? { topologia: topo, detectores: detectores.sort((x, y) => (String(x.origenId) < String(y.origenId) ? -1 : 1)) } : { topologia: topo },
     profundidad_camara: { profundidad: true, camara: preservar.camara },
     mascaras: { personajes: asignaciones.length },
     audio: { videoId: o.videoId, audioId: o.audioId ?? "", tieneAudio: o.tieneAudio },

@@ -37,7 +37,7 @@ async function entorno(opciones: Partial<typeof RAPIDO & { ahora: () => number; 
     return (await s.sesiones.obtener(nombre)) ?? s.sesiones.crearUsuario({ nombre, rol, contrasena: "contrasena-larga-1" });
   }
   async function carpeta(nombre = "entrada"): Promise<string> { const d = join(raiz, nombre); await mkdir(d, { recursive: true }); return realpath(d); }
-  return { raiz, datos, vistos, abrir, usuario, carpeta, async cerrar(borrar = true) { for (const s of abiertos) await s.trabajos.detener(); if (borrar) await rm(raiz, { recursive: true, force: true }); } };
+  return { raiz, datos, vistos, abrir, usuario, carpeta, async cerrar(borrar = true) { for (const s of abiertos) await s.trabajos.detener(); if (borrar) await rm(raiz, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }); } };
 }
 const form = (c: Record<string, string | string[]>) => {
   const f = new URLSearchParams({ nombre: "Regla", destino: "trabajo", tipoTrabajo: TIPO, maxMb: "5", maxPorMinuto: "10", activa: "1" });

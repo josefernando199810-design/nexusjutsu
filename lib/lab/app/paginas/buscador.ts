@@ -168,7 +168,7 @@ export function registrar(r: Rutas) {
     const f = await p.formulario();
     if (f.get("confirmar") !== "1") return volver(`/buscar-recursos/confirmar/${encodeURIComponent(p.params.id)}`, "error", "Falta la confirmación explícita.");
     try {
-      const pedido = await b.confirmarSolicitud(p.params.id, { admin: esAdmin(c), aceptaLicencia: f.get("acepto") === "1" });
+      const pedido = await b.confirmarSolicitud(p.params.id, { admin: esAdmin(c), aceptaLicencia: f.get("acepto") === "1", ...(c.v.usuario ? { solicitante: { id: c.v.usuario.id, rol: c.v.usuario.rol } } : {}) });
       return volver("/buscar-recursos", "ok", `Descarga solicitada al gestor de descargas: ${pedido.nombre}.`);
     } catch (e) {
       if (e instanceof ErrorBuscador && e.codigo === "licencia") return volver(`/buscar-recursos/confirmar/${encodeURIComponent(p.params.id)}`, "error", e.message);
