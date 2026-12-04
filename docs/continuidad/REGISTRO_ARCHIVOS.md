@@ -571,6 +571,10 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motion/herramientas/paletas.ts` | Fase 13 (herramientas): paletas de color compartidas por Historias animadas, Publicidad animada y Animación creativa, con utilidades de contraste (WCAG) para elegir un color de texto legible. Integración: módulo puro; la |
 | `lib/lab/motion/herramientas/publicidad.ts` | Fase 13 (herramientas): «Publicidad animada» (capacidad `publicidad-animada`). Qué hace: contrato de entrada validado (producto, oferta, precio, llamada a la acción, logotipo opcional, tarjeta final), plantillas (impacto |
 | `lib/lab/motion/herramientas/texto.ts` | Fase 13 (herramientas): estimación del ancho de texto y ajuste (salto de línea + tamaño) para que ningún texto se salga de la zona segura. Qué hace: `anchoTexto` suma anchos por carácter (tabla en em de DejaVu Sans Bold, |
+| `lib/lab/motion/remotion/adaptador.ts` | Adaptador Remotion: detecta la instalación aislada (`remotion/node_modules`), localiza el Chromium local y renderiza una |
+| `lib/lab/motion/remotion/enrutador.ts` | Enrutador de operaciones ffmpeg ↔ Remotion (decisión del usuario: «Utiliza Remotion y FFmpeg de manera complementaria, |
+| `lib/lab/motion/remotion/index.ts` | Remotion + ffmpeg de forma complementaria: enrutador de operaciones, props validadas y adaptador de render por subproceso. |
+| `lib/lab/motion/remotion/props.ts` | Props de las composiciones Remotion: contrato, validación estricta y construcción desde los proyectos de Motion. |
 | `lib/lab/motion/render.ts` | Fase 13: animación programada con ffmpeg (SIN difusión, sin GPU). Qué hace: por escena, fondo de color o degradado vertical (geq), título con `drawtext` animado (aparición + desplazamiento con expresiones de `t`) y subtí |
 | `lib/lab/motion/subtitulos.ts` | Fase 13: subtítulos SRT y ASS sincronizados con los tiempos de diálogo. Qué hace: formatea tiempos (SRT HH:MM:SS,mmm; ASS H:MM:SS.cc), escapa el texto y genera archivos SRT y ASS. El ASS admite dos estilos animados simpl |
 | `lib/lab/motores/adaptadores/comfyui.ts` | Adaptador de ComfyUI (y de RIFE / FILM / SeedVR2 como pasos de ComfyUI) para la canalización. |
@@ -706,6 +710,16 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `public/relight/toxic_green.webp` | Imagen / recurso gráfico |
 | `README.md` | Documento: Nexusjutsu |
 | `RELEVO.md` | Documento: RELEVO — estado para la próxima sesión |
+| `remotion/package-lock.json` | Datos/configuración JSON |
+| `remotion/package.json` | Datos/configuración JSON |
+| `remotion/README.md` | Remotion en Nexusjutsu (proyecto aislado) |
+| `remotion/src/Fondo.tsx` | Fondo animado común de las composiciones de Remotion |
+| `remotion/src/index.ts` | Punto de entrada de Remotion: registra la raíz de composiciones |
+| `remotion/src/Raiz.tsx` | Dimensiones, fps y duración salen de las props (calculateMetadata): el adaptador las fija según el formato pedido. |
+| `remotion/src/TarjetaPublicitaria.tsx` | Tarjeta publicitaria por capas: marca, producto, oferta, precio (con el anterior tachado) y llamada a la acción. |
+| `remotion/src/tipos.ts` | Props de las composiciones. El adaptador de Nexusjutsu (lib/lab/motion/remotion/props.ts) valida el MISMO contrato |
+| `remotion/src/TituloTipografico.tsx` | Tipografía cinética: cada palabra entra con un resorte, se mantiene y sale con fundido; al compás de `bpm`. |
+| `remotion/tsconfig.json` | Datos/configuración JSON |
 | `scripts/continuidad/comparar-zip.mjs` | Inventario de diferencias entre este repositorio y un proyecto extraído de un ZIP. |
 | `scripts/continuidad/inicio.mjs` | Resumen de arranque de sesión (lo invoca el hook SessionStart de .claude/settings.json). |
 | `scripts/continuidad/registro.mjs` | Registro de archivos de Nexusjutsu: docs/continuidad/REGISTRO_ARCHIVOS.md (una fila por archivo versionado, |
@@ -841,6 +855,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/recursos-reservas.test.ts` | Pruebas SIMULADAS de lib/lab/recursos/reservas.ts (mediciones inventadas; no miden el equipo real). |
 | `test/lab/recursos.test.ts` | Pruebas SIMULADAS de lib/lab/recursos (datos inventados; no miden GPU ni Windows reales). |
 | `test/lab/reintentos-reiniciar.test.ts` | «Reintentar» (continúa desde la última etapa válida) vs «Reiniciar desde cero» (borra el progreso guardado). |
+| `test/lab/remotion-adaptador.test.ts` | Adaptador Remotion: detección, props validadas, argumentos sin shell, progreso, cancelación y tiempo máximo. |
+| `test/lab/remotion-ejecutor.test.ts` | Ejecutor de Motion con el motor elegido: ffmpeg por defecto sin cambios, Remotion bajo petición, sin sustitución silenciosa. |
+| `test/lab/remotion-enrutador.test.ts` | Enrutador ffmpeg ↔ Remotion (puro, sin procesos): cada operación va al motor esperado y, sin Remotion, las operaciones de |
+| `test/lab/remotion-pantalla.test.ts` | Pantalla de Motion: muestra el motor Remotion (disponibilidad y licencia) y acepta el motor en el formulario. |
+| `test/lab/remotion-render-real.test.ts` | Render REAL con Remotion (Chromium local + ffmpeg). Solo se ejecuta si Remotion está instalado y hay navegador; |
 | `test/lab/revision-hallazgos-2.test.ts` | Hallazgos de la revisión independiente corregidos por el coordinador (T15): P4 (límite de renders de Automatización |
 | `test/lab/revision-hallazgos.test.ts` | Correcciones de la revisión independiente (M2, B3, B4, P1, P2, P3). M1 está en cola-motor-liberacion.test.ts. |
 | `test/lab/seguridad-host.test.ts` | Pruebas REALES (servidor HTTP en 127.0.0.1) de la protección contra DNS rebinding de lib/lab/app/servidor.ts (hallazgo X1). |
