@@ -10,12 +10,13 @@
 // lo marca como hecho. Límite de reintentos configurable (por defecto 2); la calidad pedida nunca se baja para aprobar.
 // Si la medición falla, el informe lo dice y el vídeo se entrega igual. Sin rutas internas en el informe (auditoría 2026-12-04).
 // Umbrales: UMBRALES_INICIALES (sin calibrar con vídeos reales de Wan/LTX).
-import { readFile, stat, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { evaluarVideo, type InformeCalidad } from "../../calidad/evaluar.ts";
 import { criteriosDeInforme, decisionDeCalidad, type AccionCalidad, type CriterioCalidad, type DecisionCalidad, type PlanReintento } from "../../calidad/decision.ts";
 import { CONFIG_REINTENTOS_INICIAL, mejorIntento, puntuacionEfectiva, type Intento } from "../../calidad/reintentos.ts";
 import { nodeExec, probeVideo, type Exec } from "../../video/ffmpeg.ts";
+import { abrirArchivoRegular } from "../../importador/rutas.ts";
 import type { ArchivoSalida } from "../nucleo/trabajos.ts";
 
 export const ARCHIVO_INFORME = "informe-calidad.json";
@@ -136,10 +137,13 @@ export function vistaCalidad(texto: string): VistaCalidad | null {
     mejor: mj, intentos: Array.isArray(o.intentos) ? o.intentos.length : 0, limite: num(o.limiteReintentos) };
 }
 
-/** Lee y valida un informe guardado (tamaño acotado). null si falta o no es válido. */
+/** Lee y valida un informe guardado (tamaño acotado, solo archivos regulares: una tubería FIFO no cuelga la lectura). null si falta o no es válido. */
 export async function cargarVistaCalidad(ruta: string): Promise<VistaCalidad | null> {
   try {
-    if ((await stat(ruta)).size > 1_000_000) return null;
-    return vistaCalidad(await readFile(ruta, "utf8"));
+    const fh = await abrirArchivoRegular(ruta);
+    try {
+      if ((await fh.stat()).size > 1_000_000) return null;
+      return vistaCalidad(await fh.readFile("utf8"));
+    } finally { await fh.close().catch(() => undefined); }
   } catch { return null; }
 }

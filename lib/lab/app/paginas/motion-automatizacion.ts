@@ -31,6 +31,16 @@ const HERRAMIENTAS: [HerramientaFlujo, string][] = [["historias", "Historias ani
 const BASE = "/motion-graphics/automatizacion";
 const tabla = (c: Ctx) => crearAlmacenArchivo<FilaFlujo>(join(c.s.datos, "tablas"), "flujos-motion");
 const ahora = () => new Date().toISOString();
+// Cerrojo por dueño (en proceso): encadena las peticiones «Ejecutar flujo» de un mismo usuario.
+const colas = new Map<string, Promise<unknown>>();
+function enSerie<T>(dueno: string, f: () => Promise<T>): Promise<T> {
+  const previa = colas.get(dueno) ?? Promise.resolve();
+  const esta = previa.then(f, f);
+  const fin = esta.then(() => {}, () => {});
+  colas.set(dueno, fin);
+  void fin.then(() => { if (colas.get(dueno) === fin) colas.delete(dueno); });
+  return esta;
+}
 const idNuevo = () => `f-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 function listaNodos(f: Flujo, plan: PlanFlujo): string {
@@ -194,6 +204,10 @@ export function registrarAutomatizacion(r: Rutas) {
   });
   r.post(`${BASE}/flujo/:id/ejecutar`, async (p, c) => {
     const fila = await filaPropia(c, p.params.id); // solo el dueño: lo ajeno = «no encontrado»
+    // Comprobar el límite y encolar bajo un cerrojo por dueño: dos envíos simultáneos no pueden superar el máximo.
+    return enSerie(c.v.usuario!.id, () => ejecutarFlujo(c, fila));
+  });
+  async function ejecutarFlujo(c: Parameters<typeof filaPropia>[0], fila: Awaited<ReturnType<typeof filaPropia>>) {
     const actor = actores(c.v.usuario!).trabajos;
     const activos = (await c.s.trabajos.listar(actor)).filter((t) => t.tipo.startsWith("motion-") && (t.estado === "en-cola" || t.estado === "ejecutando")).length;
     if (activos >= LIMITES.trabajosActivos) return volver(`${BASE}/flujo/${fila.id}`, "error", `Ya tienes ${activos} renders en curso o en cola (máximo ${LIMITES.trabajosActivos}).`);
@@ -203,7 +217,7 @@ export function registrarAutomatizacion(r: Rutas) {
       await c.s.trabajos.encolar(actor, { tipo: TIPO_FLUJO, titulo: `Flujo: ${f.nombre}`.slice(0, 120), parametros: { flujoId: fila.id } });
     } catch (x) { return volver(`${BASE}/flujo/${fila.id}`, "error", (x as Error).message); }
     return volver("/motion-graphics", "ok", "Flujo en cola. Sigue su progreso en «Mis renders».");
-  });
+  }
   r.post(`${BASE}/flujo/:id/duplicar`, async (p, c) => {
     const fila = await filaPropia(c, p.params.id);
     if ((await propios(c)).length >= MAX_FLUJOS_POR_USUARIO) return vistaPrincipal(c, `<div class="nx-flash nx-flash--error" role="alert">Ya tienes ${MAX_FLUJOS_POR_USUARIO} flujos guardados; borra alguno.</div>`, {}, 429);

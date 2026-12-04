@@ -4,8 +4,7 @@
 // aún no se escribe en disco desde la app, así que normalmente no existe y el borrado no hace nada). Los de otros usuarios no se tocan.
 // Sus renders (trabajos «motion-*» y salidas) ya los borra/reasigna eliminarUsuario con el resto de trabajos.
 // Idempotente. Los flujos son personales: se borran siempre, también al «reasignar» lo privado (como las conversaciones).
-// Quién lo llama: la pantalla de usuarios (paginas/sistema.ts) tras `Servicios.eliminarUsuario`; lo correcto a largo plazo es llamarlo
-// desde dentro de `eliminarUsuario` (servicios.ts), que en esta tarea no se podía tocar (ver ficha).
+// Quién lo llama: `Servicios.eliminarUsuario` (servicios.ts), dentro de la baja completa del usuario (devuelve `flujosMotion`).
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tablaFlujos } from "./motion-flujo.ts";

@@ -14,7 +14,7 @@
 // Escribe `estado-etapas.json` y `manifiesto.json` (sha256 por intermedio; reanuda sin repetir lo íntegro). Lo llama ejecutores/video.ts
 // (con continuarIndependientes) tras el render de la plantilla; `vistaEstadoEtapas` resume estado-etapas.json para la tarjeta de la cola.
 // Sin verificar: motores con GPU (requiere el PC).
-import { readFile, stat } from "node:fs/promises";
+import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { clavesDePlan, construirPlanDetallado, type AsignacionPlan, type Herramienta, type OpcionesGenjutsu } from "../../genjutsu/etapas.ts";
 import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
@@ -22,6 +22,7 @@ import { escribirAtomico } from "../nucleo/almacen.ts";
 import type { ArchivoSalida, TrabajoFila } from "../nucleo/trabajos.ts";
 import { ejecutarEtapas, ESTADO_ETAPAS_FILE, type Manejador, type ResultadoEtapas } from "../../etapas/ejecutar.ts";
 import { MANIFEST_FILE } from "../../etapas/manifiesto.ts";
+import { abrirArchivoRegular } from "../../importador/rutas.ts";
 import { manejadoresFfmpegGenjutsu, type OpcionesFfmpegEtapas } from "../../etapas/manejadores-ffmpeg.ts";
 
 /** Máximo de identidades por plan (la petición viene del usuario: no se confía en su tamaño). */
@@ -123,9 +124,50 @@ export async function ejecutarEtapasGenjutsu(
   return { estado: resultado.estado, resultado, salidas };
 }
 
-// ---------- vista para la cola (lectura defensiva de estado-etapas.json) ----------
-export type VistaEtapas = { total: number; completadas: number; reutilizadas: number; bloqueadas: number; fallidas: number; sinEjecutar: number; motivoBloqueo: string | null };
+// ---------- error al ejecutar las etapas (informativo: no tumba el trabajo) ----------
 const quitarRutas = (t: string) => t.replace(/(^|[\s("'«])(?:[A-Za-z]:[\\/]|\/)[^\s"'»)]+/g, "$1…");
+/** Mensaje de un error sin rutas absolutas y acotado (va a archivos que descarga el usuario). */
+export function mensajeSinRutas(e: unknown): string {
+  const m = e instanceof Error && e.message ? e.message : typeof e === "string" && e ? e : "error desconocido";
+  return quitarRutas(m).slice(0, 300);
+}
+/** Lee un JSON pequeño (≤1 MB) de la carpeta del trabajo solo si es un archivo regular (una tubería no cuelga la lectura). */
+async function leerJsonRegular(ruta: string): Promise<unknown> {
+  const fh = await abrirArchivoRegular(ruta);
+  try {
+    if ((await fh.stat()).size > 1_000_000) return null;
+    return JSON.parse(await fh.readFile("utf8"));
+  } finally { await fh.close().catch(() => undefined); }
+}
+/**
+ * Deja constancia de que las etapas no pudieron ejecutarse (p. ej. manifiesto dañado): `errorEtapas` en etapas.json y un
+ * `estado-etapas.json` mínimo con `{ error }` (conserva las etapas ya anotadas si el archivo era válido). Nunca lanza ni cambia el
+ * resultado del trabajo; devuelve los resúmenes actualizados de los archivos escritos.
+ */
+export async function registrarErrorEtapas(dir: string, t: Pick<TrabajoFila, "id">, e: unknown): Promise<ArchivoSalida[]> {
+  const error = mensajeSinRutas(e);
+  const salidas: ArchivoSalida[] = [];
+  const escribir = async (nombre: string, contenido: Record<string, unknown>) => {
+    const ruta = join(dir, nombre);
+    await escribirAtomico(ruta, JSON.stringify(contenido, null, 1));
+    salidas.push({ nombre, mime: "application/json", bytes: (await stat(ruta)).size });
+  };
+  try {
+    const plan = await leerJsonRegular(join(dir, "etapas.json")).catch(() => null);
+    if (esObj(plan)) await escribir("etapas.json", { ...plan, errorEtapas: error });
+  } catch { /* informativo */ }
+  try {
+    const previo = await leerJsonRegular(join(dir, ESTADO_ETAPAS_FILE)).catch(() => null);
+    const etapas = esObj(previo) && Array.isArray(previo.etapas) ? previo.etapas : [];
+    await escribir(ESTADO_ETAPAS_FILE, { trabajo: t.id, actualizado: new Date().toISOString(), etapas, error });
+  } catch { /* informativo */ }
+  return salidas;
+}
+
+// ---------- vista para la cola (lectura defensiva de estado-etapas.json) ----------
+export type VistaEtapas = { total: number; completadas: number; reutilizadas: number; bloqueadas: number; fallidas: number; sinEjecutar: number; motivoBloqueo: string | null;
+  /** Si las etapas no pudieron ejecutarse: «Las etapas no se pudieron ejecutar: …» (sin rutas). */
+  error?: string | null };
 /** Resume el texto de estado-etapas.json (acotado; sin rutas internas); null si no es un estado válido. */
 export function vistaEstadoEtapas(texto: string): VistaEtapas | null {
   let o: unknown;
@@ -135,13 +177,15 @@ export function vistaEstadoEtapas(texto: string): VistaEtapas | null {
   const cuenta = (e: string) => etapas.filter((x) => x.estado === e).length;
   const primera = etapas.find((x) => x.estado === "bloqueada" && typeof x.motivo === "string");
   const titulo = primera && typeof primera.titulo === "string" ? `${primera.titulo}: ` : "";
+  const error = typeof o.error === "string" && o.error ? `Las etapas no se pudieron ejecutar: ${mensajeSinRutas(o.error)}` : null;
   return {
     total: etapas.length, completadas: cuenta("completada"), reutilizadas: etapas.filter((x) => x.estado === "completada" && x.reutilizada === true).length,
     bloqueadas: cuenta("bloqueada"), fallidas: cuenta("fallida"), sinEjecutar: etapas.length - cuenta("completada") - cuenta("bloqueada") - cuenta("fallida"),
-    motivoBloqueo: primera ? quitarRutas(`${titulo}${primera.motivo}`.slice(0, 300)) : null,
+    // Con error, el texto va también en motivoBloqueo: la tarjeta de la cola (paginas/cola.ts) hoy solo pinta ese campo.
+    motivoBloqueo: error ?? (primera ? quitarRutas(`${titulo}${primera.motivo}`.slice(0, 300)) : null), error,
   };
 }
-/** Lee estado-etapas.json (≤1 MB). null si falta o no es válido. */
+/** Lee estado-etapas.json (≤1 MB) solo si es un archivo regular. null si falta o no es válido. */
 export async function cargarVistaEtapas(ruta: string): Promise<VistaEtapas | null> {
-  try { if ((await stat(ruta)).size > 1_000_000) return null; return vistaEstadoEtapas(await readFile(ruta, "utf8")); } catch { return null; }
+  try { const j = await leerJsonRegular(ruta); return j === null ? null : vistaEstadoEtapas(JSON.stringify(j)); } catch { return null; }
 }

@@ -347,3 +347,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente (servidor HTTP, disco, Chromium) · verificado mediante simulación (Ollama/OpenAI falsos) · pendiente (Ollama real).
 - **Commit:** ver `git log --grep "Pantalla del asistente"`.
 - **Siguiente tarea exacta:** integrar T15 (correcciones de la revisión, en curso); después P4 y P5 de T14 en `paginas/motion-automatizacion.ts` y `asistente/funciones.ts`.
+
+### T15 · 2026-12-04 · Corrección de los hallazgos de la revisión independiente (T14)
+- **Objetivo:** corregir M1, M2, B1, B3, B4, P1–P6 de T14 con pruebas que fallen sin la corrección.
+- **Archivos creados:** `test/lab/cola-motor-liberacion.test.ts` (3), `test/lab/revision-hallazgos.test.ts` (9), `test/lab/revision-hallazgos-2.test.ts` (2). **Archivos modificados:** `lib/lab/app/servicios.ts`, `lib/lab/app/ejecutores/{video,genjutsu-etapas,calidad,comfy,motion-limpieza}.ts`, `lib/lab/etapas/{ejecutar,manifiesto}.ts`, `lib/lab/app/paginas/{cola,motion-automatizacion}.ts`, `lib/lab/asistente/funciones.ts`, `test/lab/app-navegador.test.ts` (solo P6), `docs/lab/arquitectura/CONEXIONES.md`.
+- **Funciones y responsabilidades:** M1 `MOTOR_POR_TIPO`/`motorPorDefecto`/opción `motorDe`; M2 `registrarErrorEtapas`/`mensajeSinRutas`, `VistaEtapas.error` (tarjeta con `data-etapas="error"` y el mensaje aparte, no como «etapa bloqueada»); B1 cabeceras; B3 `MAX_AVISOS_RECURSOS` = 50; B4 `objectInfo` con señal y `AbortSignal.any`; P1 `hashFile` por streaming; P2 vistas con `abrirArchivoRegular`; P3 `liberarComfy` (loopback, `redirect: "error"`; `lib/engine/` intacto); P4 cerrojo por dueño `enSerie` en «Ejecutar flujo»; P5 `ID_SEGURO` sin «..» ni «letra:» inicial (admite «16:9»); P6 copia local de `PANTALLAS`.
+- **Conexiones entre módulos:** cola → `motorDe` → árbitro → `liberarComfy`; `ejecutarPlantilla` → `registrarErrorEtapas` → `cargarVistaEtapas` → tarjeta; `manifiesto.hashFile` → `modelos/hash.ts` → `importador/rutas.ts` (dependencia interna nueva).
+- **Dependencias:** ninguna externa nueva.
+- **Decisiones técnicas:** tabla tipo→motor explícita y exportada; `lib/engine/` (app original) no se toca; P5: prohibir todo «:» rompía el aspecto «16:9» (lo detectó la batería completa), así que solo se prohíbe «letra:» al principio.
+- **Errores encontrados:** la primera versión de P5 rompía `prompts-asistente-pantalla` (aspecto «16:9»); `motion-flujo-ejecutor` y `app-motion` fallaron una vez por tiempo bajo carga y pasan solas y en la repetición. **Soluciones aplicadas:** regla P5 ajustada con prueba de «16:9»; sin cambios en las pruebas lentas.
+- **Pruebas:** coordinador: `test/lab` → 971/971; `npm test` → 388/388 (incluye `tsc`). P4 comprobada sin el cerrojo: falla (`activos=14 > máximo 8`); con él pasa.
+- **Limitaciones:** sin ComfyUI real, GPU ni LightX2V; dos pruebas REAL con ffmpeg pueden agotar el tiempo bajo carga alta; el cerrojo de P4 es por proceso (suficiente: un solo servidor del laboratorio).
+- **Estado real:** verificado mediante simulación (más ffmpeg, disco y FIFO reales).
+- **Commit:** ver `git log --grep "hallazgos de la revisión"`.
+- **Siguiente tarea exacta:** cierre de la fase de la nube: actualizar `docs/continuidad/RELEVO.md` (estado global) y `docs/lab/PLAN_MAESTRO_NUBE.md` con el resumen T6–T16 y la lista exacta de validaciones que solo pueden hacerse en el PC (GPU, ComfyUI, LightX2V, Ollama, D:\, Windows); después, lo que indique el usuario.

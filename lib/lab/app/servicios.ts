@@ -20,6 +20,7 @@ import { limpiarMotionDeUsuario } from "./ejecutores/motion-limpieza.ts";
 import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
 import type { ContextoEjecutores } from "./ejecutores/index.ts";
 import { crearBuscarPlantilla } from "./ejecutores/plantillas.ts";
+import { liberarComfy } from "./ejecutores/comfy.ts";
 
 export type AjustesFila = Ajustes & { id: string; perfil: "automatico" | "economico" | "equilibrado" | "maxima-calidad-segura"; carpetaModelos: string | null; actualizadoEn: string };
 export const AJUSTES_POR_DEFECTO: Omit<AjustesFila, "id" | "actualizadoEn"> = {
@@ -42,6 +43,17 @@ const CLAVE_ARBITRO = Symbol.for("nexusjutsu.arbitro");
 // Libera ComfyUI cuando el pesado anterior fue de ComfyUI y el siguiente es de OTRO motor (si repite ComfyUI se reutilizan sus
 // modelos; tras un OOM la recuperación ya libera por su cuenta).
 // Antes de CUALQUIER pesado se descarga además el asistente local (Ollama, keep_alive 0) si hay gancho; su fallo nunca tumba la cola.
+/**
+ * Motor que usa cada tipo de trabajo PESADO (para el árbitro y el gancho «antes de pesado»). Hoy todos los ejecutores pesados
+ * (crear-imagen, editar-imagen-ia, crear-video, editar-video-ia, genjutsu) van por ComfyUI. Al añadir un ejecutor de otro motor
+ * (p. ej. LightX2V) basta con añadir aquí su tipo → «lightx2v»; lo no listado cae a «comfyui» si es pesado y a «local» si es ligero.
+ */
+export const MOTOR_POR_TIPO: Readonly<Record<string, string>> = {
+  "crear-imagen": "comfyui", "editar-imagen-ia": "comfyui", "crear-video": "comfyui", "editar-video-ia": "comfyui", genjutsu: "comfyui",
+};
+export const motorPorDefecto = (tipo: string): string => MOTOR_POR_TIPO[tipo] ?? (clasificarTipo(tipo).clase === "pesado" ? "comfyui" : "local");
+/** Cuántos avisos de recursos se conservan (los más recientes). */
+export const MAX_AVISOS_RECURSOS = 50;
 const crearArbitro = (liberar: () => Promise<void>, liberarAsistente?: () => Promise<unknown>) => new Arbitro({ ahora: Date.now, antesDeConcederPesado: async (ctx) => {
   if (liberarAsistente) { try { await liberarAsistente(); } catch { /* el asistente no es imprescindible */ } }
   if (ctx.motorAnterior === "comfyui" && ctx.solicitud.motor !== "comfyui") await liberar();
@@ -60,8 +72,10 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   /** Árbitro entre motores. Por defecto uno propio de estos servicios; «global» usa/crea el único del proceso (globalThis, para
    *  compartirlo con lib/queue/scheduler.ts, INTEGRACION_CODEX §2.3); una instancia se inyecta tal cual; `false` lo desactiva. */
   arbitro?: Arbitro | "global" | false;
-  /** Gancho «antes de pesado»: libera la memoria del motor anterior. Por defecto, POST /free de ComfyUI (lib/engine/free.ts). */
+  /** Gancho «antes de pesado»: libera la memoria del motor anterior. Por defecto, POST /free de ComfyUI con `liberarComfy` (ejecutores/comfy.ts: solo local y sin seguir redirecciones). */
   liberarMotor?: (comfyUrl: string) => Promise<unknown>;
+  /** Motor de cada tipo de trabajo (por defecto `motorPorDefecto`, tabla `MOTOR_POR_TIPO`); alimenta al árbitro de la cola. */
+  motorDe?: (tipo: string) => string;
   /** Gancho «antes de pesado» del asistente local: por defecto descarga Ollama (keep_alive 0) si el chat local es Ollama. */
   liberarAsistente?: () => Promise<unknown>;
   /** Medición de memoria para la recuperación tras OOM (por defecto la del guardián de recursos). */
@@ -127,16 +141,18 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   const buscarPlantilla = crearBuscarPlantilla(workflows as never, async (id) => (await sesiones.obtener(id))?.rol === "admin");
   const subidas = crearSubidas({ almacen: almacenes.subidas, dir: join(datos, "subidas") });
   const guardian = opciones.recursos === false ? null : (opciones.recursos ?? crearGuardianRecursos({ dirTemporal: datos, dirSalida: join(datos, "salidas") }));
-  // Liberación entre motores pesados: reutiliza lib/engine/free.ts (POST /free) cargado bajo demanda; si no existe o falla,
-  // no hace nada y lo deja registrado en `avisosRecursos` (el árbitro además captura cualquier excepción del gancho).
+  // Liberación entre motores pesados: por defecto `liberarComfy` (POST /free, solo loopback y sin seguir redirecciones; NO lib/engine/free.ts,
+  // que sí las sigue). Si falla o ComfyUI no confirma, no hace nada más y lo deja en `avisosRecursos` (últimos MAX_AVISOS_RECURSOS; el
+  // árbitro además captura cualquier excepción del gancho).
   const avisosRecursos: string[] = [];
+  const avisarRecursos = (m: string) => { avisosRecursos.push(m); if (avisosRecursos.length > MAX_AVISOS_RECURSOS) avisosRecursos.splice(0, avisosRecursos.length - MAX_AVISOS_RECURSOS); };
   const liberarMotor = async () => {
     const url = (await ajustes()).comfyUrl;
     try {
-      const f = opciones.liberarMotor ?? (async (u: string) => (await import("../../engine/free.ts")).freeMemory(u));
+      const f = opciones.liberarMotor ?? ((u: string) => liberarComfy(u));
       const ok = await f(url);
-      if (ok === false) avisosRecursos.push("ComfyUI no confirmó la liberación de memoria (no responde o no hay motor); se continúa.");
-    } catch (e) { avisosRecursos.push(`No se pudo liberar la memoria del motor (${(e as Error)?.message ?? e}); se continúa.`); }
+      if (ok === false) avisarRecursos("ComfyUI no confirmó la liberación de memoria (no responde o no hay motor); se continúa.");
+    } catch (e) { avisarRecursos(`No se pudo liberar la memoria del motor (${(e as Error)?.message ?? e}); se continúa.`); }
   };
   const liberarAsistente = opciones.liberarAsistente ?? (async () => {
     const a = await ajustes();
@@ -148,7 +164,7 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     almacen: almacenes.trabajos,
     ...(guardian ? { recursos: guardian } : {}),
     ...(arbitro ? {
-      arbitro, clasificar: (tipo: string) => clasificarTipo(tipo),
+      arbitro, clasificar: (tipo: string) => clasificarTipo(tipo), motorDe: opciones.motorDe ?? motorPorDefecto,
       ...(medir ? { recuperacion: { perfil: async () => (await ajustes()).perfil, medir, liberarMotor, ...(opciones.esperar ? { esperar: opciones.esperar } : {}),
         // Punto de progreso antes de liberar/reintentar tras un OOM: junto al manifiesto de etapas del trabajo (etapas/ejecutar.ts).
         guardarProgreso: async (p: import("../recursos/recuperacion.ts").PuntoProgreso) => {

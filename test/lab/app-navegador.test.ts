@@ -155,7 +155,8 @@ test("aplicación de laboratorio en Chromium: todas las pantallas en computadora
     const idFlujo = "f-revision-visual";
     await tablaFlujos(datos).insert({ id: idFlujo, ownerId: admin.id, nombre: "Flujo de revisión visual", actualizadoEn: new Date().toISOString(),
       json: guardarFlujo(proponerFlujo({ descripcion: "Un cuento de noche sobre un zorro, vertical, con voz narrada y títulos para redes.", herramienta: "historias", id: idFlujo, creadoEn: new Date().toISOString() }).flujo) });
-    PANTALLAS.push({ ruta: `/motion-graphics/automatizacion/flujo/${idFlujo}`, nombre: "motion-flujo", soloAdmin: true });
+    const pantallas = [...PANTALLAS]; // copia local: la lista exportada no se muta
+    pantallas.push({ ruta: `/motion-graphics/automatizacion/flujo/${idFlujo}`, nombre: "motion-flujo", soloAdmin: true });
     const sembrar = async (id: string, extra: Record<string, unknown>, archivos: Record<string, unknown> = {}) => {
       const dir = join(datos, "salidas", admin.id, id);
       await mkdir(dir, { recursive: true });
@@ -181,7 +182,7 @@ test("aplicación de laboratorio en Chromium: todas las pantallas en computadora
         const errores: string[] = [];
         p.on("console", (m: any) => { if (m.type() === "error") errores.push(`${m.text()} ${m.location()?.url ?? ""}`); });
         p.on("pageerror", (e: any) => errores.push(String(e)));
-        for (const pantalla of PANTALLAS) {
+        for (const pantalla of pantallas) {
           const resp = await p.goto(base + pantalla.ruta);
           const estado = resp?.status();
           if (pantalla.soloAdmin && quien === "invitada") { assert.equal(estado, 404, `${pantalla.ruta} debe ser 404 para invitados`); continue; }
@@ -200,7 +201,7 @@ test("aplicación de laboratorio en Chromium: todas las pantallas en computadora
           if (capturas && quien === "admin") await p.screenshot({ path: join(capturas, `menu-movil-${v.ancho}.jpg`), quality: 72 });
         }
         // Las rutas solo de administración visitadas a propósito como invitada dan 404 (esperado), no es un fallo de la página.
-        const esperado = (e: string) => quien === "invitada" && /status of 404/.test(e) && PANTALLAS.some((x) => x.soloAdmin && e.includes(x.ruta));
+        const esperado = (e: string) => quien === "invitada" && /status of 404/.test(e) && pantallas.some((x) => x.soloAdmin && e.includes(x.ruta));
         for (const e of errores) if (!esperado(e)) todos.push(`[${quien} ${v.ancho}] consola: ${e}`);
         await p.close();
       }

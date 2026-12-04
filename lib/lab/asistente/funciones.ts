@@ -56,7 +56,9 @@ export type PropuestaParametros<T> =
   | { aplicable: false; errores: string[]; texto: string; noConfiable: true };
 
 const TEXTO_LIBRE = ["prompt", "negativo", "escenas"];
-const ID_SEGURO = /^[\p{L}\p{N}_ .:@-]{1,128}$/u;
+// Sin «..» (subir de carpeta) ni «letra:» al principio (unidad de Windows, «C:foo»): un identificador nunca debe poder leerse
+// como ruta. «:» se admite en medio porque hay valores legítimos como el aspecto «16:9».
+const ID_SEGURO = /^(?!.*\.\.)(?![\p{L}]:)[\p{L}\p{N}_ .:@-]{1,128}$/u;
 const CLAVES_PROHIBIDAS = ["__proto__", "constructor", "prototype"];
 
 function extraerJson(t: string): unknown {

@@ -70,8 +70,9 @@ function tarjetaCalidad(q: VistaCalidad): string {
 const ARCHIVO_ETAPAS = "estado-etapas.json";
 /** Resumen de las etapas de GENJUTSU (solo para su dueño; sin rutas internas: la vista ya viene acotada). Las bloqueadas NO son un fallo del trabajo. */
 function tarjetaEtapas(q: VistaEtapas): string {
-  const motivo = q.motivoBloqueo ? `<p class="nx-pequeno">Primera etapa bloqueada: ${esc(q.motivoBloqueo)}</p>` : "";
-  return `<div class="cola-etapas nx-pendiente" role="status" data-etapas="${q.bloqueadas ? "bloqueadas" : q.fallidas ? "fallidas" : "completas"}"><strong>Etapas de GENJUTSU: ${q.completadas} completada(s), ${q.bloqueadas} bloqueada(s)${q.fallidas ? `, ${q.fallidas} fallida(s)` : ""}${q.sinEjecutar ? `, ${q.sinEjecutar} sin ejecutar` : ""} de ${q.total}.</strong> El vídeo ya está generado con tu flujo de ComfyUI; estas etapas son información adicional y las bloqueadas necesitan un motor que aún no está disponible (no se simulan).${motivo}</div>`;
+  // Un error de las etapas (manifiesto dañado, disco…) se muestra aparte: no es una «etapa bloqueada».
+  const motivo = q.error ? `<p class="nx-pequeno">${esc(q.error)}</p>` : q.motivoBloqueo ? `<p class="nx-pequeno">Primera etapa bloqueada: ${esc(q.motivoBloqueo)}</p>` : "";
+  return `<div class="cola-etapas nx-pendiente" role="status" data-etapas="${q.error ? "error" : q.bloqueadas ? "bloqueadas" : q.fallidas ? "fallidas" : "completas"}"><strong>Etapas de GENJUTSU: ${q.completadas} completada(s), ${q.bloqueadas} bloqueada(s)${q.fallidas ? `, ${q.fallidas} fallida(s)` : ""}${q.sinEjecutar ? `, ${q.sinEjecutar} sin ejecutar` : ""} de ${q.total}.</strong> El vídeo ya está generado con tu flujo de ComfyUI; estas etapas son información adicional y las bloqueadas necesitan un motor que aún no está disponible (no se simulan).${motivo}</div>`;
 }
 
 function filaTrabajo(t: TrabajoFila, extra: { v: Parameters<typeof botonAccion>[0]; mostrarDueno: string | null; calidad?: VistaCalidad | null; etapas?: VistaEtapas | null }): string {
