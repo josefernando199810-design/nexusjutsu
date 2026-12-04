@@ -64,6 +64,19 @@ export class Arbitro {
     return { pesadosActivos: cuenta("pesado") + this.preparando, ligerosActivos: cuenta("ligero"), enCola: this.cola.length, motorAnterior: this.motorAnterior };
   }
 
+  // ¿Una solicitud de esta clase tendría que esperar AHORA? Devuelve el motivo en español (para mostrarlo como «Esperando: …») o
+  // null si se serviría de inmediato. Solo informa: no reserva nada ni cambia el orden.
+  motivoEspera(clase: ClaseTrabajo): string | null {
+    if (this.expirar() > 0) this.bombear();
+    const activas = [...this.activas.values()].filter((a) => a.concesion.clase === clase);
+    const de = (a: Activa) => `«${a.concesion.motor}»${a.concesion.trabajoId ? ` (trabajo ${a.concesion.trabajoId})` : ""}`;
+    if (clase === "pesado") {
+      if (this.pesadosOcupados() < this.opts.maxPesados) return this.cola.some((e) => e.solicitud.clase === "pesado") ? "hay otros trabajos pesados esperando turno antes" : null;
+      return activas.length ? `otro trabajo pesado usa la GPU ahora: ${activas.map(de).join(", ")}` : "se está liberando la memoria del motor anterior";
+    }
+    return this.ligerosOcupados() >= this.opts.maxLigeros ? `ya hay ${this.opts.maxLigeros} trabajos ligeros en marcha` : null;
+  }
+
   adquirir(solicitud: SolicitudConcesion, signal?: AbortSignal): Promise<Concesion> {
     if (signal?.aborted) return Promise.reject(abortError(signal));
     return new Promise<Concesion>((resolve, reject) => {

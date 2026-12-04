@@ -28,6 +28,14 @@ export const NECESIDADES_POR_TIPO: Record<string, NecesidadTipo> = {
 };
 const LIGERO: NecesidadTipo = { clase: "ligero", discoTemporalMB: 1024 };
 
+/**
+ * Clase y necesidades de un tipo de trabajo (misma fuente que la admisión): lo no listado es «ligero». Las cifras de
+ * NECESIDADES_POR_TIPO son ESTIMADAS (ver arriba); el árbitro solo usa la clase, la recuperación tras OOM usa `needs`.
+ */
+export function clasificarTipo(tipo: string, necesidades: Record<string, NecesidadTipo> = NECESIDADES_POR_TIPO): NecesidadTipo {
+  return necesidades[tipo] ?? LIGERO;
+}
+
 export const runnerNodo: Runner = (cmd, args) =>
   new Promise((res, rej) => execFile(cmd, args, { timeout: 10_000, windowsHide: true, maxBuffer: 1 << 20 }, (e, out) => (e ? rej(e) : res(String(out)))));
 
