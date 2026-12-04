@@ -161,12 +161,16 @@ test("REAL: reinicio a mitad — un trabajo «ejecutando» al caer se reanuda y 
   await pedir(e, u, "/motion-graphics/creativa/renderizar", { cuerpo: { ...FORM_CREATIVA, calidad: "final", formato: "9:16", duracion: "60", fps: "30", frase: "uno dos tres cuatro cinco seis" } });
   const id = (await ultimo(e, "motion-creativa")).id;
   await esperar(e, id, ["ejecutando"]);
-  // Foto del disco en el instante de la caída (como un kill -9): detener() cancelaría limpiamente y eso no es una caída.
+  // Caída (como un kill -9): detener() no marca nada como cancelado, el trabajo queda «ejecutando» en disco.
   const tabla = join(dir, "tablas", "trabajos.json");
+  await e.cerrar();
+  // Causa de la inestabilidad: el ejecutor escribe el progreso sin esperar (`void actualizar(...)`) y detener() no espera esas
+  // escrituras; bajo carga una escritura atrasada de la instancia vieja aterrizaba DESPUÉS de reescribir la tabla aquí,
+  // restauraba el render de 60 s a 1080p y la reanudación tardaba más que el límite. Una escritura awaited por la misma cola
+  // serializada garantiza que todas las anteriores ya están en disco antes de leer y modificar la tabla.
+  await e.s.almacenes.trabajos.update(id, {});
   const caido = await readFile(tabla, "utf8");
   assert.match(caido, /"ejecutando"/);
-  await e.cerrar();
-  await writeFile(tabla, caido);
   // Se vuelve a pedir un render corto para que la reanudación sea rápida: se cambia el trabajo caído por parámetros cortos.
   const filas = JSON.parse(caido) as unknown;
   const lista = (Array.isArray(filas) ? filas : (filas as { filas?: unknown[] }).filas ?? []) as { id: string; parametros: { entrada: { duracionSec?: number }; calidad: string } }[];
