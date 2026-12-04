@@ -1,0 +1,48 @@
+{
+  "id": "texto-imagen-sdxl",
+  "funcion": "texto-imagen",
+  "titulo": "Texto a imagen · SDXL (checkpoint, 1024 px)",
+  "motor": "comfyui",
+  "aplicaA": {
+    "clases": [
+      "checkpoint"
+    ],
+    "familias": [
+      "sdxl",
+      "sdxl-pony",
+      "sdxl-illustrious"
+    ]
+  },
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 900000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 6,
+      "ancho": 768,
+      "alto": 768,
+      "pasos": 4
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 3,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 6,
+      "ancho": 1024,
+      "alto": 1024,
+      "pasos": 25
+    }
+  },
+  "notas": "Mismo grafo que «texto-imagen-checkpoint» con la resolución propia de SDXL (el caso genérico usa 512 px). Workflow generado por lib/lab/auditoria-modelos/generar-casos.ts (<id>.api.json)."
+}

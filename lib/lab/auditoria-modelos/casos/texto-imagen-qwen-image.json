@@ -1,0 +1,50 @@
+{
+  "id": "texto-imagen-qwen-image",
+  "funcion": "texto-imagen",
+  "titulo": "Texto a imagen · Qwen-Image",
+  "motor": "comfyui",
+  "aplicaA": {
+    "clases": [
+      "modelo-imagen"
+    ],
+    "familias": [
+      "qwen-image"
+    ]
+  },
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 900000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 4,
+      "enc1": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "vae": "qwen_image_vae.safetensors",
+      "ancho": 512,
+      "alto": 512,
+      "pasos": 4
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 3,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 4,
+      "enc1": "qwen_2.5_vl_7b_fp8_scaled.safetensors",
+      "vae": "qwen_image_vae.safetensors",
+      "ancho": 1024,
+      "alto": 1024,
+      "pasos": 20
+    }
+  },
+  "notas": "Los nombres de text encoder y VAE (parámetros enc1/enc2/vae) son los de los blueprints de ComfyUI: confírmalos con los archivos instalados y edítalos en el caso si difieren. Workflow generado por lib/lab/auditoria-modelos/generar-casos.ts (<id>.api.json)."
+}

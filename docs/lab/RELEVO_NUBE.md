@@ -910,3 +910,47 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Requiere el PC:** Ollama real (`keep_alive:0`, `/api/embed` con bge-m3), whisper-cli con y sin GPU, VRAM real de los 4 motores.
 - **Bloqueado:** los nombres de los binarios de whisper.cpp para Windows (no se pudo acceder a sus releases).
 - **Commit:** ver `git log --grep "T55"`.
+
+### T56 · 2026-12-04 · GENJUTSU Control completo: las 16 etapas con manejador, plantillas ComfyUI verificadas y etapa 10 conectada en la app
+- **Objetivo:** prioridad 1 del encargo «Cierre definitivo…». Cerrar las brechas de `AUDITORIA_ESTADO_REAL.md` §1.
+- **Archivos nuevos:**
+  - `lib/lab/etapas/{comfy-ejecucion,manejadores-comfy,manejadores-instrucciones}.ts`
+  - `lib/lab/motores/adaptadores/fragmento-comfy.ts`
+  - `lib/lab/genjutsu/{control-pose,poses}.ts`
+  - `lib/lab/genjutsu/workflows/`: `index.ts`, `nodos.ts`, `manifiesto.json` y 9 plantillas
+  - pruebas `test/lab/genjutsu-etapas-gpu.test.ts` (10) y `test/lab/pc/genjutsu-real.test.ts` (11, solo con `NX_COMFY_URL`)
+  - `docs/lab/genjutsu/ETAPAS_IMPLEMENTACION.md`
+- **Archivos modificados:**
+  - `lib/lab/app/ejecutores/{comfy,video,genjutsu-etapas}.ts`
+  - `lib/lab/genjutsu/etapas.ts`: parámetro `cuadrupedos` en la etapa 3.
+  - `lib/lab/motores/adaptadores/comfyui.ts`: nombres verificados de RIFE, FILM y SeedVR2.
+  - Del coordinador: `test/lab/cola-motor-liberacion.test.ts`, porque la tabla de motores incluye ahora los tipos de Secuencia (montaje = ffmpeg); el resto sigue siendo ComfyUI.
+- **Funciones por etapa:**
+  - **En ComfyUI:** etapas 2, 3, 4, 10, 12, 14 y 15. Cada una usa una plantilla versionada que se valida contra el `/object_info` real antes de enviarla.
+    - Si falta un nodo o un modelo, o no hay ComfyUI, la etapa queda bloqueada con el motivo exacto. Nada se simula.
+    - **2 seguimiento:** SAM2, uno por personaje.
+    - **3 pose:** según la anatomía del destino. Humano → DWPose; cuadrúpedo → esqueleto AP-10K (y AnimalPose si el origen es animal); ave, serpentiforme u otro → máscaras y flujo. Nunca un esqueleto humano a un animal.
+    - **4 profundidad:** DepthAnything V2. La cámara no se estima porque no hay nodo verificado, y queda declarado.
+    - **10 fragmentos:** Wan 2.1 VACE mediante `motorFragmentosDesdeEjecutor`, con continuidad de hasta 4 fotogramas.
+    - **12 sincronía labial:** LatentSync.
+    - **14 interpolación:** RIFE, solo con multiplicador entero (informado).
+    - **15 restauración:** SeedVR2.
+  - **En CPU con ffmpeg real (deterministas y reanudables):** 5 máscaras, 8 preparación y 9 vídeo de control para VACE (original fuera de la máscara; esqueleto o flujo dentro).
+  - **7 instrucciones:** texto determinista que funciona sin asistente.
+  - **En la app:** `video.ts` pasa `comfy` y `motorFragmentos`. La petición acepta `topologiaOrigen`, `puntos`, `interpolar`, `restaurar` y `fpsInterpolado`.
+- **Pruebas:**
+  - Agente: 10/10 nuevas y 235/235 relacionadas.
+  - Batería `test/lab` del agente: 1565/1569. Hubo 1 fallo ajeno, ya corregido por el coordinador.
+  - Coordinador: `cola-motor-liberacion`, `genjutsu-etapas-gpu`, `etapas-10-11` y `cableado-etapas` 27/27.
+- **Estado real:**
+  - **Verificado realmente:** ffmpeg, composición del control (PSNR > 30 fuera de la máscara), cliente y validador, seguimiento, asignación de poses, app de extremo a extremo 1→16 y reanudación.
+  - **Mediante simulación:** SAM2, DWPose, AnimalPose, UniMatch, DepthAnything, Wan VACE, LatentSync, RIFE y SeedVR2, con un ComfyUI falso que aplica el esquema leído del código oficial.
+- **Requiere el PC:** `ETAPAS_IMPLEMENTACION.md` §5 y `test/lab/pc/genjutsu-real.test.ts`.
+- **Límites:**
+  - humano→cuadrúpedo «adaptado» (sin reorientar ejes);
+  - la profundidad no se usa en VACE v1;
+  - un prompt único para todos los fragmentos;
+  - referencias en cuadrícula (máximo 6);
+  - sin InfiniteTalk.
+- **Pendiente en la interfaz:** captura de `puntos` e interruptores para interpolar y restaurar en la pantalla de GENJUTSU.
+- **Commit:** ver `git log --grep "T56"`.

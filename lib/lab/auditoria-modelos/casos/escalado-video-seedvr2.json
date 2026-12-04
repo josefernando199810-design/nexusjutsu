@@ -1,0 +1,24 @@
+{
+  "id": "escalado-video-seedvr2",
+  "funcion": "restauracion",
+  "titulo": "Restauración/escalado de vídeo (SeedVR2, plantilla GENJUTSU)",
+  "motor": "comfyui",
+  "aplicaA": {
+    "clases": [
+      "restaurador"
+    ]
+  },
+  "referencias": [
+    "video-base"
+  ],
+  "rapida": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "semilla": 42
+    }
+  },
+  "notas": "Plantilla restauracion_seedvr2 de lib/lab/genjutsu/workflows (los cargadores descargan sus modelos la primera vez: autorízalo antes en el PC). El VAE de SeedVR2 se fija en el generador (ema_vae_fp16.safetensors, del manifiesto). Solo debe probarse con modelos SeedVR2: asócialos en configuracion.json (clave `funciones`: seedvr2* -> restauracion); la auditoría completa (fase 6) solo lo incluye si esa asociación existe."
+}

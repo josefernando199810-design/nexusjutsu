@@ -196,9 +196,11 @@ export function manejadoresComfyGenjutsu(deps: DepsComfy): Record<string, Maneja
       if (directa) {
         await n.ejecutarFfmpeg(ctx, ["-i", localPath(videoDwpose as string), "-vf", `scale=${g.ancho}:${g.alto}:flags=lanczos,setsar=1`, "-r", String(p.fps), ...CRF, localPath(salida)]);
       } else if (conEsqueleto.length > 0) {
+        // Se dibuja en un lienzo acotado (≤ 640×368: el RGB crudo de un vídeo largo a 720p ocuparía gigas en disco) y ffmpeg lo escala al tamaño de generación.
+        const lienzo = tamanoGeneracion(p.width, p.height, 640 * 368);
         const raw = await temporal(ctx, "tmp-poses.raw");
-        await escribirRawPoses(raw, g.ancho, g.alto, esqueletos);
-        try { await n.ejecutarFfmpeg(ctx, ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${g.ancho}x${g.alto}`, "-framerate", String(p.fps), "-i", localPath(raw), ...CRF, localPath(salida)]); }
+        await escribirRawPoses(raw, lienzo.ancho, lienzo.alto, esqueletos);
+        try { await n.ejecutarFfmpeg(ctx, ["-f", "rawvideo", "-pix_fmt", "rgb24", "-s", `${lienzo.ancho}x${lienzo.alto}`, "-framerate", String(p.fps), "-i", localPath(raw), "-vf", `scale=${g.ancho}:${g.alto}:flags=bilinear`, ...CRF, localPath(salida)]); }
         finally { await n.borrar(raw); }
       } else {
         await n.ejecutarFfmpeg(ctx, ["-f", "lavfi", "-i", `color=c=black:s=${g.ancho}x${g.alto}:r=${p.fps}`, "-frames:v", String(Math.max(1, total)), ...CRF, localPath(salida)]);

@@ -48,8 +48,10 @@ test("[SIMULADO] lo mismo con la recuperación tras OOM activa (otra rama de la 
 });
 
 test("[SIMULADO] motor por defecto: todos los pesados actuales son ComfyUI, así que entre ellos no se libera; la tabla es explícita", async () => {
-  assert.deepEqual(Object.keys(MOTOR_POR_TIPO).sort(), ["crear-imagen", "crear-video", "editar-imagen-ia", "editar-video-ia", "genjutsu"]);
-  assert.ok(Object.values(MOTOR_POR_TIPO).every((m) => m === "comfyui"));
+  // T54: Secuencia cinematográfica añade sus tres tipos; imágenes y mejora son ComfyUI (pesados) y el montaje es ffmpeg (ligero, CPU).
+  assert.deepEqual(Object.keys(MOTOR_POR_TIPO).sort(), ["crear-imagen", "crear-video", "editar-imagen-ia", "editar-video-ia", "genjutsu", "secuencia-imagenes", "secuencia-mejora", "secuencia-video"]);
+  assert.equal(MOTOR_POR_TIPO["secuencia-video"], "ffmpeg");
+  assert.ok(Object.entries(MOTOR_POR_TIPO).filter(([t]) => t !== "secuencia-video").every(([, m]) => m === "comfyui"));
   assert.equal(motorPorDefecto("crear-video"), "comfyui");
   assert.equal(motorPorDefecto("recortar"), "local", "un tipo ligero no es de ComfyUI");
   const { llamadas } = await ejecutarSecuencia({}, ["crear-video", "crear-imagen", "crear-video"]);
