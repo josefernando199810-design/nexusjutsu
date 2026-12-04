@@ -14,6 +14,7 @@ import { crearSesiones, type SesionFila, type Usuario, type UsuarioFila } from "
 import { crearTrabajos, type Ejecutor, type TrabajoFila } from "./nucleo/trabajos.ts";
 import { clasificarTipo, crearGuardianRecursos, type GuardianRecursos } from "./nucleo/recursos.ts";
 import { Arbitro } from "../recursos/arbitro.ts";
+import { registrarPuntoProgreso } from "../etapas/ejecutar.ts";
 import { inventarioASnapshot } from "../recursos/hardware.ts";
 import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
 import type { ContextoEjecutores } from "./ejecutores/index.ts";
@@ -137,7 +138,12 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     ...(guardian ? { recursos: guardian } : {}),
     ...(arbitro ? {
       arbitro, clasificar: (tipo: string) => clasificarTipo(tipo),
-      ...(medir ? { recuperacion: { perfil: async () => (await ajustes()).perfil, medir, liberarMotor, ...(opciones.esperar ? { esperar: opciones.esperar } : {}) } } : {}),
+      ...(medir ? { recuperacion: { perfil: async () => (await ajustes()).perfil, medir, liberarMotor, ...(opciones.esperar ? { esperar: opciones.esperar } : {}),
+        // Punto de progreso antes de liberar/reintentar tras un OOM: junto al manifiesto de etapas del trabajo (etapas/ejecutar.ts).
+        guardarProgreso: async (p: import("../recursos/recuperacion.ts").PuntoProgreso) => {
+          const t = await almacenes.trabajos.get(p.trabajoId);
+          if (t) await registrarPuntoProgreso(join(datos, "salidas", t.ownerId, t.id), t.id, t.ownerId, p);
+        } } } : {}),
     } : {}),
     dirSalidas: join(datos, "salidas"),
     ejecutores: opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {},

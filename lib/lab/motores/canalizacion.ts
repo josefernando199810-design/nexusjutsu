@@ -7,10 +7,13 @@
  * opcionales no pedidos ni justificados y define artefactos de entrada/salida
  * para reanudar. ejecutarCanalizacion() ejecuta el plan con ejecutores
  * inyectados, respeta AbortSignal, reintenta SOLO el paso fallido según una
- * política inyectada y deja registro. No lanza procesos reales.
+ * política inyectada y deja registro. No lanza procesos por sí misma: los ejecutores
+ * reales están en lib/lab/motores/adaptadores/ (ffmpeg real, ComfyUI, LightX2V, RIFE/FILM/SeedVR2 como nodos de ComfyUI).
+ * Un ejecutor que lanza `ErrorBloqueado` (falta un nodo, un motor o un modelo) deja el paso «bloqueado» con su motivo: no se
+ * reintenta ni se simula como éxito, y la canalización se detiene con estado «bloqueada». Un error cualquiera de un adaptador
+ * (también uno que lance fuera de un Error) acaba en «fallida»: nunca se propaga como excepción a quien llama.
  *
- * Al integrarse: los ejecutores serán adaptadores de lib/engine/ (ComfyUI),
- * el cliente de LightX2V, y lib/tools/ (ffmpeg); el registro puede ir a lib/queue/.
+ * Al integrarse: el registro puede ir a lib/queue/.
  *
  * Sin verificar: ejecución real con modelos/GPU. Las pruebas son simuladas.
  */
@@ -188,6 +191,13 @@ export function planificarCanalizacion(
 
 // ---------------------------------------------------------------- ejecución
 
+/** Falta algo que no se arregla reintentando (nodo, motor, modelo): el paso queda «bloqueado» con este motivo. */
+export class ErrorBloqueado extends Error {
+  readonly bloqueado = true;
+  constructor(motivo: string) { super(motivo); this.name = "ErrorBloqueado"; }
+}
+export const esErrorBloqueado = (e: unknown): e is ErrorBloqueado => typeof e === "object" && e !== null && (e as { bloqueado?: unknown }).bloqueado === true;
+
 export type EjecutorMotor = {
   cargar(): Promise<void>;
   /** Devuelve las referencias (rutas/ids) de los artefactos producidos, por id lógico. */
@@ -206,7 +216,7 @@ export type PoliticaReintento = {
 export type EntradaRegistro = {
   orden: number;
   momento: number;
-  evento: "cargar" | "descargar" | "inicio" | "fin" | "fallo" | "reintento" | "omitido" | "reanudado" | "cancelado" | "error-descarga";
+  evento: "cargar" | "descargar" | "inicio" | "fin" | "fallo" | "reintento" | "omitido" | "reanudado" | "cancelado" | "error-descarga" | "bloqueado";
   pasoId?: string;
   motorId?: string;
   intento?: number;
@@ -224,11 +234,13 @@ export type OpcionesEjecucion = {
 };
 
 export type ResultadoEjecucion = {
-  estado: "completada" | "cancelada" | "fallida" | "rechazada";
+  estado: "completada" | "cancelada" | "fallida" | "rechazada" | "bloqueada";
   registro: EntradaRegistro[];
   artefactos: Record<string, string>;
   pasosCompletados: string[];
   pasoFallido?: string;
+  /** Con estado «bloqueada»: el paso que no pudo ejecutarse (el motivo va en `error`, sin «falló»). */
+  pasoBloqueado?: string;
   error?: string;
 };
 
@@ -305,6 +317,10 @@ export async function ejecutarCanalizacion(
           try {
             await ejecutor.cargar();
           } catch (e) {
+            if (esErrorBloqueado(e)) {
+              log({ evento: "bloqueado", pasoId: id, motorId, detalle: e.message });
+              return base("bloqueada", { pasoBloqueado: id, error: `Bloqueado: ${e.message}` });
+            }
             log({ evento: "fallo", pasoId: id, motorId, detalle: `Carga: ${mensajeDe(e)}` });
             return base("fallida", { pasoFallido: id, error: `No se pudo cargar ${motorId}: ${mensajeDe(e)}` });
           }
@@ -334,6 +350,10 @@ export async function ejecutarCanalizacion(
           if (senal?.aborted) {
             log({ evento: "cancelado", pasoId: id, motorId, detalle: mensajeDe(e) });
             return base("cancelada");
+          }
+          if (esErrorBloqueado(e)) {
+            log({ evento: "bloqueado", pasoId: id, motorId, intento, detalle: e.message });
+            return base("bloqueada", { pasoBloqueado: id, error: `Bloqueado: ${e.message}` });
           }
           log({ evento: "fallo", pasoId: id, motorId, intento, detalle: mensajeDe(e) });
           if (intento >= opciones.politica.maxIntentos || !opciones.politica.reintentable(e, intento, pp)) {

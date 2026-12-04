@@ -9,13 +9,20 @@
 // trabajo de vídeo no se rompe por un plan informativo.
 // Depende de: ../../genjutsu/etapas.ts, ../../genjutsu/personajes.ts (ANATOMIAS), ../nucleo/almacen.ts (escribirAtomico),
 // ../nucleo/trabajos.ts (tipos). Lo llama ejecutores/video.ts tras completar el render de una herramienta «genjutsu-*».
-// Sin verificar: integración con la ejecución real etapa a etapa (pendiente, requiere motores en el PC con GPU).
+// `ejecutarEtapasGenjutsu` (Prioridad 4) SÍ recorre las etapas: las de ffmpeg (1 análisis, 6 audio, 16 exportación) se ejecutan de verdad;
+// las que necesitan GPU/modelos quedan «bloqueada: motivo» (salvo que se inyecte su manejador) y la canalización se detiene ahí.
+// Escribe `estado-etapas.json` y `manifiesto.json` (sha256 por intermedio; reanuda sin repetir lo íntegro). Aún NO lo llama
+// ejecutores/video.ts (archivo fuera del encargo): ver CONEXIONES.
+// Sin verificar: motores con GPU (requiere el PC).
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
 import { clavesDePlan, construirPlanDetallado, type AsignacionPlan, type Herramienta, type OpcionesGenjutsu } from "../../genjutsu/etapas.ts";
 import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
 import { escribirAtomico } from "../nucleo/almacen.ts";
 import type { ArchivoSalida, TrabajoFila } from "../nucleo/trabajos.ts";
+import { ejecutarEtapas, ESTADO_ETAPAS_FILE, type Manejador, type ResultadoEtapas } from "../../etapas/ejecutar.ts";
+import { MANIFEST_FILE } from "../../etapas/manifiesto.ts";
+import { manejadoresFfmpegGenjutsu, type OpcionesFfmpegEtapas } from "../../etapas/manejadores-ffmpeg.ts";
 
 /** Máximo de identidades por plan (la petición viene del usuario: no se confía en su tamaño). */
 export const MAX_IDENTIDADES_PLAN = 16;
@@ -87,4 +94,31 @@ export async function planEtapasGenjutsu(dir: string, t: TrabajoFila, herramient
   const ruta = join(dir, "etapas.json");
   await escribirAtomico(ruta, JSON.stringify(contenidoEtapas(t, herramienta, medios), null, 1));
   return { nombre: "etapas.json", mime: "application/json", bytes: (await stat(ruta)).size };
+}
+
+export type ResultadoEjecucionGenjutsu =
+  | { estado: "no_planificado"; error: string; salidas: ArchivoSalida[] }
+  | { estado: ResultadoEtapas["estado"]; resultado: ResultadoEtapas; salidas: ArchivoSalida[] };
+
+/**
+ * Construye el plan de 16 etapas y las ejecuta de verdad (ver cabecera). `video` = ruta del vídeo de origen ya validada; `manejadores`
+ * añade/sustituye manejadores (p. ej. de ComfyUI cuando haya motor). Un plan inválido no lanza: devuelve «no_planificado» con el motivo.
+ */
+export async function ejecutarEtapasGenjutsu(
+  dir: string, t: TrabajoFila, herramienta: Herramienta, medios: { duracion: number; fps: number; audio: boolean },
+  deps: { video: string; senal?: AbortSignal; manejadores?: Record<string, Manejador>; ffmpeg?: Omit<OpcionesFfmpegEtapas, "video">; engineVersion?: string; continuarIndependientes?: boolean },
+): Promise<ResultadoEjecucionGenjutsu> {
+  let plan;
+  try { plan = construirPlanDetallado(herramienta, opcionesDePeticion(t, herramienta, medios)).plan; }
+  catch (e) { return { estado: "no_planificado", error: e instanceof Error && e.message ? e.message : "No se pudo construir el plan de etapas.", salidas: [] }; }
+  const resultado = await ejecutarEtapas({
+    plan, dir, jobId: t.id, ownerId: t.ownerId, senal: deps.senal, engineVersion: deps.engineVersion, continuarIndependientes: deps.continuarIndependientes,
+    manejadores: { ...manejadoresFfmpegGenjutsu({ video: deps.video, ...(deps.ffmpeg ?? {}) }), ...(deps.manejadores ?? {}) },
+  });
+  const salidas: ArchivoSalida[] = [];
+  for (const nombre of [ESTADO_ETAPAS_FILE, MANIFEST_FILE]) {
+    const s = await stat(join(dir, nombre)).catch(() => null);
+    if (s) salidas.push({ nombre, mime: "application/json", bytes: s.size });
+  }
+  return { estado: resultado.estado, resultado, salidas };
 }

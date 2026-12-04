@@ -7,6 +7,9 @@
 import { readFile } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { URL_LOCAL } from "../nucleo/motor.ts";
+import { escribirAtomico } from "../nucleo/almacen.ts";
+import type { ArchivoSalida } from "../nucleo/trabajos.ts";
+import type { MemoryStrategy } from "../../recursos/perfiles.ts";
 
 export type EntradaComfy = { nombre: string; ruta: string };
 export type SalidaComfy = { nombre: string; mime: string; datos: Uint8Array };
@@ -16,6 +19,12 @@ export type OpcionesComfy = {
   /** Archivos locales a subir antes de ejecutar; el grafo los referencia por `nombre`. */
   entradas?: EntradaComfy[];
   tiempoMaxMs?: number;
+  /** Estrategia de memoria elegida por la recuperación tras OOM (ContextoEjecucion.estrategia). Ver `aplicarEstrategia`. */
+  estrategia?: MemoryStrategy;
+  /** Nº de intento dentro de la recuperación (1 = primero). */
+  intento?: number;
+  /** Recibe el informe de lo aplicado / no aplicado de la estrategia (para dejarlo en la salida del trabajo). */
+  informeEstrategia?: (informe: InformeEstrategia) => void;
 };
 export interface ClienteComfy {
   ejecutar(grafo: Record<string, unknown>, opciones: OpcionesComfy): Promise<SalidaComfy[]>;
@@ -161,6 +170,135 @@ async function leerLimitado(r: Response, max: number): Promise<Uint8Array> {
   return res;
 }
 
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Estrategia de memoria aplicada al grafo (Prioridad 4).
+// Qué hace: traduce `MemoryStrategy` (recursos/perfiles.ts) a cambios del grafo API SOLO cuando el nodo existe en el ComfyUI
+// real (según /object_info) y todas sus entradas obligatorias tienen valor por defecto en el esquema (no se inventa ninguno):
+//   - perJobLevers.vaeTiling: VAEDecode -> VAEDecodeTiled, VAEEncode -> VAEEncodeTiled (mismas entradas + las del esquema).
+//   - perJobLevers.unloadBetweenStages: NO es del grafo (lo hace la canalización/árbitro con POST /free entre etapas): se anota.
+//   - perJobLevers.weightsPrecision != native: NO se cambia (exige otro archivo de pesos): se anota «no aplicado».
+//   - engineFlags: son de ARRANQUE de ComfyUI y no se pueden cambiar en caliente: se anota «requiere reiniciar el motor con …».
+// Nunca cambia resolución, pasos, semilla, lote, modelo ni precisión: `verificarSinBajarCalidad` lo comprueba (aserción defensiva).
+// Pendiente: palancas por trabajo de lote/fotogramas por bloque/offload del text encoder NO existen aún en PerJobLevers.
+// ESTADO: probado solo contra un ComfyUI FALSO; los flags y nombres de nodos no se han verificado con un ComfyUI real.
+// ---------------------------------------------------------------------------------------------------------------------
+export type InformeEstrategia = { nivel: number; intento: number; aplicado: string[]; noAplicado: string[]; requiereReinicio: string[] };
+export const REEMPLAZOS_TILING: Readonly<Record<string, string>> = { VAEDecode: "VAEDecodeTiled", VAEEncode: "VAEEncodeTiled" };
+type NodoGrafo = { class_type: string; inputs: Record<string, unknown> };
+type GrafoApi = Record<string, NodoGrafo>;
+
+/** Flags de arranque de la estrategia (nombres según perfiles.ts; sin verificar con una instalación real). */
+export function flagsDeArranque(s: MemoryStrategy): string[] {
+  const f = s.engineFlags;
+  const out: string[] = [];
+  if (f.cacheNone) out.push("--cache-none");
+  if (f.fp8TextEnc) out.push("--fp8_e4m3fn-text-enc");
+  if (f.lowvram) out.push("--lowvram");
+  if (f.vramHeadroomGB !== null) out.push(`--vram-headroom ${f.vramHeadroomGB}`);
+  if (out.length > 0 || s.level > 0) out.unshift(`--reserve-vram ${f.reserveVramGB}`);
+  return out;
+}
+
+function esquemaDe(esquemas: Record<string, unknown>, clase: string): Record<string, unknown> | null {
+  const e = esquemas[clase];
+  return esObjeto(e) && esObjeto(e.input) ? (e.input as Record<string, unknown>) : null;
+}
+
+/** Entradas obligatorias de `clase` que faltan en `original`, con su valor por defecto del esquema; error en español si alguna no lo tiene. */
+function completarEntradas(clase: string, original: Record<string, unknown>, entrada: Record<string, unknown>): { ok: true; inputs: Record<string, unknown> } | { ok: false; motivo: string } {
+  const req = esObjeto(entrada.required) ? entrada.required : {};
+  const opt = esObjeto(entrada.optional) ? entrada.optional : {};
+  const conocidas = new Set([...Object.keys(req), ...Object.keys(opt)]);
+  const desconocida = Object.keys(original).find((k) => !conocidas.has(k));
+  if (desconocida) return { ok: false, motivo: `${clase} no admite la entrada «${desconocida}» del nodo original` };
+  const inputs: Record<string, unknown> = { ...original };
+  for (const [k, def] of Object.entries(req)) {
+    if (k in inputs) continue;
+    const opciones = Array.isArray(def) && esObjeto(def[1]) ? def[1] : null;
+    if (opciones && opciones.default !== undefined) inputs[k] = opciones.default;
+    else return { ok: false, motivo: `${clase} necesita «${k}» y el esquema de ComfyUI no da un valor por defecto` };
+  }
+  return { ok: true, inputs };
+}
+
+/** Aserción defensiva: la estrategia solo puede cambiar el tipo de los nodos de teselas; ninguna entrada original cambia ni se pierde. */
+export function verificarSinBajarCalidad(antes: Record<string, unknown>, despues: Record<string, unknown>): void {
+  const A = antes as GrafoApi, D = despues as GrafoApi;
+  const ids = Object.keys(A);
+  if (ids.length !== Object.keys(D).length) throw new Error("La estrategia de memoria no puede añadir ni quitar nodos del grafo.");
+  for (const id of ids) {
+    const a = A[id], d = D[id];
+    if (!d) throw new Error(`La estrategia de memoria eliminó el nodo ${id}.`);
+    if (d.class_type !== a.class_type && REEMPLAZOS_TILING[a.class_type] !== d.class_type) {
+      throw new Error(`La estrategia de memoria cambió el nodo ${id} de ${a.class_type} a ${d.class_type}, algo que no es una palanca de memoria permitida.`);
+    }
+    for (const [k, v] of Object.entries(a.inputs)) {
+      if (JSON.stringify(d.inputs[k]) !== JSON.stringify(v)) throw new Error(`La estrategia de memoria cambió «${k}» del nodo ${id}: no se puede bajar resolución, pasos, lote ni precisión.`);
+    }
+  }
+}
+
+/**
+ * Aplica la estrategia a una COPIA del grafo. `esquemas` = respuesta de /object_info por clase (clase ausente = nodo no instalado);
+ * `null` = no se pudo consultar ComfyUI (con `motivoSinEsquema`). Nunca lanza por «no aplicable»: lo anota; sí lanza si se violara la aserción.
+ */
+export function aplicarEstrategia(grafo: Record<string, unknown>, estrategia: MemoryStrategy, esquemas: Record<string, unknown> | null, intento = 1, motivoSinEsquema = "no se pudo consultar /object_info de ComfyUI"): { grafo: Record<string, unknown>; informe: InformeEstrategia } {
+  const copia = structuredClone(grafo) as GrafoApi;
+  const informe: InformeEstrategia = { nivel: estrategia.level, intento, aplicado: [], noAplicado: [], requiereReinicio: [] };
+  const flags = flagsDeArranque(estrategia);
+  if (flags.length > 0) informe.requiereReinicio.push(`Requiere reiniciar el motor con ${flags.join(" ")} (son flags de arranque de ComfyUI: no se pueden cambiar en caliente; este intento sigue con los flags actuales).`);
+
+  if (estrategia.perJobLevers.vaeTiling) {
+    const candidatos = Object.entries(copia).filter(([, n]) => n.class_type in REEMPLAZOS_TILING);
+    if (candidatos.length === 0) informe.noAplicado.push("No aplicado: VAE por teselas; el grafo no tiene nodos VAEDecode ni VAEEncode.");
+    for (const [id, nodo] of candidatos) {
+      const destino = REEMPLAZOS_TILING[nodo.class_type];
+      if (esquemas === null) { informe.noAplicado.push(`No aplicado: ${nodo.class_type} -> ${destino} en el nodo ${id}: ${motivoSinEsquema}.`); continue; }
+      const entrada = esquemaDe(esquemas, destino);
+      if (!entrada) { informe.noAplicado.push(`No aplicado: ${nodo.class_type} -> ${destino} en el nodo ${id}: el nodo ${destino} no está instalado en ComfyUI.`); continue; }
+      const r = completarEntradas(destino, nodo.inputs, entrada);
+      if (!r.ok) { informe.noAplicado.push(`No aplicado: ${nodo.class_type} -> ${destino} en el nodo ${id}: ${r.motivo}.`); continue; }
+      copia[id] = { class_type: destino, inputs: r.inputs };
+      informe.aplicado.push(`VAE por teselas: nodo ${id} ${nodo.class_type} -> ${destino} (valores por defecto del esquema de ComfyUI).`);
+    }
+  }
+  if (estrategia.perJobLevers.unloadBetweenStages) informe.noAplicado.push("No aplicado en el grafo: descargar modelos entre etapas lo hace la canalización/árbitro con POST /free al cambiar de etapa o de motor.");
+  if (estrategia.perJobLevers.weightsPrecision !== "native") informe.noAplicado.push(`No aplicado: precisión de pesos ${estrategia.perJobLevers.weightsPrecision}; exige otro archivo de modelo y solo la elige el perfil, no se cambia dentro del grafo.`);
+
+  verificarSinBajarCalidad(grafo, copia);
+  return { grafo: copia, informe };
+}
+
+/** Texto corto en español para el progreso. */
+export function resumenEstrategia(i: InformeEstrategia): string {
+  return `Estrategia de memoria nivel ${i.nivel}: ${i.aplicado.length} aplicada(s), ${i.noAplicado.length} no aplicada(s)${i.requiereReinicio.length ? ", requiere reiniciar el motor" : ""}`;
+}
+
+/** Deja el informe como salida del trabajo (`estrategia-memoria.json`, atómico). */
+export async function escribirInformeEstrategia(dir: string, informe: InformeEstrategia): Promise<ArchivoSalida> {
+  const texto = JSON.stringify({ ...informe, aviso: "Lo «no aplicado» y lo que «requiere reiniciar» NO se ha hecho; no se bajó resolución, pasos, lote ni precisión." }, null, 1);
+  await escribirAtomico(`${dir}/estrategia-memoria.json`, texto);
+  return { nombre: "estrategia-memoria.json", mime: "application/json", bytes: Buffer.byteLength(texto) };
+}
+
+/** Ayuda para los ejecutores: pasa la estrategia y el intento del contexto a las opciones del cliente (`informe` recibe el resultado). */
+export function conEstrategia(x: { estrategia?: MemoryStrategy; intento?: number }, opciones: OpcionesComfy, informe?: (i: InformeEstrategia) => void): OpcionesComfy {
+  return { ...opciones, ...(x.estrategia ? { estrategia: x.estrategia } : {}), ...(x.intento ? { intento: x.intento } : {}), ...(informe ? { informeEstrategia: informe } : {}) };
+}
+
+/** Consulta /object_info solo de las clases de teselas que el grafo necesitaría; null (con motivo) si ComfyUI no responde. */
+async function esquemasParaEstrategia(url: string, grafo: GrafoApi, f: typeof fetch): Promise<{ esquemas: Record<string, unknown> | null; motivo: string }> {
+  const destinos = [...new Set(Object.values(grafo).map((n) => REEMPLAZOS_TILING[n.class_type]).filter((x): x is string => !!x))];
+  const esquemas: Record<string, unknown> = {};
+  try {
+    for (const d of destinos) Object.assign(esquemas, await objectInfo(url, d, f));
+    return { esquemas, motivo: "" };
+  } catch (e) {
+    return { esquemas: null, motivo: `no se pudo consultar /object_info de ComfyUI (${e instanceof Error ? e.message : String(e)})` };
+  }
+}
+
 export function clienteComfy(url: string, f: typeof fetch = fetch, ajustes: AjustesComfy = {}): ClienteComfy {
   const b = base(url);
   const sondeoMs = ajustes.sondeoMs ?? 700;
@@ -174,7 +312,15 @@ export function clienteComfy(url: string, f: typeof fetch = fetch, ajustes: Ajus
       const { senal, progreso } = opciones;
       validarGrafo(grafoEntrada, { bytes: ajustes.maxGrafoBytes, nodos: ajustes.maxNodos });
       if (senal.aborted) throw new Error("Ejecución cancelada.");
-      const grafo = structuredClone(grafoEntrada) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+      let grafo = structuredClone(grafoEntrada) as Record<string, { class_type: string; inputs: Record<string, unknown> }>;
+      if (opciones.estrategia) {
+        const { esquemas, motivo } = await esquemasParaEstrategia(url, grafo, f);
+        if (senal.aborted) throw new Error("Ejecución cancelada.");
+        const r = aplicarEstrategia(grafo, opciones.estrategia, esquemas, opciones.intento ?? 1, motivo);
+        grafo = r.grafo as typeof grafo;
+        opciones.informeEstrategia?.(r.informe);
+        if (r.informe.aplicado.length + r.informe.noAplicado.length + r.informe.requiereReinicio.length > 0) progreso(null, resumenEstrategia(r.informe));
+      }
       const limite = new AbortController();
       const tiempoMax = opciones.tiempoMaxMs ?? TIEMPO_MAX_DEFECTO;
       let agotado = false;
