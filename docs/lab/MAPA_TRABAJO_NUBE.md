@@ -68,5 +68,6 @@ Plan y estado por bloque: [PLAN_MAESTRO_NUBE.md](PLAN_MAESTRO_NUBE.md) · Conexi
 | Recursos (hardware, reservas, admisión, árbitro, monitor, recuperación) | Implementado · simulación | `lib/lab/recursos/` | 69 (+17 previas) |
 | Calidad automática + benchmark | Implementado · ffmpeg real (negro/congelado) + simulación | `lib/lab/calidad/`, `lib/lab/benchmark/` | 35 |
 | GENJUTSU multipersonaje, 16 etapas, plan largo | Implementado · simulación | `lib/lab/genjutsu/` | 44 |
+| GENJUTSU: anatomía del sustituto por identidad y `etapas.json` (plan) | Integrado en la app · simulación | `lib/lab/app/ejecutores/genjutsu-etapas.ts`, `lib/lab/app/paginas/genjutsu.ts`, `lib/lab/app/ejecutores/video.ts` | 9 + 1 ampliada (`test/lab/app-genjutsu-etapas.test.ts`, `test/lab/app-genjutsu.test.ts`) |
 | Clasificador de modelos | En integración | `lib/lab/modelos/` | — |
 | Conexión con la app (cola, calidad, pantalla) | Pendiente (siguiente) | `lib/lab/app/` | — |

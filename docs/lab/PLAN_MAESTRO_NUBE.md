@@ -1,6 +1,6 @@
 # PLAN MAESTRO DE LA NUBE — Nexusjutsu (laboratorio)
 
-**Actualizado:** 2026-12-04 · **Rama local:** `lab/nube-fases-5-17` (sin push: el origin es público) · El `PLAN_MAESTRO.md` real solo existe en el PC del usuario (`D:\claude\nexusjutsu`); este archivo es su equivalente para el trabajo de la nube y debe fusionarse con él.
+**Actualizado:** 2026-12-04 (conciliado tras recuperar el ZIP; rama de trabajo `ccr-121d3786-khqmzu`) · **Rama original:** `lab/nube-fases-5-17` (sin push: el origin es público) · El `PLAN_MAESTRO.md` real solo existe en el PC del usuario (`D:\claude\nexusjutsu`); este archivo es su equivalente para el trabajo de la nube y debe fusionarse con él.
 
 **Orden de prioridades del usuario:** 1 Estabilidad · 2 Calidad visual · 3 Protección de recursos · 4 Privacidad · 5 Compatibilidad · 6 Automatización · 7 Velocidad.
 
@@ -17,7 +17,7 @@ Etiquetas de estado: Implementado · Integrado · Probado automáticamente · Pr
 | 4 | Nexus AI Engine multimotor | Implementado · Probado mediante simulación | `lib/lab/motores/` | Conectar ejecutores reales en la canalización (ver CONEXIONES.md) |
 | 5 | Administrador de recursos y cola compartida | Integrado (admisión en la cola) · Probado mediante simulación | `lib/lab/recursos/`, `lib/lab/app/nucleo/recursos.ts` | Árbitro y recuperación OOM en la cola; calibrar reservas con mediciones |
 | 6 | Biblioteca central y plan de descargas | Implementado (clasificador) · Investigado (plan) | `lib/lab/modelos/`, `lib/lab/importador/`, `docs/lab/investigacion/PLAN_DESCARGAS.md` | Escanear D:\ en el PC (sin mover nada); revisar `D:\descargas_nexusjutsu` |
-| 7 | GENJUTSU CONTROL (2 herramientas) | Implementado · Probado mediante simulación | `lib/lab/genjutsu/`, `lib/lab/edicion/genjutsu-control.ts`, app | Detección real (DWPose/SAM 2) y workflow de vídeo real: Pendiente de GPU |
+| 7 | GENJUTSU CONTROL (2 herramientas) | Implementado · Probado mediante simulación | `lib/lab/genjutsu/`, `lib/lab/edicion/genjutsu-control.ts`, app | Detección real (DWPose/SAM 2) y workflow de vídeo real: Pendiente de GPU · 2026-12-04: anatomía por identidad (humanoide/cuadrúpedo/ave/serpentiforme/otro) y `etapas.json` planificado integrados (`lib/lab/app/ejecutores/genjutsu-etapas.ts`, 788/788); ave/serpentiforme/otro sin mapa de esqueleto → error explícito |
 | 8 | Producción por 16 etapas con caché | Implementado · Probado mediante simulación | `lib/lab/genjutsu/etapas.ts` + `lib/lab/etapas/` | Usar en el ejecutor de GENJUTSU |
 | 9 | Vídeos largos (≤5 min) | Implementado · Probado mediante simulación | `lib/lab/genjutsu/plan-largo.ts`, `lib/lab/largos/`, `lib/lab/video/` | Generación real: Pendiente de GPU |
 | 10 | Calidad automática | Integrado (informe tras cada vídeo) · Probado automáticamente (ffmpeg real) | `lib/lab/calidad/`, `lib/lab/app/ejecutores/calidad.ts` | Detectores de cara/extremidades/identidad/labios: requieren modelo (no evaluados) |

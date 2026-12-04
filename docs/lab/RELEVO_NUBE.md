@@ -151,3 +151,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** implementado sin validación real (pendiente del primer respaldo verificado).
 - **Commit:** ver siguiente ficha.
 - **Siguiente tarea exacta:** integrar la auditoría de seguridad (Prioridad 1) y la rama GENJUTSU (Prioridad 2) tras revisión; primer respaldo.
+
+### T2 · 2026-12-04 · GENJUTSU: anatomía del sustituto por identidad y etapas.json (Prioridad 2)
+- **Objetivo:** completar la rama `wip/genjutsu-anatomia`: elegir por identidad la anatomía del sustituto y escribir el plan de 16 etapas sin prometer transferencias imposibles.
+- **Archivos creados:** `lib/lab/app/ejecutores/genjutsu-etapas.ts`, `test/lab/app-genjutsu-etapas.test.ts`. **Archivos modificados:** `lib/lab/app/paginas/genjutsu.ts` (selector «El sustituto es», del WIP), `lib/lab/app/ejecutores/video.ts` (llamada, del WIP), `test/lab/app-genjutsu.test.ts` (selector).
+- **Funciones y responsabilidades:** `planEtapasGenjutsu(dir, t, herramienta, medios)` escribe `etapas.json` de forma atómica y nunca lanza; `contenidoEtapas()` devuelve `{estado:"planificado", aviso, plan, omitidas, transferencias, claves}` o `{estado:"no_planificado", error}`; `opcionesDePeticion()` valida la petición (ids `^[\w-]{1,64}$`, anatomías de la lista, máx. 16 identidades, duración/fps finitos, `__proto__` no se cuela).
+- **Conexiones entre módulos:** `ejecutores/video.ts` → `genjutsu-etapas.ts` → `genjutsu/etapas.ts` (`construirPlanDetallado`, `clavesDePlan`), `genjutsu/personajes.ts` (`ANATOMIAS`), `nucleo/almacen.ts` (`escribirAtomico`). Fila actualizada en `CONEXIONES.md`.
+- **Dependencias:** ninguna nueva.
+- **Decisiones técnicas:** cada identidad es un origen independiente con `destinoId = destino-<id>` (dos identidades pueden compartir referencia sin chocar); sin anatomía explícita = humanoide; «Video con referencia» = un sujeto `video`→`resultado`.
+- **Errores encontrados:** una prueba esperaba 400 ante anatomía inválida y la página responde 303 (convención de la app). **Soluciones aplicadas:** prueba ajustada a la convención (no oculta un error: la anatomía inválida no altera el flujo).
+- **Pruebas:** en la rama WIP `npx tsc --noEmit` → 0 errores, `test/lab` → 788/788, `npm test` → 388/388; tras integrar en la rama de trabajo, `test/lab` → 788/788. Caso obligatorio 3 bailarines → 3 gatos: transferencia «adaptada» DWPose-133 → AP-10K en las tres identidades, sin esqueleto humano; caso mixto humano exacta + gato adaptada.
+- **Limitaciones:** `etapas.json` es un PLAN; ninguna etapa se ejecuta aún. Ave, serpentiforme y otro no tienen mapa de esqueleto: error explícito (no se inventa). El mapa humano→cuadrúpedo es heurístico, sin validar con modelos. Mensaje de la redirección 303 no comprobado.
+- **Estado real:** verificado mediante simulación.
+- **Commit:** `db7e37e` (rama WIP), integrado en `a8baa26`.
+- **Siguiente tarea exacta:** mostrar `etapas.json` en la ficha del resultado con aviso «plan, no ejecutado» (Prioridad 10); ejecutar etapas reales (Prioridad 4). Antes: integrar la auditoría de seguridad (Prioridad 1, en curso).
