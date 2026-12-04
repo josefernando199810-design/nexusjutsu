@@ -10,3 +10,10 @@
 .cola-motor summary { cursor: pointer; }
 .cola-trabajo a:focus-visible, .cola-motor summary:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .cola-barra > span { transition: none; } }
+
+/* Fragmentos de un vídeo creado: aprobar, rechazar y regenerar solo los elegidos. */
+.cola-fragmentos { margin-top: 0.6rem; }
+.cola-fragmentos h3 { margin: 0 0 0.4rem; font-size: 1rem; }
+.cola-fragmentos td input[type="text"] { width: 14rem; max-width: 100%; }
+.cola-fragmentos td input[type="number"] { width: 9rem; }
+.cola-fragmentos [data-estado-fragmento="aprobado"] { background: rgba(40, 160, 90, 0.08); }

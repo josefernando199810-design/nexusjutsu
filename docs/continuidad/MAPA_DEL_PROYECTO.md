@@ -18,7 +18,8 @@ se perdió (las 13 suites originales siguen en `test/` y pasan, 388/388).
 | Estado por bloque del encargo | `docs/lab/PLAN_MAESTRO_NUBE.md` y `docs/continuidad/provisionales/PLAN_MAESTRO.md` |
 | Qué se hizo en cada tarea y siguiente tarea exacta | `docs/lab/RELEVO_NUBE.md` → «Registro de tareas» |
 | Estado global y bloqueos | `docs/continuidad/RELEVO.md` |
-| Integración en el PC (Codex) | `docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md` |
+| Integración en el PC (Codex) | **`docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`** (punto de entrada) y `docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md` |
+| Informes de cierre (instalador, pantallas, cobertura, integración, selección, pruebas del PC) | `docs/lab/cierre/` |
 | Procedencia del código recuperado | `docs/recuperacion/zip-65766f9/README.md` |
 
 ## Resumen verificado (2026-12-04)
@@ -27,8 +28,8 @@ se perdió (las 13 suites originales siguen en `test/` y pasan, 388/388).
 | --- | --- | --- |
 | Archivos versionados | 799 al crear el registro | `node scripts/continuidad/registro.mjs --pendientes` |
 | Pantallas del laboratorio | 17 (en `lib/lab/app/paginas/`) | declarado en el ZIP; listadas en `docs/lab/MAPA_TRABAJO_NUBE.md` |
-| Pruebas originales | 388/388 | `npm test` (incluye `tsc --noEmit`) |
-| Pruebas del laboratorio | 779/779 al recuperar; 937/937 el 2026-12-04 (T13); 1007/1007 ×3 al cerrar la nube (T19) | `node --test --experimental-strip-types test/lab/*.test.ts` |
+| Pruebas originales | 388/388 (390/390 tras T20: +2 de `electron-seguridad`) | `npm test` (incluye `tsc --noEmit`) |
+| Pruebas del laboratorio | 779/779 al recuperar; 937/937 el 2026-12-04 (T13); 1007/1007 ×3 (T19); 1062/1062 al cierre definitivo (T27) | `node --test --experimental-strip-types test/lab/*.test.ts` |
 | Capturas de interfaz | 58 (declarado al recuperar); 70 tras regenerar el 2026-12-04 (T13) | `ls docs/lab/app/capturas/*.jpg \| wc -l`; regenerar con `NX_CAPTURAS=1` |
 
 ## Conciliación capa A ↔ capa B

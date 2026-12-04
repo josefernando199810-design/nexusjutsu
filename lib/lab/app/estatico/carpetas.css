@@ -1,0 +1,7 @@
+/* Carpetas vigiladas — complementos de la pantalla (el resto viene de nexus-app.css). */
+.cv-extensiones { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.cv-ext { display: flex; align-items: center; gap: 0.5rem; }
+.cv-ext input { width: auto; }
+[data-carpetas] fieldset { border: 1px solid var(--nx-borde, #2a3350); border-radius: 8px; padding: 0.75rem 1rem; margin: 0; display: grid; gap: 0.5rem; }
+[data-carpetas] legend { padding: 0 0.4rem; }
+[data-carpetas] [hidden] { display: none; }

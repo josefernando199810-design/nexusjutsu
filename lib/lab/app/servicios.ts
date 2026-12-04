@@ -22,6 +22,8 @@ import type { ContextoEjecutores } from "./ejecutores/index.ts";
 import { crearBuscarPlantilla } from "./ejecutores/plantillas.ts";
 import { fijarClasificadorErrorDisco, liberarComfy } from "./ejecutores/comfy.ts";
 import { crearServicioModelos, type RegistroCatalogo, type ServicioModelos } from "../modelos/servicio.ts";
+import { crearServicioCarpetas } from "../automatizacion/servicio.ts";
+import type { OpcionesVigilante } from "../automatizacion/vigilante.ts";
 import { crearGestorUbicaciones, type DepsGestor, type DepsVigilante, type UbicacionFila } from "../modelos/ubicaciones.ts";
 
 export type AjustesFila = Ajustes & { id: string; perfil: "automatico" | "economico" | "equilibrado" | "maxima-calidad-segura"; carpetaModelos: string | null; actualizadoEn: string };
@@ -87,7 +89,9 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   /** Multidisco (modelos/ubicaciones.ts): E/S, plataforma, volumen y ids inyectables para simular Windows (D:\, E:\) en pruebas. */
   ubicaciones?: Partial<Omit<DepsGestor, "almacen">>;
   /** Vigilancia periódica de las ubicaciones (reloj/programador falsos en pruebas). `false` = no vigilar. */
-  vigilarUbicaciones?: false | Pick<DepsVigilante, "intervaloMs" | "programar" | "ahora"> }) {
+  vigilarUbicaciones?: false | Pick<DepsVigilante, "intervaloMs" | "programar" | "ahora">;
+  /** Carpetas vigiladas (lib/lab/automatizacion): opciones del vigilante (pruebas: sondeo corto) o `false` = no vigilar nunca. */
+  carpetasVigiladas?: false | Partial<OpcionesVigilante> }) {
   const datos = resolve(opciones.datos);
   const dirTablas = join(datos, "tablas");
   await mkdir(dirTablas, { recursive: true });
@@ -175,6 +179,7 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   });
   const arbitro = opciones.arbitro === false ? null : opciones.arbitro === "global" ? arbitroDelProceso(liberarMotor, liberarAsistente) : (opciones.arbitro ?? crearArbitro(liberarMotor, liberarAsistente));
   const medir = opciones.medirMemoria ?? (guardian ? async () => inventarioASnapshot(await guardian.medir()) : null);
+  const ejecutoresCrudos = opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {};
   const trabajos = crearTrabajos({
     almacen: almacenes.trabajos,
     ...(guardian ? { recursos: guardian } : {}),
@@ -188,7 +193,7 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
         } } } : {}),
     } : {}),
     dirSalidas: join(datos, "salidas"),
-    ejecutores: Object.fromEntries(Object.entries(opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {})
+    ejecutores: Object.fromEntries(Object.entries(ejecutoresCrudos)
       .map(([tipo, ej]) => [tipo, modelosMultidisco.envolver(ej, tipo)])),
     // Al completarse, el resultado aparece en «Mis generaciones» (privado del dueño).
     alCompletar: async (t) => {
@@ -197,6 +202,12 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
       });
       return el.id;
     },
+  });
+
+  // Carpetas vigiladas (automatizaciones locales): reglas por dueño + vigilante de disco. Arranca en `arrancar()` y se apaga con `detener()`.
+  const carpetas = crearServicioCarpetas({
+    datos, tabla, sesiones, subidas, trabajos, tiposTrabajo: () => Object.keys(ejecutoresCrudos),
+    ...(opciones.carpetasVigiladas ? { opciones: opciones.carpetasVigiladas } : {}),
   });
 
   /**
@@ -234,6 +245,7 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     for (const c of await almacenes.chats.list()) if (c.ownerId === id) { await conversaciones.remove(actores(admin).chat, c.id).catch(() => {}); chats++; }
     // Flujos y biblioteca de Motion Graphics: personales, se borran siempre (también con «reasignar»).
     const motion = await limpiarMotionDeUsuario(datos, id);
+    await carpetas.eliminarDeUsuario(id); // sus reglas de carpetas vigiladas (los archivos de sus carpetas no se tocan)
     await sesiones.eliminarUsuario(id);
     return { ...informe, trabajos: suyos.length, chats, flujosMotion: motion.flujos };
   }
@@ -252,10 +264,13 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     await sesiones.purgarCaducadas();
     void trabajos.iniciar();
     if (opciones.vigilarUbicaciones !== false) { modelosMultidisco.vigilante.iniciar(); void modelosMultidisco.vigilante.tick(); }
+    if (opciones.carpetasVigiladas !== false) void carpetas.vigilante.iniciar(); // también procesa lo que llegó con la app cerrada
     ultimoArranque = { en: new Date().toISOString(), informe };
     return informe;
   }
 
-  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos, subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, modelosMultidisco, ubicaciones: modelosMultidisco.gestor, ultimoArranque: () => ultimoArranque };
+  // `trabajos.detener()` (lo que ya llaman el arranque y las pruebas) apaga también el vigilante de carpetas: nada queda vivo.
+  const trabajosConVigilante = { ...trabajos, async detener() { await carpetas.vigilante.detener(); await trabajos.detener(); } };
+  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos: trabajosConVigilante, carpetas, detener: () => trabajosConVigilante.detener(), subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, modelosMultidisco, ubicaciones: modelosMultidisco.gestor, ultimoArranque: () => ultimoArranque };
 }
 export type { Almacen, Usuario };

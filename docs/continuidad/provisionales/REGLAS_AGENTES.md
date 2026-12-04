@@ -29,6 +29,19 @@ Fuentes que reúne: `docs/lab/REGLAS_LAB.md` (reglas 1–15 del laboratorio), `.
 11. Guardado (usuario, 2026-12-04): el coordinador hace commit y push a GitHub tras cada bloque; trabajo incompleto en
     ramas `wip/<tema>` subidas; sin force push; sin credenciales ni datos personales; nada solo en worktrees.
 
+12. **Pruebas sin tiempos fijos** (T19): esperar por condición (`test/lab/ayudantes/esperar.ts`), nunca con `setTimeout`
+    fijo; no subir límites ni quitar aserciones para «estabilizar». Si una prueba es inestable, buscar la causa raíz
+    (puede ser un defecto real, como `detener()` en T19).
+13. **Toda corrección con una prueba que falle sin ella** (comprobado deshaciendo el cambio). Si una prueba existente
+    afirmaba el defecto (p. ej. la fuga M1 en T27), se corrige su aserción explicándolo en la ficha, sin debilitarla.
+14. **Privacidad en vistas compartidas** (T27): los mensajes visibles a todos (disponibilidad, cola, recursos) nunca
+    incluyen datos de trabajos, discos, modelos ni rutas de otros usuarios.
+15. **Nunca degradar calidad automáticamente** (T24/T26): selección de motor, perfil de memoria y recuperación solo
+    cambian CÓMO se ejecuta; bajar precisión, resolución, pasos, fps, duración o modelo exige decisión explícita del usuario.
+16. **Encargo cerrado:** cada agente recibe una lista cerrada de archivos; si el defecto está fuera, lo describe con
+    archivo:línea y no lo toca. El coordinador registra solo los archivos que integra (filtra filas de otros agentes) y
+    guarda el trabajo en curso de los agentes en `wip/agentes-en-curso` sin mezclarlo en la rama de trabajo.
+
 ## Especialidades → skill a cargar
 
 | Especialidad | Skill | Agente base |

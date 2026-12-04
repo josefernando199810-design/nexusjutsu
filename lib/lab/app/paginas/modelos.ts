@@ -13,7 +13,7 @@
 // Las firmas del usuario se leen de `<datos>/firmas-modelos.json` (validación estricta, ver lib/lab/modelos/firmas.ts).
 // «Instalado» (el archivo existe) NO es «verificado» (SHA-256 igual al publicado), y una firma sin verificar no prueba compatibilidad.
 import { createHash } from "node:crypto";
-import { access, stat } from "node:fs/promises";
+import { access, stat, statfs } from "node:fs/promises";
 import { basename, extname, join, relative } from "node:path";
 import { checkCompatibility, checkLicense, type CompatTarget } from "../../biblioteca/compatibilidad.ts";
 import { USAGE_STATES, transition, type UsageState } from "../../biblioteca/estados.ts";
@@ -29,6 +29,7 @@ import { FORGE_NEO_VERIFICACION, NOMBRE_YAML_COMFY, escribirExtraModelPaths, gen
 import { ETIQUETA_ESTADO_MODELO, estadoDeRegistro, type EstadoModelo, type ResolucionModelo, type VistaEstado } from "../../modelos/estado-modelo.ts";
 import { ETIQUETA_TIPO, MARCADOR, TIPOS_UBICACION, type EstadoUbicacion, type UbicacionFila } from "../../modelos/ubicaciones.ts";
 import { combinarRaices, validarListaRaices, validarRaiz } from "../../modelos/raices.ts";
+import { CARPETA_POR_TIPO, ETIQUETA_ESTADO_DESCARGA, crearGestorDescargas, formatearBytes, type DepsGestorDescargas, type GestorDescargas, type VistaDescarga } from "../../modelos/gestor-descargas.ts";
 import { clasificarUniversal, type ClasificacionUniversal } from "../../modelos/universal.ts";
 import { leerWorkflow, type InfoWorkflow } from "../../modelos/workflows.ts";
 import { crearAlmacenArchivo, type Almacen } from "../nucleo/almacen.ts";
@@ -423,6 +424,7 @@ ${candidatos.length ? botonAccion(c.v, "/modelos/hash-candidatos", "Calcular SHA
     : "";
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css"><script src="/estatico/modelos.js" defer></script>
 ${pend}
+<p><a href="/modelos/descargas">Descargas de modelos</a> · <a href="/modelos/ubicaciones">Ubicaciones</a></p>
 ${await tarjetaRaices(c, rows)}
 ${tarjetaResumenUbicaciones(c, (await filasUbicaciones(c, false)).filas)}
 <section class="nx-tarjeta" id="hash-panel" data-hash-panel ${e.activo ? 'data-activo="1"' : ""}><h2>Cálculo de hash (SHA-256)</h2><p data-hash-texto role="status">${e.activo ? "Calculando…" : "Sin cálculos en curso."}</p><progress data-hash-barra max="100" value="0" aria-label="Progreso del hash"></progress><p class="nx-pequeno">Se calcula solo para archivos de hasta ${LIMITE_HASH_AUTOMATICO / 2 ** 20} MB; los mayores, bajo demanda desde su ficha. Una caché por tamaño y fecha evita recalcular lo que no cambió.</p></section>
@@ -637,7 +639,7 @@ ${formulario(c.v, "/modelos/ubicaciones/comfy/escribir", `<div class="nx-form"><
   const consulta = p.query.get("dnombre") ? await sm.comprobarAntesDeDescargar({ nombre: (p.query.get("dnombre") ?? "").slice(0, 300), tamano: Number(p.query.get("dtamano") ?? "0"), sha256: (p.query.get("dsha") ?? "").trim() || null }) : null;
   const descargas = tarjeta("Antes de descargar (duplicados en todas las ubicaciones)", `<form method="get" action="/modelos/ubicaciones" class="nx-fila"><label>Nombre del archivo <input name="dnombre" maxlength="300" value="${esc(p.query.get("dnombre") ?? "")}"></label><label>Tamaño (bytes) <input name="dtamano" type="number" min="0" value="${esc(p.query.get("dtamano") ?? "")}"></label><label>SHA-256 (opcional) <input name="dsha" maxlength="64" value="${esc(p.query.get("dsha") ?? "")}"></label><button class="nx-boton" type="submit">Comprobar</button></form>
 ${consulta ? `<p>${insignia(consulta.accion === "descargar" ? "Se puede descargar" : consulta.accion === "ya-existe" ? "Ya existe" : consulta.accion === "posible-duplicado" ? "Posible duplicado" : "Descarga en curso", consulta.accion === "descargar" ? "ok" : "aviso")} ${esc(consulta.mensaje)}</p>${consulta.avisos.map((a) => `<div class="nx-pequeno">${esc(a)}</div>`).join("")}` : ""}
-<p class="nx-pequeno">Solo informa: este programa no tiene gestor de descargas con red todavía; la comprobación y el bloqueo de descargas simultáneas están listos para enchufarlo (<code>protegerDescarga</code>).</p>`);
+<p class="nx-pequeno">Esta comprobación solo informa. Las descargas reales (con tu confirmación, duplicados ya comprobados y bloqueo de descargas simultáneas) se gestionan en <a href="/modelos/descargas">Modelos y LoRA → Descargas</a>.</p>`);
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css">
 <p><a href="/modelos">← Volver al catálogo</a></p>${avisosHtml}
 ${tarjeta("Ubicaciones de modelos", `${tablaUbicaciones(c, filas, true)}${formulario(c.v, "/modelos/ubicaciones/comprobar", `<button class="nx-boton" type="submit">Comprobar conexión ahora</button>`)}<p class="nx-pequeno">Se comprueba solo cada pocos segundos, al escanear y antes de lanzar un trabajo. Si un disco aparece con otra letra, se reasocia solo (por su marcador o por el volumen) y se avisa. Quitar una ubicación solo la saca del registro: nunca se borra ni se mueve ningún archivo.</p>`)}
@@ -651,6 +653,114 @@ function tarjetaDisponibilidad(c: Ctx, r: Recurso, v: VistaEstado, res: Resoluci
   const ruta = `/modelos/${r.id}`;
   const rs = res === null ? "" : res.ok ? `<p class="nx-pequeno">Se usaría: <code>${esc(res.rutaAbsoluta)}</code>${res.esCopia ? " (copia idéntica)" : ""}.</p>${res.avisos.map((a) => `<div class="nx-pequeno">${esc(a)}</div>`).join("")}` : `<p class="nx-pequeno">No hay copia utilizable: ${esc(res.motivo)}</p>`;
   return tarjeta("Disponibilidad (multidisco)", `<p>${insigniaModelo(v)}</p>${rs}<div class="nx-acciones">${r.ubicacionId ? botonAccion(c.v, `${ruta}/verificar`, "Verificar archivo (cabecera y tamaño)") + botonAccion(c.v, `${ruta}/verificar`, "Verificar con SHA-256 (lento)", { campos: { hash: "1" } }) : ""}</div><p class="nx-pequeno">Nunca se borra ni se mueve nada: si el archivo está dañado, decide tú. Un error de lectura por desconexión no marca el modelo como dañado.</p>`);
+}
+
+
+// ---------- Descargas de modelos (gestor: lib/lab/modelos/gestor-descargas.ts) ----------
+const gestoresDescargas = new WeakMap<Servicios, GestorDescargas>();
+const opcionesDescargas = new WeakMap<Servicios, Partial<DepsGestorDescargas>>();
+/** Sustituye opciones del gestor (hosts permitidos, concurrencia, `permitirLocalPrueba` SOLO en pruebas...). Debe llamarse antes del primer uso. */
+export function configurarDescargas(s: Servicios, o: Partial<DepsGestorDescargas>): void { opcionesDescargas.set(s, o); gestoresDescargas.delete(s); }
+/** Gestor de descargas de la aplicación; el buscador de recursos usa `gestorDescargas(s).solicitarDescarga` (tipo `SolicitarDescarga`). */
+export function gestorDescargas(s: Servicios): GestorDescargas {
+  let g = gestoresDescargas.get(s);
+  if (g) return g;
+  const sm = s.modelosMultidisco;
+  const hostsEnv = (process.env.NEXUSJUTSU_DESCARGAS_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  g = crearGestorDescargas({
+    archivoEstado: join(s.datos, "descargas-modelos.json"),
+    destinos: async () => {
+      const e = await sm.entorno();
+      return e.ubicaciones.map((u) => ({ id: u.id, etiqueta: u.etiqueta, ruta: u.ruta, soloLectura: u.soloLectura, conectada: e.estados.get(u.id)?.estado === "conectada" }));
+    },
+    entorno: () => sm.entorno(),
+    espacioLibre: async (ruta) => { try { const e = await statfs(ruta); return Number(e.bavail) * Number(e.bsize); } catch { return null; } },
+    bloqueo: sm.bloqueoDescargas,
+    ...(hostsEnv.length ? { hostsPermitidos: hostsEnv } : {}),
+    ...(opcionesDescargas.get(s) ?? {}),
+  });
+  gestoresDescargas.set(s, g);
+  void g.iniciar();
+  return g;
+}
+
+const tamTexto = (n: number | null) => (n === null ? "tamaño desconocido" : formatearBytes(n));
+const etaTexto = (n: number | null) => (n === null ? "—" : n < 90 ? `${n} s` : `${Math.round(n / 60)} min`);
+function filaDescarga(c: Ctx, d: VistaDescarga): string {
+  const acc = (a: string, t: string, extra: { confirmar?: string; clase?: string } = {}) => botonAccion(c.v, `/modelos/descargas/${d.id}/${a}`, t, extra);
+  const act: string[] = [];
+  if (d.estado === "esperando-consentimiento") act.push(acc("confirmar", "Confirmar y descargar", { clase: "nx-boton" }), acc("cancelar", "Rechazar"));
+  if (d.estado === "descargando" || d.estado === "en-cola" || d.estado === "esperando-dependencias") act.push(acc("pausar", "Pausar"));
+  if (d.estado === "pausada" || d.estado === "fallida") act.push(acc("reanudar", "Reanudar"));
+  if (!["completada", "pendiente-verificar", "cancelada", "cuarentena"].includes(d.estado) && d.estado !== "esperando-consentimiento") act.push(acc("cancelar", "Cancelar", { confirmar: "Se borrará lo descargado hasta ahora de este archivo. ¿Cancelar la descarga?" }));
+  if (["completada", "pendiente-verificar", "cancelada", "cuarentena", "fallida"].includes(d.estado)) act.push(acc("olvidar", "Quitar de la lista"));
+  const tipoIns = d.estado === "completada" ? "ok" : d.estado === "fallida" || d.estado === "cuarentena" ? "error" : d.estado === "pendiente-verificar" || d.estado === "pausada" || d.estado === "esperando-consentimiento" ? "aviso" : "info";
+  const consent = d.estado === "esperando-consentimiento"
+    ? `<dl class="nx-datos"><dt>Origen</dt><dd>${esc(d.origen)} (<code>${esc(d.resumen.host)}</code>)</dd><dt>Dirección</dt><dd><code>${esc(d.urlVisible)}</code></dd><dt>Licencia</dt><dd>${esc(d.licencia ?? "No indicada: revísala en la página de origen antes de confirmar")}</dd><dt>Tamaño</dt><dd>${esc(tamTexto(d.total))}</dd><dt>Destino</dt><dd>${esc(d.destino.etiqueta)} · <code>${esc(d.resumen.destinoRuta)}</code></dd><dt>Verificación</dt><dd>${d.resumen.sha256Conocido ? "SHA-256 publicado: se comprobará" : "Sin SHA-256 publicado: quedará pendiente de verificar"}</dd></dl>${d.dependeDe.length ? `<p class="nx-pequeno">Incluye ${d.dependeDe.length} dependencia(s) que se descargarán antes (se confirman juntas).</p>` : ""}` : "";
+  const avisos = d.avisos.map((a) => `<div class="nx-pequeno">${esc(a)}</div>`).join("");
+  const ver = d.estado === "pendiente-verificar" && d.sha256Calculado
+    ? `<div class="nx-pequeno">SHA-256 calculado: <code class="nx-hash">${esc(d.sha256Calculado)}</code></div>${formulario(c.v, `/modelos/descargas/${d.id}/verificar`, `<label>Contrastar con el SHA-256 publicado <input name="sha256" maxlength="64" required></label> <button class="nx-boton" type="submit">Verificar</button>`, 'class="nx-fila"')}` : "";
+  const info = d.error ? `<div class="nx-flash nx-flash--error">${esc(d.error)}</div>` : d.nota ? `<div class="nx-pequeno">${esc(d.nota)}</div>` : "";
+  const pct = d.porcentaje ?? 0;
+  const cuarentena = d.rutaCuarentena ? `<div class="nx-pequeno">Archivo en cuarentena (no se usa ni se registra): <code>${esc(d.rutaCuarentena)}</code></div>` : "";
+  return `<tr data-descarga="${esc(d.id)}"><td><strong>${esc(d.nombre)}</strong><div class="nx-pequeno">${esc(CARPETA_POR_TIPO[d.tipo] ?? d.tipo)} · ${esc(d.destino.etiqueta)}</div>${d.noSeCargara ? '<div class="nx-pequeno">Formato pickle: no se cargará.</div>' : ""}${consent}${avisos}${info}${cuarentena}${ver}</td>
+<td><span data-d-estado="${esc(d.id)}">${insignia(d.estadoEtiqueta, tipoIns)}</span>${d.esperaA.length ? `<div class="nx-pequeno">Espera a ${d.esperaA.length} dependencia(s)</div>` : ""}</td>
+<td><progress max="100" value="${pct}" data-d-barra="${esc(d.id)}" aria-label="Progreso de ${esc(d.nombre)}"></progress><div class="nx-pequeno" data-d-texto="${esc(d.id)}">${esc(`${formatearBytes(d.bytes)} de ${tamTexto(d.total)}${d.porcentaje !== null ? ` (${d.porcentaje} %)` : ""}${d.bytesPorSegundo ? ` · ${formatearBytes(d.bytesPorSegundo)}/s · quedan ${etaTexto(d.etaSegundos)}` : ""}`)}</div></td>
+<td class="nx-acciones">${act.join(" ")}</td></tr>`;
+}
+
+async function paginaDescargas(c: Ctx, p: Peticion): Promise<Respuesta> {
+  const g = gestorDescargas(c.s);
+  const lista = await g.listar();
+  const e = await c.s.modelosMultidisco.entorno();
+  const destinos = e.ubicaciones.filter((u) => !u.soloLectura && e.estados.get(u.id)?.estado === "conectada");
+  const opciones = `<option value="">Automático (la ubicación «descargas» si existe)</option>${destinos.map((u) => `<option value="${esc(u.id)}">${esc(u.etiqueta)} · ${esc(u.ruta)}</option>`).join("")}`;
+  const tipos = Object.keys(CARPETA_POR_TIPO).map((t) => `<option value="${esc(t)}">${esc(t)} → ${esc(CARPETA_POR_TIPO[t])}</option>`).join("");
+  const alta = formulario(c.v, "/modelos/descargas/solicitar", `<div class="nx-form"><label>Dirección del archivo (HTTPS, de un origen permitido) <input name="url" maxlength="2000" required placeholder="https://huggingface.co/…/resolve/main/modelo.safetensors"></label>
+<label>Nombre del archivo <input name="nombre" maxlength="200" required placeholder="modelo.safetensors"></label>
+<label>Clase <select name="tipo">${tipos}</select></label>
+<label>Origen (de dónde viene) <input name="origen" maxlength="200" required placeholder="Hugging Face · autor/repositorio"></label>
+<label>Licencia (si la conoces) <input name="licencia" maxlength="200"></label>
+<label>SHA-256 publicado (opcional) <input name="sha256" maxlength="64"></label>
+<label>Destino <select name="destino">${opciones}</select></label>
+<label class="nx-casilla"><input type="checkbox" name="decision" value="1"> Descargar aunque ya exista una copia posible o en un disco desconectado</label>
+<button class="nx-boton" type="submit">Preparar descarga</button></div><p class="nx-pequeno">No se descarga nada hasta que confirmes en la lista (origen, licencia, tamaño y destino). Solo se admiten orígenes HTTPS de la lista permitida; los formatos pickle (.ckpt, .pt, .pth, .bin) se rechazan.</p>`);
+  const tabla = lista.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Archivo</th><th>Estado</th><th>Progreso</th><th>Acciones</th></tr></thead><tbody>${lista.map((d) => filaDescarga(c, d)).join("")}</tbody></table></div>` : `<p class="nx-pequeno">No hay descargas todavía.</p>`;
+  const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css"><script src="/estatico/modelos.js" defer></script>
+<p><a href="/modelos">← Volver al catálogo</a> · <a href="/modelos/ubicaciones">Ubicaciones</a></p>
+${tarjeta("Pedir una descarga", alta)}
+<section class="nx-tarjeta" data-descargas data-concurrentes="${g.maxConcurrentes}"><h2>Descargas</h2>${tabla}<p class="nx-pequeno">Máximo ${g.maxConcurrentes} descargas a la vez; el resto espera en cola. Las pausadas o interrumpidas por un reinicio siguen aquí: pulsa «Reanudar» para continuar donde se quedaron (si el servidor lo admite). Un archivo cuyo SHA-256 no coincide va a cuarentena y nunca se registra ni se usa.</p></section>`;
+  void p;
+  return pagina(c.v, { titulo: "Descargas de modelos", activa: "modelos", cuerpo });
+}
+
+function registrarDescargas(r: Rutas) {
+  const ir = (tipo: "ok" | "aviso" | "error", texto: string) => volver("/modelos/descargas", tipo, texto.slice(0, 480));
+  const actor = (c: Ctx) => ({ id: c.v.usuario?.id ?? "", rol: c.v.usuario?.rol ?? "" });
+  r.get("/modelos/descargas", (p, c) => (esAdmin(c) ? paginaDescargas(c, p) : noEncontrado(c, p)));
+  r.get("/api/modelos/descargas", async (p, c) => (esAdmin(c) ? json({ descargas: await gestorDescargas(c.s).listar() }) : noEncontrado(c, p)));
+  r.post("/modelos/descargas/solicitar", async (p, c) => {
+    if (!esAdmin(c)) return noEncontrado(c, p);
+    const f = await p.formulario();
+    const res = await gestorDescargas(c.s).solicitarDescarga({
+      url: (f.get("url") ?? "").trim(), nombre: (f.get("nombre") ?? "").trim(), tipo: f.get("tipo") ?? "", origen: (f.get("origen") ?? "").trim(),
+      licencia: (f.get("licencia") ?? "").trim() || null, sha256: (f.get("sha256") ?? "").trim() || null, destino: f.get("destino") || null,
+      solicitante: actor(c), ...(marcadoOn(f.get("decision")) ? { decision: "descargar-igualmente" as const } : {}),
+    });
+    return res.ok ? ir("aviso", `Descarga preparada: revisa los datos y confirma para empezar.${res.omitidas.length ? ` Omitidas por ya existir: ${res.omitidas.map((o) => o.nombre).join(", ")}.` : ""}`) : ir("error", res.mensaje);
+  });
+  const sobre = (accion: string, f: (g: GestorDescargas, id: string, a: ReturnType<typeof actor>, form: URLSearchParams) => Promise<{ ok: true } | { ok: false; mensaje: string }>, textoOk: string) =>
+    r.post(`/modelos/descargas/:id/${accion}`, async (p, c) => {
+      if (!esAdmin(c)) return noEncontrado(c, p);
+      const res = await f(gestorDescargas(c.s), p.params.id, actor(c), await p.formulario());
+      return res.ok ? ir("ok", textoOk) : ir("error", res.mensaje);
+    });
+  sobre("confirmar", (g, id, a) => g.confirmar(id, a), "Confirmada: la descarga empieza (o espera en cola).");
+  sobre("pausar", (g, id, a) => g.pausar(id, a), "Descarga pausada; lo descargado se conserva.");
+  sobre("reanudar", (g, id, a) => g.reanudar(id, a), "Descarga reanudada.");
+  sobre("cancelar", (g, id, a) => g.cancelar(id, a), "Descarga cancelada y archivos parciales borrados.");
+  sobre("olvidar", (g, id, a) => g.olvidar(id, a), "Quitada de la lista (el archivo descargado no se toca).");
+  sobre("verificar", (g, id, a, f) => g.verificarContra(id, f.get("sha256") ?? "", a), "Verificación terminada.");
 }
 
 /** Registra las rutas de ubicaciones (solo administración). Va ANTES de `/modelos/:id` porque el enrutador usa la primera coincidencia. */
@@ -749,6 +859,7 @@ function accionRecurso(r: Rutas, sufijo: string, f: (c: Ctx, rec: Recurso, form:
 
 export function registrar(r: Rutas) {
   registrarWorkflows(r);
+  registrarDescargas(r); // antes de «/modelos/:id»
   registrarUbicaciones(r); // antes de «/modelos/:id»: el enrutador usa la primera coincidencia
   r.get("/modelos", (p, c) => (esAdmin(c) ? paginaLista(c, p) : noEncontrado(c, p)));
   r.get("/modelos/:id", (p, c) => (esAdmin(c) ? paginaFicha(c, p) : noEncontrado(c, p)));

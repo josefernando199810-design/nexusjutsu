@@ -291,3 +291,13 @@ test("B6: si el estado cambia entre la comprobación y el borrado (reintentar + 
   } finally { await cola.detener(); await rm(datos, { recursive: true, force: true }); }
 });
 
+
+test("cmd.exe y powershell.exe se ejecutan por ruta absoluta de System32 (no se buscan en la carpeta de trabajo)", async () => {
+  const { rutaProgramaSistema } = await import("../../lib/lab/modelos/volumenes.ts");
+  assert.equal(rutaProgramaSistema("cmd.exe", "C:\\Windows"), "C:\\Windows\\System32\\cmd.exe");
+  assert.equal(rutaProgramaSistema("powershell.exe", "C:\\Windows\\"), "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+  assert.equal(rutaProgramaSistema("cmd.exe", undefined), "cmd.exe", "sin SystemRoot se deja el nombre");
+  assert.equal(rutaProgramaSistema("cmd.exe", "..\\malo"), "cmd.exe", "SystemRoot no absoluto: no se usa");
+  assert.equal(rutaProgramaSistema("cmd.exe", "C:\\Win\"dows"), "cmd.exe", "caracteres peligrosos: no se usa");
+  assert.equal(rutaProgramaSistema("otro.exe", "C:\\Windows"), "otro.exe");
+});

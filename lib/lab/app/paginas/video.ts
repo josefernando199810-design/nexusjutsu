@@ -87,10 +87,17 @@ const num = (f: URLSearchParams, k: string): number => { const v = f.get(k); ret
 const numOpc = (f: URLSearchParams, k: string): number | undefined => { const n = num(f, k); return Number.isNaN(n) ? undefined : n; };
 
 // ---------- Crear video ----------
+/** Escenas del formulario: campos «escena» (uno por escena) y, por compatibilidad, el antiguo «escenas» (una por línea). Máximo 12 (se valida en validarCrear). */
+export function escenasDeForm(f: URLSearchParams): string[] {
+  const viejas = (f.get("escenas") ?? "").split(/\r?\n/);
+  return [...f.getAll("escena"), ...(f.has("escenas") ? viejas : [])];
+}
+export const ESCENAS_POR_DEFECTO = 5;
+export const ESCENAS_MAX = 12;
 function paramsCrearDeForm(f: URLSearchParams) {
   return validarCrear({
     prompt: f.get("prompt"), negativo: f.get("negativo") ?? "", estilo: f.get("estilo") ?? "Auto", calidad: num(f, "calidad"), duracion: num(f, "duracion"), fps: numOpc(f, "fps"),
-    escenas: (f.get("escenas") ?? "").split(/\r?\n/), referencias: f.getAll("referencias"), memoria: f.get("memoria") ?? "medio", semilla: f.get("semilla") ?? null,
+    escenas: escenasDeForm(f), referencias: f.getAll("referencias"), memoria: f.get("memoria") ?? "medio", semilla: f.get("semilla") ?? null,
   });
 }
 
@@ -115,6 +122,9 @@ export function prellenadoCrearVideo(q: URLSearchParams): { valores: Partial<Rec
 
 async function formCrear(c: Ctx, v: Partial<Record<string, string | string[]>> = {}) {
   const val = (k: string, d = "") => String(v[k] ?? d);
+  // Escenas: 5 casillas por defecto (más si ya hay más rellenas, hasta 12); «Añadir escena» crea otra con JavaScript.
+  const previas = ([] as string[]).concat(v.escena ?? []).concat(typeof v.escenas === "string" && v.escenas ? v.escenas.split(/\r?\n/) : []);
+  const escenasValores = Array.from({ length: Math.min(ESCENAS_MAX, Math.max(ESCENAS_POR_DEFECTO, previas.length)) }, (_, i) => previas[i] ?? "");
   const imgs = await c.s.subidas.listar(c.v.usuario!, "imagen");
   const marcadas = new Set(([] as string[]).concat(v.referencias ?? []));
   const perfil = (await c.s.ajustes()).perfil;
@@ -125,7 +135,9 @@ async function formCrear(c: Ctx, v: Partial<Record<string, string | string[]>> =
 <input type="hidden" name="_csrf" value="${esc(c.v.csrf ?? "")}">
 <label>Prompt <textarea name="prompt" rows="4" required maxlength="2000" placeholder="Describe el vídeo que quieres crear">${esc(val("prompt"))}</textarea></label>
 <label>Prompt negativo (opcional) <textarea name="negativo" rows="2" maxlength="1000">${esc(val("negativo"))}</textarea></label>
-<label>Escenas (opcional, una por línea; la duración se reparte a partes iguales y cada cambio de escena es un corte) <textarea name="escenas" rows="3">${esc(val("escenas"))}</textarea></label>
+<fieldset class="nx-escenas" data-escenas data-max="${ESCENAS_MAX}"><legend>Escenas (opcional: deja en blanco las que no uses; la duración se reparte a partes iguales y cada cambio de escena es un corte)</legend>
+<div id="escenas-lista">${escenasValores.map((e, i) => `<label class="nx-escena">Escena ${i + 1} <input type="text" name="escena" maxlength="500" value="${esc(e)}"></label>`).join("")}</div>
+<button type="button" class="nx-boton nx-boton--pequeno" id="escena-mas" data-escena-mas>Añadir escena</button> <span class="nx-pequeno" id="escena-estado" role="status">Hasta ${ESCENAS_MAX} escenas.</span></fieldset>
 ${sel("estilo", "Estilo", ESTILOS.map((e) => [e, e] as [string, string]), val("estilo", "Auto"))}
 ${sel("calidad", "Calidad (lado corto)", [["360", "360p"], ["480", "480p"], ["720", "720p"], ["1080", "1080p"]], val("calidad", "720"))}
 ${sel("memoria", "Uso de memoria (perfil)", [["bajo", "Bajo", "fragmentos cortos"], ["medio", "Medio"], ["alto", "Alto", "fragmentos largos"]], val("memoria", memoriaPorDefecto))}
@@ -290,7 +302,7 @@ export function registrar(r: Rutas) {
   });
   r.post("/crear-video/plan", async (p, c) => {
     const f = await p.formulario();
-    const valores = Object.fromEntries([...new Set(f.keys())].filter((k) => k !== "_csrf").map((k) => [k, k === "referencias" ? f.getAll(k) : f.get(k)!]));
+    const valores = Object.fromEntries([...new Set(f.keys())].filter((k) => k !== "_csrf").map((k) => [k, k === "referencias" || k === "escena" ? f.getAll(k) : f.get(k)!]));
     let plan = "";
     try { plan = await bloquePlan(c, paramsCrearDeForm(f)); } catch (e) { plan = `<p class="nx-errores" role="alert">${esc((e as Error).message)}</p>`; }
     return paginaCrear(c, valores, plan);

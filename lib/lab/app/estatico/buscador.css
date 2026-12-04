@@ -1,0 +1,9 @@
+/* Buscar recursos */
+.nx-bus-proveedor { margin: 0 0 14px; padding: 10px 14px; border: 1px solid var(--nx-borde, #ccc); border-radius: 8px; }
+.nx-bus-proveedor legend { font-weight: 600; padding: 0 6px; }
+.nx-bus-proveedor input[type="password"] { width: min(100%, 360px); }
+.nx-datos { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); gap: 8px 16px; margin: 0 0 14px; }
+.nx-datos dt { color: var(--nx-texto-2); font-weight: 600; }
+.nx-datos dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.nx-hash { word-break: break-all; font-size: 12px; }
+@media (max-width: 600px) { .nx-datos { grid-template-columns: minmax(0, 1fr); gap: 2px; } .nx-datos dd { margin-bottom: 8px; } }

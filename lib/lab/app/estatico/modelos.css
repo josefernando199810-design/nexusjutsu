@@ -6,3 +6,5 @@
 [data-hash-panel] progress { width: 100%; height: 10px; }
 [data-hash-panel]:not([data-activo]) progress { display: none; }
 @media (max-width: 600px) { .nx-datos { grid-template-columns: minmax(0, 1fr); gap: 2px; } .nx-datos dd { margin-bottom: 8px; } }
+[data-descargas] progress { width: 100%; height: 10px; }
+[data-descargas] td { vertical-align: top; }

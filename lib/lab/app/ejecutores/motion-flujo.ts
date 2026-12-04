@@ -21,7 +21,8 @@ import { cargarFlujo, generarMetadatos, planificar, traducirFlujo, type Traducci
 
 export const TIPO_FLUJO = "motion-flujo";
 export const TABLA_FLUJOS = "flujos-motion";
-export type FilaFlujoGuardado = { id: string; ownerId: string; nombre: string; json: string; actualizadoEn: string };
+/** `version`: contador de guardados del editor visual (ausente = 0); sirve para no pisar ediciones concurrentes. */
+export type FilaFlujoGuardado = { id: string; ownerId: string; nombre: string; json: string; actualizadoEn: string; version?: number };
 export type ParametrosFlujo = { flujoId: string };
 const ID_FLUJO_FILA = /^[\w-]{1,80}$/;
 

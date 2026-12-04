@@ -163,3 +163,19 @@ pruebas fallan con el código anterior (comprobado). Detalle completo: ficha T3 
 | X2/X3 TOCTOU de carpetas de destino y de `extra_model_paths.yaml` | Requiere atacante local con escritura; bajo |
 | X4 URLs loopback permitidas en `image_path` de LightX2V | Decisión de diseño; propuesta: enviar imágenes en base64 |
 | Junctions NTFS y FIFO en Windows | Sin Windows en la nube; las pruebas de FIFO/enlaces se omiten allí |
+
+## Revisión del código nuevo T16–T19 (2026-12-04, T27)
+
+Revisión independiente limitada al código nuevo desde T15 (sin repetir T3/T14). Sin hallazgos críticos ni altos.
+| Hallazgo | Estado |
+| --- | --- |
+| M1 (media) `disponible()` sin trabajo revelaba a otros invitados el disco y el modelo del trabajo en cabeza de cola | Corregido: sin trabajo no se consulta nada; `trabajoEnTurno` eliminado; prueba HTTP con dos invitados |
+| B1 ubicaciones anidadas expuestas por la carpeta padre; rechazados visibles por carpeta compartida | Corregido: anidadas rechazadas; aviso en el plan de compartir |
+| B2 `crearMarcador` sin confirmar el volumen | Corregido |
+| B3 TOCTOU `lstat`/`open` del marcador | Endurecido (`O_NOFOLLOW`, `fstat`, lectura acotada); sin prueba determinista de la carrera |
+| B4 reasociación automática solo por marcador copiable | Corregido: exige también el volumen fuerte |
+| B5 `informe-flujo.json` sin `abrirArchivoRegular` | Corregido (límite 1 MB, FIFO no cuelga) |
+| B6 carrera «Reintentar»/«Reiniciar desde cero» | Corregido (rechaza con el trabajo en marcha; relee el estado antes de borrar) |
+| `cmd.exe`/`powershell.exe` buscados en la carpeta de trabajo | Corregido: ruta absoluta de `%SystemRoot%\System32` |
+| X3 se extiende a `escribirExtraModelPaths` | Pendiente (bajo) |
+Solo en Windows/Tailscale real: junctions con `fs.rm` y `lstat`, `realpath` a UNC de letras de red, salida real de `vol`/`Get-Volume`, YAML leído por ComfyUI, escucha real de motores (§5 de `INTEGRACION_CODEX.md`).

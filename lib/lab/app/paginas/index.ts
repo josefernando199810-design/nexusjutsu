@@ -12,6 +12,8 @@ import { registrar as motion } from "./motion.ts";
 import { registrar as biblioteca } from "./biblioteca.ts";
 import { registrar as cola } from "./cola.ts";
 import { registrar as modelos } from "./modelos.ts";
+import { registrar as carpetasVigiladas } from "./carpetas-vigiladas.ts";
+import { registrar as buscador } from "./buscador.ts";
 
 export function registrarPaginas(r: Rutas) {
   registrarAcceso(r);
@@ -26,4 +28,6 @@ export function registrarPaginas(r: Rutas) {
   biblioteca(r);
   cola(r);
   modelos(r);
+  carpetasVigiladas(r);
+  buscador(r);
 }

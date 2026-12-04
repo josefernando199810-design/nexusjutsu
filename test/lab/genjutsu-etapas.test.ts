@@ -55,7 +55,11 @@ test("tres bailarinas -> tres gatos: transferencia adaptada, nunca esqueleto hum
   const humano = opciones({ asignaciones: [{ origenId: "o", destinoId: "d", referencias: ["r"], anatomia: "humanoide" }] });
   assert.equal(construirPlanDetallado("intercambio_movimiento", humano).transferencias[0].modo, "exacta");
   assert.throws(() => construirPlan("video_con_referencia", opciones({ asignaciones: [{ origenId: "o", destinoId: "d", referencias: ["r"], anatomia: "cuadrupedo", antropomorfo: true }] })), /no se permiten animales humanoides/);
-  assert.throws(() => construirPlan("video_con_referencia", opciones({ asignaciones: [{ origenId: "o", destinoId: "d", referencias: ["r"], anatomia: "ave" }] })), /No hay esqueleto ni mapa/);
+  // Ajustado por el soporte anatómico: un ave ya no da error; el plan usa el método sin esqueleto («flujo»), nunca el humano.
+  for (const anatomia of ["ave", "serpentiforme", "otro"] as const) {
+    const d = construirPlanDetallado("video_con_referencia", opciones({ asignaciones: [{ origenId: "o", destinoId: "d", referencias: ["r"], anatomia }] }));
+    assert.equal(d.transferencias[0].modo, "flujo", anatomia);
+  }
 });
 
 test("validaciones de opciones: 1:1, referencias, duración", () => {

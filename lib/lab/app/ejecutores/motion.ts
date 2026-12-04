@@ -17,6 +17,10 @@ import { findFont } from "../../motion/render.ts";
 import { localPath, nodeExec, type Exec } from "../../video/ffmpeg.ts";
 import { FORMAT_RESOLUTIONS, type MotionFormat } from "../../motion/escenas.ts";
 import {
+  MOTORES_PEDIDOS, detectarRemotion, motorDeHerramienta, propsTarjetaDesdePublicidad, propsTituloDesdeCreativa, renderizarConRemotion,
+  type EstadoRemotion, type Lanzador, type MotorPedido,
+} from "../../motion/remotion/index.ts";
+import {
   FORMATOS_PUBLICIDAD, PALETAS, PLANTILLAS_HISTORIA, PLANTILLAS_PUBLICIDAD, PRESETS_CREATIVA, TRANSICIONES,
   comprobarTextoDentro, construirCreativa, construirHistoria, construirPublicidad, duracionProyecto, renderizarProyecto,
   validarEntradaCreativa, validarEntradaHistoria, validarEntradaPublicidad, validarLogotipo,
@@ -45,6 +49,8 @@ export type ParametrosMotion = {
   logotipoId?: string;
   musicaId?: string;
   vozId?: string;
+  /** Motor de render. Ausente = "ffmpeg" (el render de siempre). "remotion" nunca cae a ffmpeg en silencio; "auto" lo decide el enrutador. */
+  motor?: MotorPedido;
 };
 
 const ID_SUBIDA = /^[\w-]{1,64}$/;
@@ -127,7 +133,10 @@ export function normalizarParametros(herramienta: HerramientaMotion, crudo: unkn
     formato = typeof p.formato === "string" && (FORMATOS_PUBLICIDAD as string[]).includes(p.formato) ? (p.formato as MotionFormat) : "9:16";
   } else { const e = normalizarCreativa(p.entrada); entrada = e; problemas = validarEntradaCreativa(e); }
   if (problemas.length) throw new Error(problemas.join(" "));
-  const salida: ParametrosMotion = { herramienta, entrada, calidad, ...(formato ? { formato } : {}), ...(variantes ? { variantes } : {}), logotipoId: herramienta === "publicidad" ? id(p.logotipoId, "logotipo") : undefined, musicaId: id(p.musicaId, "música"), vozId: id(p.vozId, "voz") };
+  const motor = typeof p.motor === "string" && (MOTORES_PEDIDOS as string[]).includes(p.motor) ? (p.motor as MotorPedido) : undefined;
+  if (p.motor !== undefined && p.motor !== "" && motor === undefined) throw new Error("El motor de render debe ser ffmpeg, remotion o auto.");
+  if (herramienta === "historias" && motor === "remotion") throw new Error("Historias animadas aún no tiene versión con Remotion; usa el motor ffmpeg.");
+  const salida: ParametrosMotion = { herramienta, entrada, calidad, ...(motor && motor !== "ffmpeg" ? { motor } : {}), ...(formato ? { formato } : {}), ...(variantes ? { variantes } : {}), logotipoId: herramienta === "publicidad" ? id(p.logotipoId, "logotipo") : undefined, musicaId: id(p.musicaId, "música"), vozId: id(p.vozId, "voz") };
   construirPlan(salida, "/logotipo-pendiente.png"); // construir es puro y rápido: detecta textos que no caben, duración excesiva, etc.
   return salida;
 }
@@ -161,6 +170,10 @@ export function construirPlan(p: ParametrosMotion, rutaLogotipo?: string): PlanM
   for (const x of proyectos) {
     for (const a of comprobarTextoDentro(x.proyecto)) avisos.push(`${x.formato}: ${a}`);
     if (duracionProyecto(x.proyecto) > LIMITES.duracionMaxSec) throw new Error(`El vídeo dura más de ${LIMITES.duracionMaxSec} s; acórtalo.`);
+  }
+  if (p.motor === "remotion" || p.motor === "auto") {
+    avisos.push("Motor Remotion: el vídeo se compone con Remotion y se codifica al final con ffmpeg (CRF 16). Remotion tiene licencia propia: ver remotion/README.md.");
+    if (p.herramienta === "publicidad") avisos.push("Con Remotion se dibuja una sola tarjeta (marca, producto, oferta, precio y llamada a la acción); el logotipo y la tarjeta final solo existen con ffmpeg.");
   }
   if (p.musicaId) avisos.push("La música subida se repite en bucle hasta cubrir el vídeo y se desvanece al final.");
   if (p.vozId) avisos.push("La voz subida se mezcla sobre el vídeo desde el segundo 0; no se sincroniza con las escenas.");
@@ -205,10 +218,22 @@ function execCancelable(senal: AbortSignal, alTerminar: () => void): Exec {
 const EXT_AUDIO = [".wav", ".mp3", ".m4a", ".ogg"];
 const MIME: Record<string, string> = { ".mp4": "video/mp4", ".png": "image/png", ".json": "application/json" };
 
-export type DepsMotion = { buscarFuente?: () => Promise<string | null> };
+export type DepsMotion = {
+  buscarFuente?: () => Promise<string | null>;
+  /** Inyectables para pruebas: detección de Remotion y lanzador del subproceso. */
+  detectarRemotion?: () => Promise<EstadoRemotion>;
+  lanzarRemotion?: Lanzador;
+};
+
+/** Props de la composición Remotion de cada herramienta, con el mismo plan (formato, fps, duración, paleta) que el render ffmpeg. */
+function propsRemotion(h: HerramientaMotion, p: ParametrosMotion, x: PlanMotion["proyectos"][number]) {
+  if (h === "creativa") return { composicion: "TituloTipografico" as const, props: propsTituloDesdeCreativa(p.entrada as EntradaCreativa, x.proyecto) };
+  return { composicion: "TarjetaPublicitaria" as const, props: propsTarjetaDesdePublicidad(p.entrada as EntradaPublicidad, x.proyecto) };
+}
 
 export function ejecutoresMotion(c: ContextoEjecutores, deps: DepsMotion = {}): Record<string, Ejecutor> {
   const fuente = deps.buscarFuente ?? (() => findFont(nodeExec));
+  const remotion = deps.detectarRemotion ?? (() => detectarRemotion());
   const hacer = (h: HerramientaMotion): Ejecutor => ({
     async disponible() {
       const caps = await c.motor().capacidades();
@@ -222,6 +247,11 @@ export function ejecutoresMotion(c: ContextoEjecutores, deps: DepsMotion = {}): 
       const p = normalizarParametros(h, t.parametros);
       const fontFile = await fuente();
       if (!fontFile) throw new Error("No se encontró ninguna fuente tipográfica en el sistema.");
+      // Motor: por defecto ffmpeg (render de siempre). Con Remotion pedido y no disponible el trabajo falla con el motivo; no se sustituye.
+      const estadoRemotion = p.motor && p.motor !== "ffmpeg" ? await remotion() : null;
+      const decision = motorDeHerramienta(h, p.motor ?? "ffmpeg", { remotion: estadoRemotion?.disponible ?? false, motivoRemotion: estadoRemotion?.motivo });
+      if (decision.motor === null) throw new Error(decision.motivo ?? "El motor de render elegido no está disponible.");
+      const conRemotion = decision.motor === "remotion";
       // Archivos subidos: siempre del dueño del trabajo y dentro de su carpeta de subidas.
       let logotipo: string | undefined;
       if (p.logotipoId) logotipo = await validarLogotipo(await c.rutaSubida(t.ownerId, p.logotipoId), [join(c.datos, "subidas", t.ownerId)]);
@@ -236,7 +266,10 @@ export function ejecutoresMotion(c: ContextoEjecutores, deps: DepsMotion = {}): 
       const plan = construirPlan(p, logotipo);
       const total = plan.proyectos.reduce((a, x) => a + x.proyecto.escenas.length + 1 + (musica || voz ? 1 : 0), 0) + 1;
       let hechos = 0;
-      const exec = execCancelable(ctx.senal, () => { hechos++; ctx.progreso(Math.min(0.99, hechos / total)); });
+      // Con Remotion el progreso lo marca el render (lectura de «Rendered N/M»); con ffmpeg, cada proceso terminado.
+      const exec = execCancelable(ctx.senal, () => { if (conRemotion) return; hechos++; ctx.progreso(Math.min(0.99, hechos / total)); });
+      const nProy = plan.proyectos.length;
+      let iProy = 0;
       const salidas: ArchivoSalida[] = [];
       ctx.progreso(0.01, "Renderizando");
       let primero: string | null = null;
@@ -245,7 +278,16 @@ export function ejecutoresMotion(c: ContextoEjecutores, deps: DepsMotion = {}): 
         if (ctx.senal.aborted) throw new Error("cancelado");
         const trabajo = join(ctx.dir, `tmp-${x.formato.replace(":", "x")}`);
         ctx.progreso(null, `Renderizando ${x.formato}`);
-        const r = await renderizarProyecto({ proyecto: x.proyecto, workDir: trabajo, exec, fontFile });
+        let r: { output: string; info: { durationSec: number }; problemas: string[] };
+        if (conRemotion) {
+          const rem = propsRemotion(h, p, x);
+          const idx = iProy++;
+          ctx.progreso(null, `Renderizando ${x.formato} (motor: Remotion + ffmpeg)`);
+          r = await renderizarConRemotion({
+            ...rem, workDir: trabajo, exec, estado: estadoRemotion!, senal: ctx.senal, lanzar: deps.lanzarRemotion,
+            alProgreso: (f) => ctx.progreso(Math.min(0.9, ((idx + f) / nProy) * 0.9)),
+          });
+        } else r = await renderizarProyecto({ proyecto: x.proyecto, workDir: trabajo, exec, fontFile });
         if (r.problemas.length) throw new Error(`El vídeo no pasó la comprobación: ${r.problemas.join(" ")}`);
         const destino = join(ctx.dir, nombreSalida(p, x.formato));
         if (musica || voz) {
@@ -269,7 +311,7 @@ export function ejecutoresMotion(c: ContextoEjecutores, deps: DepsMotion = {}): 
         await writeFile(voces, JSON.stringify({ aviso: AVISO_TTS, pistas: plan.pistasVoz }, null, 2), "utf8");
         salidas.push({ nombre: "voces.json", mime: MIME[".json"], bytes: (await stat(voces)).size });
       }
-      ctx.progreso(1, "Terminado");
+      ctx.progreso(1, conRemotion ? "Terminado (motor: Remotion + ffmpeg)" : "Terminado");
       return salidas;
     },
   });

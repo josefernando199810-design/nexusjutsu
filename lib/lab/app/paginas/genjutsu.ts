@@ -5,6 +5,8 @@
 // fotograma; el clip de prueba y el render son trabajos de IA que quedan «pendientes de validación» sin ComfyUI y modelo.
 // Estado propio: tabla «genjutsu-flujos» (persistida; sobrevive a reinicios). Lo ajeno = no encontrado (también para administración).
 import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
+import { PUNTOS_ORIGEN_EDITOR, filasDelEditor, mapeoDeFormulario, mapeoExplicitoDe, tieneEditorDeMapeo, type MapeoGuardado } from "../../genjutsu/anatomia/formulario.ts";
+import { N_POR_DEFECTO_SERPIENTE } from "../../genjutsu/anatomia/topologias.ts";
 const ANATOMIA_ES: Record<Anatomia, string> = { humanoide: "humanoide (persona o personaje bípedo)", cuadrupedo: "cuadrúpedo (gato, perro, caballo…)", ave: "ave", serpentiforme: "serpentiforme", otro: "otro" };
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -41,6 +43,8 @@ type Flujo = {
   pruebaTrabajoId: string | null; renderTrabajoId: string | null; creadoEn: string; actualizadoEn: string;
   /** Solo «intercambio-movimiento»: anatomía del destino por identidad (lib/lab/genjutsu: transferencia exacta o adaptada). */
   anatomias?: Record<string, Anatomia>;
+  /** Solo «intercambio-movimiento»: mapeo explícito de huesos humano -> ave/serpentiforme por identidad (validado en el servidor). */
+  mapeos?: Record<string, MapeoGuardado>;
 };
 const tablas = new WeakMap<Servicios, Almacen<Flujo>>();
 const tabla = (s: Servicios) => { let t = tablas.get(s); if (!t) { t = crearAlmacenArchivo<Flujo>(join(s.datos, "tablas"), "genjutsu-flujos"); tablas.set(s, t); } return t; };
@@ -81,9 +85,18 @@ const resultado = <T,>(r: { ok: true; value: T } | { ok: false; errors: string[]
 
 /** Petición validable (genjutsu.ts) de un flujo, según su modo. */
 function peticion(f: Flujo) {
-  if (f.modo === "intercambio-movimiento") return { ...panelToRequest(f.panel!), anatomias: f.anatomias ?? {} };
+  if (f.modo === "intercambio-movimiento") return { ...panelToRequest(f.panel!), anatomias: f.anatomias ?? {}, mapeos: mapeosEfectivos(f) };
   const r = f.refVideo!;
   return { tool: "video-referencia", videoId: f.videoId, duration: f.duracion, prompt: r.prompt, referenceIds: r.referencias, preserve: r.preserve } as VideoReferenceRequest;
+}
+/** Mapeos explícitos vigentes (solo identidades cuya anatomía actual admite editor y con alguna pareja). */
+function mapeosEfectivos(f: Flujo): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [id, g] of Object.entries(f.mapeos ?? {})) {
+    const a = f.anatomias?.[id];
+    if (a && g.pares.length > 0) { const m = mapeoExplicitoDe(a, g); if (m) out[id] = m; }
+  }
+  return out;
 }
 const paresConsentimiento = (f: Flujo): { identityId: string; referenceId: string }[] =>
   f.modo === "intercambio-movimiento" ? f.panel!.controls.filter((x) => x.referenceId).map((x) => ({ identityId: x.identityId, referenceId: x.referenceId! })) : f.refVideo!.referencias.map((r) => ({ identityId: "video", referenceId: r }));
@@ -180,6 +193,7 @@ ${panel!.identities.length ? `<ul class="nx-lista-ident">${panel!.identities.map
       campos += panel!.controls.map((x) => `<fieldset class="nx-identidad"><legend><img class="nx-miniatura" src="/genjutsu-control/miniatura/${esc(f.id)}/${esc(x.identityId)}" alt="" width="48" height="48"> Identidad ${x.number}</legend>
 <label>Referencia <select name="ref_${esc(x.identityId)}">${opcRef(x.referenceId)}</select></label>
 <label>El sustituto es <select name="anat_${esc(x.identityId)}">${ANATOMIAS.map((a) => `<option value="${a}"${(f.anatomias?.[x.identityId] ?? "humanoide") === a ? " selected" : ""}>${esc(ANATOMIA_ES[a])}</option>`).join("")}</select></label>
+${editorMapeo(x.identityId, f.anatomias?.[x.identityId] ?? "humanoide", f.mapeos?.[x.identityId])}
 <label>Intensidad del cambio (0 a 1) <input type="number" name="int_${esc(x.identityId)}" min="0" max="1" step="0.05" value="${x.intensity}"></label>
 ${x.referenceId && (usos.get(x.referenceId) ?? 0) > 1 ? `<label class="nx-check"><input type="checkbox" name="compartir" value="${esc(x.referenceId)}"${panel!.allowShared.includes(x.referenceId) ? " checked" : ""}> Permitir que esta referencia se use en varias identidades (a propósito)</label>` : ""}</fieldset>`).join("");
       campos += `<p class="nx-pequeno">${insignia("Bloqueo anti-mezcla activo", "ok")} Cada identidad lleva una sola referencia y una referencia no se reparte entre identidades salvo que lo permitas.</p>`;
@@ -228,6 +242,20 @@ async function encolarGenjutsu(c: Ctx, f: Flujo, fase: "prueba" | "completo") {
   return t.id;
 }
 const destino = (f: Flujo) => `${MODOS[f.modo].ruta}?f=${f.id}`;
+
+/** Editor simple de correspondencias hueso de origen (humano) -> hueso de destino. Solo para ave y serpentiforme ya guardados. */
+function editorMapeo(id: string, anat: Anatomia, g: MapeoGuardado | undefined): string {
+  if (anat === "otro") return `<p class="nx-pequeno nx-texto-2">«Otro» no usa esqueleto: el movimiento se toma de máscaras por regiones y del flujo del vídeo. Pendiente de modelo (sin verificar).</p>`;
+  if (!tieneEditorDeMapeo(anat)) return "";
+  const n = g?.n ?? N_POR_DEFECTO_SERPIENTE;
+  const pares = new Map((g?.pares ?? []).map((p) => [p.destino, p.origen]));
+  const filas = filasDelEditor(anat, anat === "serpentiforme" ? n : undefined).map((d) => `<tr><td>${esc(d.replaceAll("_", " "))}</td><td><select name="map_${esc(id)}_${esc(d)}"><option value="">(libre: sin pareja)</option>${PUNTOS_ORIGEN_EDITOR.map((o) => `<option value="${esc(o)}"${pares.get(d) === o ? " selected" : ""}>${esc(o.replaceAll("_", " "))}</option>`).join("")}</select></td></tr>`).join("");
+  return `<details class="nx-mapeo"><summary>Correspondencia de huesos (${anat === "ave" ? "persona → ave" : "persona → serpentiforme"}), opcional</summary>
+<p class="nx-pequeno nx-texto-2">Sin tabla se usa el método sin esqueleto (máscaras y flujo): el esqueleto humano nunca se aplica solo a un ${anat === "ave" ? "ave" : "cuerpo serpentiforme"}. Si rellenas la tabla, cada punto de la persona se usa una sola vez y debes cubrir al menos un hueso completo. El detector de puntos de este destino está <strong>pendiente de modelo</strong> (sin verificar).</p>
+${anat === "serpentiforme" ? `<label>Puntos de la cadena (3 a 64) <input type="number" name="n_${esc(id)}" min="3" max="64" step="1" value="${n}"></label>` : ""}
+<label>Puntos del destino sin pareja <select name="sp_${esc(id)}"><option value="libre"${g?.sinPareja !== "fijo" ? " selected" : ""}>quedan libres (los decide el modelo)</option><option value="fijo"${g?.sinPareja === "fijo" ? " selected" : ""}>quedan fijos (en reposo)</option></select></label>
+<table class="nx-tabla nx-tabla-mapeo"><thead><tr><th>Punto del destino</th><th>Punto de la persona que lo mueve</th></tr></thead><tbody>${filas}</tbody></table></details>`;
+}
 
 function panelDeFormulario(f: Flujo, form: URLSearchParams): { panel: ControlPanel | null; refVideo: Flujo["refVideo"] } {
   const preserve = { ritmo: form.has("p_ritmo"), gestos: form.has("p_gestos"), camara: form.has("p_camara"), audio: form.has("p_audio") };
@@ -322,12 +350,16 @@ export function registrar(r: Rutas) {
     if (f.modo === "intercambio-movimiento") {
       const s = resultado(updatePanel(sesionDe(f), nuevo.panel!));
       const anatomias: Record<string, Anatomia> = {};
+      const mapeos: Record<string, MapeoGuardado> = {};
       for (const x of nuevo.panel!.controls) {
         const a = form.get(`anat_${x.identityId}`) ?? "humanoide";
         if (!ANATOMIAS.includes(a as Anatomia)) throw new ErrorHttp(400, "Anatomía no válida.");
         anatomias[x.identityId] = a as Anatomia;
+        const m = mapeoDeFormulario(x.identityId, a as Anatomia, form);
+        if (!m.ok) throw err400(m.errores);
+        if (m.mapeo) mapeos[x.identityId] = m.mapeo;
       }
-      f = { ...volcar(f, s), anatomias };
+      f = { ...volcar(f, s), anatomias, mapeos };
     } else {
       const refresh = ["probar", "aprobar"].includes(f.estado);
       f = refresh ? mover({ ...f, refVideo: nuevo.refVideo }, "asignar", { testClipId: undefined, aprobacion: undefined, plan: undefined }) : { ...f, refVideo: nuevo.refVideo };

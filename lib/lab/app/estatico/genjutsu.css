@@ -15,3 +15,8 @@
 .nx-trabajo .nx-progreso__relleno { display: block; height: 100%; background: #4c8dff; }
 .nx-salida video, .nx-medio { max-width: 100%; height: auto; }
 .nx-salida { overflow-wrap: anywhere; }
+.nx-mapeo { margin: 8px 0; border: 1px dashed #2a3552; border-radius: 8px; padding: 8px 10px; }
+.nx-mapeo summary { cursor: pointer; }
+.nx-tabla-mapeo { width: 100%; border-collapse: collapse; }
+.nx-tabla-mapeo th, .nx-tabla-mapeo td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #1b2540; overflow-wrap: anywhere; }
+.nx-tabla-mapeo select { max-width: 100%; }

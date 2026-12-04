@@ -20,6 +20,9 @@ import { masksAtTime } from "../../edicion/regiones.ts";
 import { union } from "../../edicion/mascaras.ts";
 import { buildUnionArgs, type PartePlan } from "../../continuidad/union.ts";
 import { planColorChain } from "../../continuidad/color.ts";
+import { ARCHIVO_FRAGMENTOS, GeneradorNoDisponible, crearManifiestoFragmentos, guardarManifiestoFragmentos, leerManifiestoFragmentos, regenerarFragmentos, unirDesdeManifiestoCon, type GeneradorFragmento } from "../../continuidad/regeneracion.ts";
+import type { InformeUnion } from "../../continuidad/union-completa.ts";
+import { sha256Archivo } from "../../modelos/hash.ts";
 import { planContinuidad } from "../../continuidad/plan.ts";
 import { QUALITY_LADDER, sizeForQuality } from "../../largos/calidades.ts";
 import { planLongVideo } from "../../largos/escenas.ts";
@@ -358,6 +361,8 @@ export type ParamsCrear = {
   prompt: string; negativo: string; estilo: (typeof ESTILOS)[number]; calidad: number; duracion: number; fps: number;
   escenas: string[]; referencias: string[]; memoria: "bajo" | "medio" | "alto"; semilla: number | null;
 };
+/** Escenas admitidas por vídeo (decisión del usuario): 5 por defecto en el formulario, ampliable hasta 12. Sin escenas = una sola. */
+export const MAX_ESCENAS = 12;
 export function validarCrear(raw: unknown): ParamsCrear {
   const p = obj(raw);
   const texto = (v: unknown, n: string, max: number, oblig: boolean) => {
@@ -374,7 +379,7 @@ export function validarCrear(raw: unknown): ParamsCrear {
   const duracion = num(p.duracion ?? 5, "La duración", 1, 300);
   const fps = Math.round(num(p.fps ?? 24, "Los fotogramas por segundo", 8, 30));
   const escenas = (Array.isArray(p.escenas) ? p.escenas : []).map((e) => texto(e, "la escena", 500, false)).filter(Boolean);
-  if (escenas.length > 12) throw new Error("Máximo 12 escenas.");
+  if (escenas.length > MAX_ESCENAS) throw new Error(`Máximo ${MAX_ESCENAS} escenas (has indicado ${escenas.length}).`);
   const referencias = (Array.isArray(p.referencias) ? p.referencias : []).map((x) => id(x, "Una referencia"));
   if (referencias.length > 4) throw new Error("Máximo 4 referencias.");
   const memoria = (p.memoria ?? "medio") as ParamsCrear["memoria"];
@@ -414,6 +419,31 @@ export function grafoFragmento(o: { unet: string; clip: string; vae: string; pro
   return g;
 }
 
+/** Parámetros guardados por fragmento en `fragmentos-manifiesto.json` (lo que hace falta para REGENERARLO sin repetir el plan entero). */
+type ParamsFragmento = { prompt: string; negativo: string; estilo: string; semilla: number; frames: number; fps: number; ancho: number; alto: number; modo: string; continuaDe: string | null; indiceReferencia: number | null; archivoReferencia: string | null };
+
+/** Genera UN fragmento con ComfyUI y lo escribe en `salida`. NO PROBADO contra ComfyUI real (sin GPU aquí). */
+async function generarFragmentoComfy(o: {
+  cli: ReturnType<typeof clienteComfy>; modelo: FilaRecurso; codificador: FilaRecurso; vae: FilaRecurso; trabajoId: string; dir: string; senal: AbortSignal;
+  memoria: ReturnType<typeof recolectorEstrategia>; progreso: (fr: number | null, e?: string) => void; params: ParamsFragmento; previo: string | null; salida: string;
+}): Promise<void> {
+  const { params: q } = o;
+  let entradas: { nombre: string; ruta: string }[] | undefined, imagenInicial: string | undefined;
+  if (q.modo === "continuar" && o.previo && q.archivoReferencia && q.indiceReferencia !== null) {
+    const png = join(o.dir, q.archivoReferencia);
+    await correrFfmpeg(extractFrameArgs(o.previo, png, q.indiceReferencia).slice(BASE.length), o.senal);
+    imagenInicial = `${o.trabajoId}_${q.archivoReferencia}`;
+    entradas = [{ nombre: imagenInicial, ruta: png }];
+  }
+  const grafo = grafoFragmento({ unet: nombreArchivo(o.modelo), clip: nombreArchivo(o.codificador), vae: nombreArchivo(o.vae), prompt: `${q.estilo !== "Auto" ? `${q.estilo}. ` : ""}${q.prompt}`, negativo: q.negativo, ancho: q.ancho, alto: q.alto, frames: q.frames, fps: q.fps, semilla: q.semilla, imagenInicial });
+  const sal = await o.cli.ejecutar(grafo, o.memoria.opciones({ senal: o.senal, entradas, progreso: o.progreso }));
+  const video = sal.find((s) => s.mime.startsWith("video/"));
+  if (!video) throw new Error("ComfyUI no devolvió un vídeo para el fragmento.");
+  await writeFile(o.salida, video.datos);
+}
+
+const cortesDeInforme = (u: InformeUnion) => u.costuras.map((x) => x.segundos);
+
 async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores, est: ConEstrategia = {}): Promise<ArchivoSalida[]> {
   const p = validarCrear(t.parametros);
   const memoria = recolectorEstrategia(est);
@@ -425,46 +455,77 @@ async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, pr
   const tam = sizeForQuality({ width: 16, height: 9 }, p.calidad);
   const ancho = redondea16(tam.width), alto = redondea16(tam.height);
   const archivos: string[] = [];
+  const guardados: ParamsFragmento[] = [];
   for (const [i, f] of plan.fragments.entries()) {
     const k = contratos[i];
     const base = i / plan.fragments.length, parte = 1 / plan.fragments.length;
     progreso(base, `Fragmento ${i + 1} de ${plan.fragments.length}`);
-    let entradas: { nombre: string; ruta: string }[] | undefined, imagenInicial: string | undefined;
-    if (k.modo === "continuar" && k.referencias[0]) {
-      const ref = k.referencias[0];
-      const previo = archivos[plan.fragments.findIndex((x) => x.id === ref.deFragmentoId)];
-      const png = join(dir, ref.archivo);
-      await correrFfmpeg(extractFrameArgs(previo, png, ref.indiceLocal).slice(BASE.length), senal);
-      imagenInicial = `${t.id}_${ref.archivo}`;
-      entradas = [{ nombre: imagenInicial, ruta: png }];
-    }
-    const grafo = grafoFragmento({ unet: nombreArchivo(r.modelo), clip: nombreArchivo(r.codificador), vae: nombreArchivo(r.vae), prompt: `${p.estilo !== "Auto" ? `${p.estilo}. ` : ""}${k.prompt}`, negativo: p.negativo, ancho, alto, frames: f.frames, fps: p.fps, semilla: k.semilla ?? Math.floor(Math.random() * 2 ** 31), imagenInicial });
-    const sal = await cli.ejecutar(grafo, memoria.opciones({ senal, entradas, progreso: (fr, e) => progreso(fr === null ? null : base + parte * fr, e ?? `Fragmento ${i + 1}`) }));
-    const video = sal.find((s) => s.mime.startsWith("video/"));
-    if (!video) throw new Error("ComfyUI no devolvió un vídeo para el fragmento " + (i + 1) + ".");
+    const ref = k.modo === "continuar" ? k.referencias[0] : undefined;
+    const idxPrevio = ref ? plan.fragments.findIndex((x) => x.id === ref.deFragmentoId) : -1;
+    const q: ParamsFragmento = { prompt: k.prompt, negativo: p.negativo, estilo: p.estilo, semilla: k.semilla ?? Math.floor(Math.random() * 2 ** 31), frames: f.frames, fps: p.fps, ancho, alto, modo: k.modo,
+      continuaDe: ref ? ref.deFragmentoId : null, indiceReferencia: ref ? ref.indiceLocal : null, archivoReferencia: ref ? ref.archivo : null };
     const ruta = join(dir, `${f.id}.mp4`);
-    await writeFile(ruta, video.datos);
+    await generarFragmentoComfy({ cli, modelo: r.modelo, codificador: r.codificador, vae: r.vae, trabajoId: t.id, dir, senal, memoria, params: q, previo: idxPrevio >= 0 ? archivos[idxPrevio] : null, salida: ruta,
+      progreso: (fr, e) => progreso(fr === null ? null : base + parte * fr, e ?? `Fragmento ${i + 1}`) });
     archivos.push(ruta);
+    guardados.push(q);
   }
   progreso(0.95, "Uniendo fragmentos");
   const infos = await Promise.all(archivos.map(sonda));
-  let filtros: (string | null)[] = archivos.map(() => null);
-  if (contratos.some((k) => k.igualarColor)) {
-    const reg = await planColorChain(nodeExec, plan.fragments.map((f, i) => ({ id: f.id, file: archivos[i], frames: infos[i].frames, overlapFrames: f.overlapFrames, continuesScene: contratos[i].modo === "continuar" })));
-    filtros = reg.map((x) => x?.filtro ?? null);
-  }
-  const partes: PartePlan[] = plan.fragments.map((f, i) => ({ path: archivos[i], frames: infos[i].frames, usefulFrames: Math.min(f.usefulFrames, infos[i].frames), overlapFrames: f.overlapFrames, transicion: contratos[i].transicion === "fundido" ? "fundido" : "corte", colorFilter: filtros[i] }));
-  await correrFfmpeg(buildUnionArgs(partes, join(dir, "salida.mp4"), p.fps).args.slice(BASE.length), senal);
+  // Manifiesto por fragmento (sha256, rango, parámetros, estado): permite aprobar/rechazar y regenerar SOLO algunos sin tocar el resto.
+  const m = await crearManifiestoFragmentos(dir, { trabajoId: t.id, ownerId: t.ownerId, fps: p.fps, fragmentos: plan.fragments.map((f, i) => ({
+    id: f.id, archivo: `${f.id}.mp4`, frames: infos[i].frames, usefulFrames: Math.min(f.usefulFrames, infos[i].frames), overlapFrames: f.overlapFrames, continuesScene: contratos[i].modo === "continuar",
+    transicion: contratos[i].transicion === "fundido" ? "fundido" as const : "corte" as const, parametros: guardados[i] as unknown as Record<string, unknown> })) });
+  const u = await unirDesdeManifiestoCon({ igualarColor: contratos.some((k) => k.igualarColor) })(dir, m);
+  if (!u) throw new Error("No se pudo unir los fragmentos.");
+  m.union = { archivo: "salida.mp4", sha256: await sha256Archivo(join(dir, "salida.mp4")), generadoEn: new Date().toISOString(), desactualizada: false };
+  await guardarManifiestoFragmentos(dir, m);
   await writeFile(join(dir, "plan.json"), JSON.stringify({ plan, contratos }, null, 1));
-  // Las uniones entre fragmentos son cortes legítimos para el detector de escenas.
-  const cortes: number[] = [];
-  let acumulado = 0;
-  for (const parte of partes.slice(0, -1)) { acumulado += parte.usefulFrames ?? parte.frames; cortes.push(acumulado / p.fps); }
   progreso(0.98, "Comprobando la calidad");
-  // Sin gancho `reintentar` a propósito (T9): regenerar UN tramo exige sustituir un fragmento y rehacer la continuidad de los siguientes
-  // (cada uno arranca del último fotograma del anterior) y la unión; eso no existe todavía. Queda «reintento propuesto, pendiente de motor».
-  const calidad = await informeCalidadVideo(dir, "salida.mp4", { cortesEsperados: cortes });
-  return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await resumenSalida(dir, "plan.json", "application/json"), calidad.salida, ...(await memoria.salidas(dir))];
+  // Sin gancho `reintentar` a propósito: el reintento de un tramo lo decide la persona (aceptar la propuesta marca fragmentos y «Regenerar los
+  // seleccionados» los rehace en un trabajo aparte, «regenerar-fragmentos»). Las uniones son cortes legítimos para el detector de escenas.
+  const calidad = await informeCalidadVideo(dir, "salida.mp4", { cortesEsperados: cortesDeInforme(u.informe) });
+  return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await resumenSalida(dir, "plan.json", "application/json"), await resumenSalida(dir, "union.json", "application/json"), await resumenSalida(dir, ARCHIVO_FRAGMENTOS, "application/json"), calidad.salida, ...(await memoria.salidas(dir))];
+}
+
+// ---------- regenerar-fragmentos (IA): rehace SOLO los fragmentos elegidos de un «Crear video» y vuelve a unir ----------
+export type ParamsRegenerar = { origen: string; ids: string[]; cambios: Record<string, { prompt?: string; semilla?: number }> };
+export function validarRegenerar(raw: unknown): ParamsRegenerar {
+  const p = obj(raw);
+  const origen = id(p.origen, "El trabajo de origen");
+  const ids = Array.isArray(p.ids) ? p.ids.map((x) => id(x, "Un fragmento")) : [];
+  if (ids.length < 1 || ids.length > 100) throw new Error("Elige entre 1 y 100 fragmentos para regenerar.");
+  const cambios: ParamsRegenerar["cambios"] = {};
+  for (const [k, v] of Object.entries(p.cambios === undefined ? {} : obj(p.cambios))) {
+    id(k, "Un fragmento");
+    const o = obj(v);
+    cambios[k] = { ...(typeof o.prompt === "string" && o.prompt.trim() ? { prompt: o.prompt.trim().slice(0, 2000) } : {}), ...(o.semilla !== undefined && o.semilla !== null ? { semilla: Math.round(num(o.semilla, "La semilla", 0, 2 ** 31)) } : {}) };
+  }
+  return { origen, ids: [...new Set(ids)], cambios };
+}
+async function ejecutarRegenerar(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores, est: ConEstrategia = {}): Promise<ArchivoSalida[]> {
+  const p = validarRegenerar(t.parametros);
+  // Carpeta del trabajo de origen: hermana de la de este (mismo dueño). Se comprueba que el manifiesto sea de ese trabajo y de ese dueño.
+  const origen = join(dirname(dir), p.origen);
+  const m = await leerManifiestoFragmentos(origen);
+  if (!m || m.trabajoId !== p.origen || m.ownerId !== t.ownerId) throw new Error("El trabajo de origen no tiene fragmentos tuyos que regenerar.");
+  const memoria = recolectorEstrategia(est);
+  const r = await recursosDeVideo(c.datos);
+  if (!r.modelo || !r.codificador || !r.vae) throw new GeneradorNoDisponible("Faltan recursos de vídeo en «Recursos».");
+  const cli = clienteComfy((await c.ajustes()).comfyUrl);
+  const generador: GeneradorFragmento = async (f, params, ctx) => {
+    const q = params as unknown as ParamsFragmento;
+    const previo = q.continuaDe ? ctx.rutaDe(q.continuaDe) : null;
+    await generarFragmentoComfy({ cli, modelo: r.modelo!, codificador: r.codificador!, vae: r.vae!, trabajoId: t.id, dir: origen, senal, memoria, params: q, previo, salida: ctx.archivoSalida, progreso: (fr) => progreso(fr === null ? null : 0.1 + 0.8 * fr, `Regenerando ${f.id}`) });
+  };
+  const informe = await regenerarFragmentos({ dir: origen, ids: p.ids, cambios: p.cambios, generador, trabajoId: t.id, senal, unir: unirDesdeManifiestoCon({}), progreso: (fr, e) => progreso(fr, e) });
+  if (informe.union) {
+    progreso(0.97, "Comprobando la calidad");
+    await informeCalidadVideo(origen, "salida.mp4", { cortesEsperados: cortesDeInforme(informe.union) }).catch(() => undefined);
+  }
+  await writeFile(join(dir, "regeneracion.json"), JSON.stringify({ origen: p.origen, generadoEn: new Date().toISOString(), regenerados: informe.regenerados, conservados: informe.conservados, invalidacion: informe.invalidacion, bloqueados: informe.bloqueados, avisos: informe.avisos, union: informe.union }, null, 1));
+  if (informe.regenerados.length === 0 && informe.avisos.length) throw new Error(informe.avisos[0]);
+  return [await resumenSalida(dir, "regeneracion.json", "application/json"), ...(await memoria.salidas(dir))];
 }
 
 // ---------- plantillas de la Biblioteca (editar-video-ia, genjutsu) ----------
@@ -551,6 +612,11 @@ export function ejecutoresVideo(c: ContextoEjecutores): Record<string, Ejecutor>
       disponible: () => motivoSinIA(c),
       validar: validarCrear,
       ejecutar: (t, x) => ejecutarCrear(t, x.dir, x.senal, x.progreso, c, x),
+    },
+    "regenerar-fragmentos": {
+      disponible: () => motivoSinIA(c),
+      validar: validarRegenerar,
+      ejecutar: (t, x) => ejecutarRegenerar(t, x.dir, x.senal, x.progreso, c, x),
     },
     "editar-video-ia": {
       disponible: () => motivoSinIA(c),

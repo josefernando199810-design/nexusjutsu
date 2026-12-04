@@ -13,6 +13,7 @@ import {
 } from "../ejecutores/motion.ts";
 import { contraste } from "../../motion/herramientas/paletas.ts";
 import { servirArchivo } from "../nucleo/archivo.ts";
+import { LICENCIA_REMOTION, detectarRemotion, type EstadoRemotion } from "../../motion/remotion/index.ts";
 import { TARJETA_AUTOMATIZACION, registrarAutomatizacion } from "./motion-automatizacion.ts";
 
 type Valores = Record<string, string>;
@@ -146,8 +147,8 @@ function leerCreativa(v: Valores): unknown {
 }
 const CAMPOS: Record<HerramientaMotion, string[]> = {
   historias: ["titulo", "plantilla", "formato", "calidad", "personajes", "guion", "subtitulos", "transicion", "fps", "pausa", "musicaId", "vozId"],
-  publicidad: ["marca", "producto", "eslogan", "oferta", "precio", "precioAnterior", "moneda", "cta", "tarjetaTexto", "tarjetaSub", "plantilla", "formato", "calidad", "variantes", "d1", "d2", "d3", "transicion", "fps", "logotipoId", "musicaId", "vozId"],
-  creativa: ["frase", "formato", "calidad", "duracion", "fps", "preset", "estilo", "paleta", "bpm", "ppp", "formasN", "semilla", "musicaId"],
+  publicidad: ["marca", "producto", "eslogan", "oferta", "precio", "precioAnterior", "moneda", "cta", "tarjetaTexto", "tarjetaSub", "plantilla", "formato", "calidad", "motor", "variantes", "d1", "d2", "d3", "transicion", "fps", "logotipoId", "musicaId", "vozId"],
+  creativa: ["frase", "formato", "calidad", "motor", "duracion", "fps", "preset", "estilo", "paleta", "bpm", "ppp", "formasN", "semilla", "musicaId"],
 };
 function valoresDe(h: HerramientaMotion, f: URLSearchParams): Valores {
   const v: Valores = {};
@@ -156,7 +157,7 @@ function valoresDe(h: HerramientaMotion, f: URLSearchParams): Valores {
 }
 function parametrosDe(h: HerramientaMotion, v: Valores): unknown {
   const entrada = h === "historias" ? leerHistorias(v) : h === "publicidad" ? leerPublicidad(v) : leerCreativa(v);
-  return { herramienta: h, entrada, calidad: v.calidad, formato: v.formato, variantes: v.variantes === "1", logotipoId: v.logotipoId || undefined, musicaId: v.musicaId || undefined, vozId: v.vozId || undefined };
+  return { herramienta: h, entrada, calidad: v.calidad, motor: v.motor || undefined, formato: v.formato, variantes: v.variantes === "1", logotipoId: v.logotipoId || undefined, musicaId: v.musicaId || undefined, vozId: v.vozId || undefined };
 }
 
 /** Comprueba que las subidas elegidas son del usuario (lo ajeno = no encontrado) y del tipo esperado. */
@@ -225,6 +226,17 @@ async function estadoEjecutor(c: Ctx, h: HerramientaMotion): Promise<string | nu
   return d[TIPO_TRABAJO[h]] ?? (c.v.capacidades[CAPACIDAD[h]] ?? null);
 }
 
+/** Estado de Remotion en lenguaje llano + aviso de licencia (la selección real del motor la valida el ejecutor). */
+function textoRemotion(r: EstadoRemotion): string {
+  return r.disponible ? `Remotion disponible (versión ${r.version ?? "desconocida"}).` : `Remotion no disponible: ${r.motivo ?? "sin detalle"}`;
+}
+function bloqueMotor(v: Valores, r: EstadoRemotion): string {
+  return `<fieldset><legend>Motor de render</legend>
+${selector(v, "motor", "Motor", [["", "ffmpeg (render actual)"], ["remotion", "Remotion + ffmpeg (composición con capas; el encode final es de ffmpeg)"], ["auto", "Automático (lo decide la operación)"]], "")}
+<p class="nx-pequeno" data-remotion="${r.disponible ? "disponible" : "no-disponible"}">${esc(textoRemotion(r))} Si eliges Remotion y no está disponible, el render fallará con el motivo: nunca se cambia a ffmpeg en silencio.</p>
+<p class="nx-pequeno">${esc(LICENCIA_REMOTION)}</p></fieldset>`;
+}
+
 async function paginaHerramienta(c: Ctx, h: HerramientaMotion, v: Valores, extra = "", estado = 200) {
   const motivo = await estadoEjecutor(c, h);
   const form = h === "historias" ? formHistorias(c, v) : h === "publicidad" ? formPublicidad(c, v) : formCreativa(c, v);
@@ -233,7 +245,7 @@ async function paginaHerramienta(c: Ctx, h: HerramientaMotion, v: Valores, extra
     : vistaPaletas(Object.keys(PALETAS));
   const cuerpo = `${HEAD}${motivo ? pendiente(`El render no está disponible ahora: ${motivo}`, "Puedes preparar y previsualizar el plan; los trabajos quedarán «pendiente de validación» hasta que el sistema cumpla los requisitos.") : ""}
 <p class="nx-texto-2">${esc(DESCRIPCION[h])}</p>${extra}
-<form method="post" action="${ruta(h)}/renderizar" class="nx-form mg-form" autocomplete="off">${campoCsrf(c.v)}${form}${botones(h, null)}</form>
+<form method="post" action="${ruta(h)}/renderizar" class="nx-form mg-form" autocomplete="off">${campoCsrf(c.v)}${form}${h === "historias" ? "" : bloqueMotor(v, await detectarRemotion())}${botones(h, null)}</form>
 ${tarjeta("Paletas y contraste", paletas)}${await panelTrabajos(c, h)}`;
   return pagina(c.v, { titulo: ETIQUETA[h], activa: ACTIVA[h], cuerpo, estado });
 }
@@ -292,7 +304,9 @@ export function registrar(r: Rutas) {
       const m = disp[TIPO_TRABAJO[h]];
       return `<section class="nx-tarjeta"><h2>${esc(ETIQUETA[h])}</h2><p>${esc(DESCRIPCION[h])}</p><p>${m ? insignia("Pendiente de validación", "pendiente") : insignia("Disponible (ffmpeg local)", "ok")}</p>${m ? `<p class="nx-pequeno">${esc(m)}</p>` : ""}<a class="nx-boton nx-boton--primario" href="${ruta(h)}">Abrir ${esc(ETIQUETA[h])}</a></section>`;
     }).join("");
-    const cuerpo = `${HEAD}<p class="nx-texto-2">Animaciones programadas con ffmpeg: no usan GPU ni modelos. Los resultados aparecen aquí y en «Mis generaciones».</p>
+    const rem = await detectarRemotion();
+    const cuerpo = `${HEAD}<p class="nx-texto-2">Animaciones programadas con ffmpeg (y, si lo eliges, Remotion para tipografía y capas): no usan GPU ni modelos. Los resultados aparecen aquí y en «Mis generaciones».</p>
+<p class="nx-pequeno" data-remotion="${rem.disponible ? "disponible" : "no-disponible"}">${esc(textoRemotion(rem))} ${esc(LICENCIA_REMOTION)}</p>
 ${pendiente(AVISO_TTS)}<div class="nx-rejilla">${tarjetas}${TARJETA_AUTOMATIZACION}</div>${await panelTrabajos(c)}`;
     return pagina(c.v, { titulo: "Motion Graphics", activa: "motion", cuerpo });
   });

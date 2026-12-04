@@ -9,7 +9,7 @@ import type { TipoModelo } from "./clasificar.ts";
 
 export type PlantillaCarpeta = {
   id: string;
-  origen: "lora" | "text_encoders" | "comfyui" | "pinokio" | "forge-neo";
+  origen: "lora" | "text_encoders" | "descargas" | "comfyui" | "pinokio" | "forge-neo";
   etiqueta: string;
   ruta: string; // ruta Windows (puede llevar un "*" en la plantilla de Pinokio)
   tipoEsperado: TipoModelo | null; // pista; la cabecera manda
@@ -22,13 +22,18 @@ export type ConfiguracionCarpetas = {
   comfyui?: string;
   pinokio?: string;
   forgeNeo?: string;
+  /** Carpeta de descargas de Nexusjutsu (decisión del usuario, 2026-12-04): por defecto D:\\descargas_nexusjutsu. */
+  carpetaDescargas?: string;
+  /** Sistema para el que se generan las plantillas (por defecto el actual). La carpeta de descargas solo aplica en "win32". */
+  plataforma?: NodeJS.Platform;
   /** Si se indica, solo se generan las plantillas de estos orígenes. */
   origenes?: PlantillaCarpeta["origen"][];
 };
 
-export const CONFIGURACION_POR_DEFECTO: Required<Omit<ConfiguracionCarpetas, "origenes">> = {
+export const CONFIGURACION_POR_DEFECTO: Required<Omit<ConfiguracionCarpetas, "origenes" | "plataforma">> = {
   carpetaLora: "D:\\lora",
   carpetaTextEncoders: "D:\\text_encoders",
+  carpetaDescargas: "D:\\descargas_nexusjutsu",
   comfyui: "D:\\ComfyUI",
   pinokio: "D:\\pinokio",
   forgeNeo: "D:\\Forge-Neo",
@@ -63,6 +68,10 @@ export function plantillasCarpetas(config: ConfiguracionCarpetas = {}): Plantill
     plantilla("lora", "lora", "Carpeta de LoRA", cfg.carpetaLora, "lora"),
     plantilla("text_encoders", "text_encoders", "Carpeta de codificadores de texto", cfg.carpetaTextEncoders, "codificador-texto"),
   ];
+  // Carpeta de descargas: ruta de Windows, solo se propone en Windows. Es una PISTA para el escaneo (solo lectura, sin mover nada).
+  if ((config.plataforma ?? process.platform) === "win32") {
+    salida.push(plantilla("descargas", "descargas", "Carpeta de descargas de Nexusjutsu", cfg.carpetaDescargas, null));
+  }
   for (const [sub, tipo] of Object.entries(TIPO_POR_SUBCARPETA_COMFYUI)) {
     salida.push(plantilla("comfyui", `comfyui/${sub}`, `ComfyUI: models/${sub}`, win32.join(cfg.comfyui, "models", sub), tipo));
   }

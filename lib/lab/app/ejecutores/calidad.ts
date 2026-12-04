@@ -18,6 +18,7 @@ import { CONFIG_REINTENTOS_INICIAL, mejorIntento, puntuacionEfectiva, type Inten
 import { nodeExec, probeVideo, type Exec } from "../../video/ffmpeg.ts";
 import { abrirArchivoRegular } from "../../importador/rutas.ts";
 import type { ArchivoSalida } from "../nucleo/trabajos.ts";
+import type { PropuestaReintento } from "../../continuidad/regeneracion.ts";
 
 export const ARCHIVO_INFORME = "informe-calidad.json";
 const NOMBRE_VALIDO = (n: string) => /^[\w][\w.-]{0,99}$/.test(n) && !n.includes("..");
@@ -144,6 +145,32 @@ export async function cargarVistaCalidad(ruta: string): Promise<VistaCalidad | n
     try {
       if ((await fh.stat()).size > 1_000_000) return null;
       return vistaCalidad(await fh.readFile("utf8"));
+    } finally { await fh.close().catch(() => undefined); }
+  } catch { return null; }
+}
+
+// ---------- propuesta de reintento (para «Aceptar propuesta»; nunca se ejecuta sola) ----------
+/** Plan de reintento guardado en el informe, validado y acotado; null si no hay propuesta (aceptar/revisión) o el informe no es válido. */
+export function propuestaDeInforme(texto: string): PropuestaReintento | null {
+  let o: any;
+  try { o = JSON.parse(texto); } catch { return null; }
+  const accion = o?.decision?.accion, p = o?.planReintento;
+  if ((accion !== "reintentar-tramo" && accion !== "reintentar-etapa") || !p || typeof p !== "object") return null;
+  if (p.alcance !== "tramo" && p.alcance !== "etapa-completa") return null;
+  const semilla = num(p.semilla);
+  if (semilla === null || !Number.isInteger(semilla) || semilla < 0) return null;
+  const tramos = (Array.isArray(p.tramos) ? p.tramos.slice(0, 50) : []).filter((t: any) => t && num(t.desde) !== null && num(t.hasta) !== null && t.hasta > t.desde)
+    .map((t: any) => ({ desde: t.desde as number, hasta: t.hasta as number, tipos: (Array.isArray(t.tipos) ? t.tipos : []).slice(0, 10).map((x: unknown) => txt(x, 40)) }));
+  if (p.alcance === "tramo" && tramos.length === 0) return null;
+  return { alcance: p.alcance, tramos, semilla };
+}
+/** Lee la propuesta de `informe-calidad.json` (≤1 MB, solo archivo regular). */
+export async function cargarPropuestaReintento(ruta: string): Promise<PropuestaReintento | null> {
+  try {
+    const fh = await abrirArchivoRegular(ruta);
+    try {
+      if ((await fh.stat()).size > 1_000_000) return null;
+      return propuestaDeInforme(await fh.readFile("utf8"));
     } finally { await fh.close().catch(() => undefined); }
   } catch { return null; }
 }

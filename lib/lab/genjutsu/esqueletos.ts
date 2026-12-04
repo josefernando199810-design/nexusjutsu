@@ -8,7 +8,10 @@
  *    patas delanteras, caderas/rodillas/tobillos -> patas traseras, nariz/ojos directos, cuello derivado de los
  *    hombros, raíz de la cola INFERIDA de las caderas). Los puntos sin equivalente se marcan "inferido".
  *  - Prohibido forzar el esqueleto humano sobre un cuadrúpedo: si el destino no es humanoide y no hay mapa adaptado
- *    (ave, serpentiforme, otro, o cuadrúpedo -> humano), se devuelve un error explicado, nunca un mapa inventado.
+ *    (cuadrúpedo -> humano), se devuelve un error explicado, nunca un mapa inventado.
+ *  - Ave, serpentiforme y otro (lib/lab/genjutsu/anatomia/): sin mapa implícito. `planearTransferencia` devuelve el plan
+ *    «flujo» (máscaras + flujo de movimiento, sin esqueleto); sus topologías propias y el mapeo EXPLÍCITO humano -> ave /
+ *    serpiente están en anatomia/transferencia.ts.
  * Puro: sin modelos ni dependencias; la pose real la daría DWPose (ver seguimiento.ts y etapas.ts).
  *
  * Al integrarse: la pose de origen sale de la etapa "pose" (DWPose vía ComfyUI); la pose de destino alimenta la
@@ -17,6 +20,7 @@
  * AP-10K siguen la convención publicada pero no se han contrastado contra el modelo concreto que se use.
  */
 import type { Anatomia } from "./personajes.ts";
+import { ANATOMIAS_SIN_ESQUELETO_HUMANO } from "./anatomia/topologias.ts";
 
 export type TopologiaId = "coco17" | "dwpose133" | "ap10k17";
 export type FamiliaEsqueleto = "humano" | "cuadrupedo";
@@ -83,12 +87,14 @@ export interface ParMapa {
   nota: string;
 }
 
-export type ModoTransferencia = "exacta" | "adaptada";
+/** "flujo": sin esqueleto (máscaras + flujo de movimiento) para ave/serpentiforme/otro cuando no hay mapeo explícito. */
+export type ModoTransferencia = "exacta" | "adaptada" | "flujo";
 
 export interface PlanTransferencia {
   modo: ModoTransferencia;
   origen: TopologiaId;
-  destino: TopologiaId;
+  /** "sin_esqueleto" solo en el modo "flujo". */
+  destino: TopologiaId | "sin_esqueleto";
   pares: ParMapa[];
   /** Puntos de destino sin equivalente real en el origen (calidad "inferido"). */
   inferidos: string[];
@@ -145,6 +151,16 @@ export function planearTransferencia(origen: TopologiaId, anatomiaDestino: Anato
   if (destino !== undefined && anatomiaDestino !== "humanoide" && TOPOLOGIAS[destino].familia === "humano") {
     return { ok: false, error: `No se puede forzar el esqueleto humano (${TOPOLOGIAS[destino].nombre}) sobre un destino ${anatomiaDestino}: deformaría al personaje. Usa la topología propia de su anatomía y un mapa adaptado.` };
   }
+  if (ANATOMIAS_SIN_ESQUELETO_HUMANO.includes(anatomiaDestino)) {
+    return { ok: true, plan: {
+      modo: "flujo", origen, destino: "sin_esqueleto", pares: [], inferidos: [], descartados: [], requiereReorientacion: false,
+      avisos: [
+        `Destino "${anatomiaDestino}": no se aplica el esqueleto humano. El movimiento se toma de máscaras y flujo de movimiento del vídeo de referencia.`,
+        "Para llevar un hueso concreto (p. ej. brazos -> alas) hace falta un mapeo explícito validado (anatomia/transferencia.ts).",
+        "Sin verificar: requiere GPU y modelos; el detector de puntos de esta anatomía está pendiente de modelo.",
+      ],
+    } };
+  }
   const topDestino = destino ?? topologiaDeAnatomia(anatomiaDestino, origen);
   if (!topDestino) {
     return { ok: false, error: `No hay esqueleto ni mapa de transferencia para un destino "${anatomiaDestino}". No se fuerza un esqueleto humano: usa solo máscara y profundidad, o elige un destino humanoide o cuadrúpedo.` };
@@ -185,7 +201,7 @@ export type PoseTransferida = Record<string, PuntoTransferido | null>;
  * derivados promedian las fuentes (confianza = mínima); los inferidos además reducen la confianza a la mitad.
  * NO reorienta ejes: eso depende de la cámara y del modelo de movimiento.
  */
-export function aplicarTransferencia(plan: PlanTransferencia, pose: Pose, umbral = 0.2): PoseTransferida {
+export function aplicarTransferencia(plan: Pick<PlanTransferencia, "pares">, pose: Pose, umbral = 0.2): PoseTransferida {
   const out: PoseTransferida = {};
   for (const par of plan.pares) {
     const fuentes = par.fuentes.map((f) => pose[f]).filter((p): p is Punto => !!p && p.c >= umbral);

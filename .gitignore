@@ -19,3 +19,9 @@ __pycache__/
 
 # Respaldos locales descargables (scripts/continuidad/respaldo.mjs)
 .respaldos/
+
+# Remotion (proyecto aislado)
+remotion/node_modules
+remotion/out
+remotion/.remotion
+remotion/*.mov
