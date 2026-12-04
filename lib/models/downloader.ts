@@ -1,16 +1,21 @@
-// Gestor de descargas de modelos (proceso del servidor, singleton en globalThis; ver context.ts).
-// Una descarga activa a la vez (cola FIFO). Cada archivo se baja a <ruta>.part con reanudación por Range,
-// SHA-256 incremental y rename atómico al final. El estado persiste en <dataDir>/db/downloads.json.
-import { createHash, type Hash } from "node:crypto";
-import { createReadStream } from "node:fs";
-import { mkdir, open, rename, rm, stat } from "node:fs/promises";
+// Administrador de descargas del catálogo de modelos: FACHADA sobre el núcleo único de descargas (lib/descargas/nucleo.ts).
+// Conserva la API pública y el comportamiento observable del DownloadManager original (catálogo cerrado, un trabajo por modelo con
+// varios archivos, estados queued/downloading/verifying/paused/failed/done/canceled, hashes, espacio libre, mensajes en español),
+// pero NO transfiere nada por sí mismo: cada archivo del modelo es una transferencia del núcleo compartido con el laboratorio, de modo
+// que hay UNA cola, UN límite de concurrencia, UN almacén de estado y reservas por destino/URL/hash (el mismo archivo pedido por las
+// dos vías se descarga una sola vez). El token de Hugging Face lo aplica el núcleo solo a hosts que `env.isTokenHost` acepta.
+// Nunca se sustituye un archivo final existente: si ya hay uno que no coincide con el catálogo, el trabajo falla con un aviso
+// (para volver a bajarlo, `repair` lo quita antes, salvo los LoRA, que se conservan siempre).
+// El estado persiste en la sección «modelos» del almacén del núcleo (<dataDir>/db/descargas.json); si no existe, se migra el antiguo
+// <dataDir>/db/downloads.json.
 import path from "node:path";
+import { mkdir, rm, stat } from "node:fs/promises";
 import type { DownloadInfo, DownloadState, ModelEntry, ModelFile } from "../contracts.ts";
-import { fileDest, formatGB, readJson, writeJsonAtomic, type ModelsEnv } from "./env.ts";
+import { crearNucleo, type Nucleo, type Transferencia } from "../descargas/nucleo.ts";
+import { fileDest, formatGB, readJson, type ModelsEnv } from "./env.ts";
 import type { HashStore } from "./hashes.ts";
 
 export const DAMAGED_MESSAGE = "El archivo descargado está dañado (la suma de verificación no coincide). Vuelve a intentarlo.";
-const MAX_REDIRECTS = 5;
 const SPEED_WINDOW_MS = 5000;
 
 /** Mensaje cuando Hugging Face rechaza un repo de acceso condicionado (sin licencia aceptada o sin token). */
@@ -21,7 +26,10 @@ export function gatedMessage(fileUrl: string): string {
 
 /** Error que no se arregla reintentando (hash, espacio, servidor que rechaza, host no permitido). */
 class FatalError extends Error {}
+/** El trabajo se detuvo por una pausa o una cancelación (propia o de la transferencia compartida). */
+class Detenido extends Error {}
 
+type Pend = { file: ModelFile; dest: string; t: Transferencia; off: () => void; suelto: boolean };
 type Job = {
   modelId: string;
   model: ModelEntry;
@@ -29,19 +37,16 @@ type Job = {
   totalBytes: number;
   error: string | null;
   fileBytes: Map<string, number>; // bytes ya presentes por archivo de destino
+  prev: Map<string, number>;
   samples: { t: number; b: number }[];
   sessionBytes: number;
   abort: AbortController | null;
   intent: "pause" | "cancel" | null;
+  pendientes: Pend[];
+  orden: number;
+  corredor: Promise<void> | null;
 };
-type Persisted = { jobs: { modelId: string; state: DownloadState; downloadedBytes: number; totalBytes: number; error: string | null }[]; etags: Record<string, string> };
-
-const sleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
-  if (signal.aborted) return reject(signal.reason);
-  const timer = setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, ms);
-  const onAbort = () => { clearTimeout(timer); reject(signal.reason); };
-  signal.addEventListener("abort", onAbort, { once: true });
-});
+type Persisted = { jobs: { modelId: string; state: DownloadState; downloadedBytes: number; totalBytes: number; error: string | null }[]; etags?: Record<string, string> };
 
 export const uniqueFiles = (model: ModelEntry): ModelFile[] => {
   const seen = new Set<string>();
@@ -51,24 +56,24 @@ export const uniqueFiles = (model: ModelEntry): ModelFile[] => {
 export class DownloadManager {
   private env: ModelsEnv;
   private hashes: HashStore;
+  readonly nucleo: Nucleo;
   private jobs = new Map<string, Job>();
-  private queue: string[] = [];
-  private etags: Record<string, string> = {};
   private loaded: Promise<void> | null = null;
-  private runner: Promise<void> | null = null;
-  private dbFile: string;
+  private legacyFile: string;
 
-  constructor(env: ModelsEnv, hashes: HashStore) {
+  constructor(env: ModelsEnv, hashes: HashStore, nucleo?: Nucleo) {
     this.env = env;
     this.hashes = hashes;
-    this.dbFile = path.join(env.dataDir, "db", "downloads.json");
+    this.legacyFile = path.join(env.dataDir, "db", "downloads.json");
+    this.nucleo = nucleo ?? crearNucleo({ maxConcurrentes: env.maxConcurrentDownloads ?? 1, archivoEstado: path.join(env.dataDir, "db", "descargas.json") });
   }
+  private get seccion() { return this.nucleo.seccion<Persisted>("modelos"); }
 
   /** Carga el estado guardado: lo que estaba en curso queda en "paused". */
   ready(): Promise<void> {
     return (this.loaded ??= (async () => {
-      const saved = await readJson<Persisted>(this.dbFile, { jobs: [], etags: {} });
-      this.etags = saved.etags ?? {};
+      const saved = (await this.seccion.leer(() => readJson<Persisted | undefined>(this.legacyFile, undefined))) ?? { jobs: [] };
+      for (const [dest, etag] of Object.entries(saved.etags ?? {})) this.nucleo.fijarEtag(dest, etag);
       const catalog = this.env.getCatalog();
       for (const s of saved.jobs ?? []) {
         const model = catalog.find((m) => m.id === s.modelId);
@@ -84,7 +89,7 @@ export class DownloadManager {
 
   private newJob(model: ModelEntry): Job {
     const files = uniqueFiles(model);
-    return { modelId: model.id, model, state: "queued", totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0), error: null, fileBytes: new Map(), samples: [], sessionBytes: 0, abort: null, intent: null };
+    return { modelId: model.id, model, state: "queued", totalBytes: files.reduce((n, f) => n + f.sizeBytes, 0), error: null, fileBytes: new Map(), prev: new Map(), samples: [], sessionBytes: 0, abort: null, intent: null, pendientes: [], orden: 0, corredor: null };
   }
   private downloaded(job: Job) { let n = 0; for (const v of job.fileBytes.values()) n += v; return Math.min(n, job.totalBytes); }
   private info(job: Job): DownloadInfo {
@@ -98,13 +103,20 @@ export class DownloadManager {
   }
   private async persist() {
     const jobs = [...this.jobs.values()].filter((j) => !["done", "canceled"].includes(j.state)).map((j) => ({ modelId: j.modelId, state: j.state, downloadedBytes: this.downloaded(j), totalBytes: j.totalBytes, error: j.error }));
-    await writeJsonAtomic(this.dbFile, { jobs, etags: this.etags } satisfies Persisted).catch(() => {});
+    await this.seccion.guardar({ jobs }).catch(() => {});
   }
 
   async list(): Promise<DownloadInfo[]> { await this.ready(); return [...this.jobs.values()].map((j) => this.info(j)); }
   async get(modelId: string): Promise<DownloadInfo | null> { await this.ready(); const j = this.jobs.get(modelId); return j ? this.info(j) : null; }
-  /** Espera a que la cola termine (para pruebas y para cerrar la app). */
-  async idle(): Promise<void> { await this.ready(); while (this.runner) await this.runner; }
+  /** Espera a que no quede ningún trabajo en marcha (para pruebas y para cerrar la app). */
+  async idle(): Promise<void> {
+    await this.ready();
+    for (;;) {
+      const c = [...this.jobs.values()].map((j) => j.corredor).filter((x): x is Promise<void> => !!x);
+      if (!c.length) return;
+      await Promise.all(c);
+    }
+  }
 
   // ---------- control ----------
   async start(model: ModelEntry): Promise<DownloadInfo> {
@@ -112,10 +124,10 @@ export class DownloadManager {
     const current = this.jobs.get(model.id);
     if (current && (current.state === "queued" || current.state === "downloading" || current.state === "verifying")) return this.info(current);
     const job = this.newJob(model);
+    job.orden = this.nucleo.siguienteOrden();
     this.jobs.set(model.id, job);
-    this.queue.push(model.id);
     await this.persist();
-    this.kick();
+    this.lanzar(job);
     return this.info(job);
   }
   async resume(modelId: string): Promise<DownloadInfo | null> {
@@ -132,13 +144,11 @@ export class DownloadManager {
     await this.ready();
     const job = this.jobs.get(modelId);
     if (!job) return null;
-    if (job.state === "queued") {
-      this.queue = this.queue.filter((id) => id !== modelId);
-      job.state = "paused";
-      await this.persist();
-    } else if (job.state === "downloading" || job.state === "verifying") {
+    if (job.corredor) {
       job.intent = "pause";
+      for (const p of [...job.pendientes]) await this.soltar(p);
       job.abort?.abort(new Error("pause"));
+      await job.corredor;
     }
     return this.info(job);
   }
@@ -146,12 +156,12 @@ export class DownloadManager {
     await this.ready();
     const job = this.jobs.get(modelId);
     if (!job) return null;
-    if (job.state === "downloading" || job.state === "verifying") {
+    if (job.corredor) {
       job.intent = "cancel";
+      for (const p of [...job.pendientes]) { p.suelto = true; await this.nucleo.cancelar(p.t, { suave: true }); }
       job.abort?.abort(new Error("cancel"));
-      await this.idle();
-    } else if (job.state === "queued" || job.state === "paused" || job.state === "failed") {
-      this.queue = this.queue.filter((id) => id !== modelId);
+      await job.corredor;
+    } else if (job.state === "paused" || job.state === "failed") {
       await this.removeParts(job);
       job.state = "canceled";
       job.error = null;
@@ -160,13 +170,15 @@ export class DownloadManager {
     return this.info(job);
   }
 
+  /** Quita los `.part` del modelo, salvo los de archivos que otra descarga (de cualquier vía) sigue transfiriendo. */
   private async removeParts(job: Job) {
     try {
       const dir = await this.env.getModelsDir();
       for (const f of uniqueFiles(job.model)) {
         const dest = fileDest(dir, f);
+        if (this.nucleo.buscar({ destino: dest })) continue;
         await rm(`${dest}.part`, { force: true });
-        delete this.etags[dest];
+        this.nucleo.fijarEtag(dest, null);
       }
     } catch { /* nada que borrar */ }
   }
@@ -179,46 +191,52 @@ export class DownloadManager {
   }
 
   // ---------- ejecución ----------
-  private kick() {
-    if (this.runner) return;
-    this.runner = (async () => {
-      while (this.queue.length) {
-        const job = this.jobs.get(this.queue.shift()!);
-        if (job && job.state === "queued") await this.runJob(job);
-      }
-    })().finally(() => { this.runner = null; if (this.queue.length) this.kick(); });
+  private lanzar(job: Job) {
+    job.abort = new AbortController();
+    job.corredor = this.runJob(job).finally(() => { job.corredor = null; job.abort = null; job.pendientes = []; });
   }
 
   private async runJob(job: Job) {
-    job.state = "downloading";
+    const signal = job.abort!.signal;
     job.error = null;
     job.intent = null;
     job.samples = [];
-    job.abort = new AbortController();
-    const signal = job.abort.signal;
-    await this.persist();
     try {
       const modelsDir = await this.env.getModelsDir();
       const todo = await this.plan(job, modelsDir, signal);
-      for (const { file, dest } of todo) await this.downloadFile(job, file, dest, signal);
+      if (job.intent || signal.aborted) throw new Detenido();
+      if (todo.length) await this.esperarTodo(job, this.solicitar(job, todo), signal);
       job.state = "done";
       job.fileBytes.clear();
     } catch (error) {
-      if (signal.aborted && job.intent === "cancel") {
+      if (job.intent === "cancel") {
         await this.removeParts(job);
         job.state = "canceled";
         job.error = null;
-      } else if (signal.aborted) {
+      } else if (job.intent === "pause" || error instanceof Detenido) {
         job.state = "paused";
       } else {
         job.state = "failed";
         job.error = error instanceof Error ? error.message : String(error);
       }
     } finally {
-      job.abort = null;
       job.intent = null;
       await this.persist();
     }
+  }
+
+  /** ¿Ya está el archivo final completo y verificado? (deduplicación). Si existe pero no coincide, no se sustituye: error. */
+  private async yaCompleto(file: ModelFile, dest: string, signal: AbortSignal, job: Job): Promise<boolean> {
+    const final = await stat(dest).catch(() => null);
+    if (!final) return false;
+    if (final.size === file.sizeBytes) {
+      const antes = job.state;
+      job.state = "verifying";
+      const sha = await this.hashes.compute(dest, undefined, signal);
+      job.state = antes;
+      if (sha === file.sha256.toLowerCase()) { job.fileBytes.set(dest, file.sizeBytes); return true; }
+    }
+    throw new FatalError(`Ya existe un archivo «${file.filename}» en la carpeta de modelos que no coincide con el catálogo (tamaño o suma de verificación distintos). No se sobrescribe: usa «Reparar» o quítalo tú si quieres volver a descargarlo.`);
   }
 
   /** Decide qué archivos faltan (omitiendo los que ya están completos y verificados) y comprueba el espacio libre. */
@@ -226,15 +244,10 @@ export class DownloadManager {
     const todo: { file: ModelFile; dest: string }[] = [];
     let missing = 0;
     job.fileBytes.clear();
+    job.prev.clear();
     for (const file of uniqueFiles(job.model)) {
       const dest = fileDest(modelsDir, file);
-      const final = await stat(dest).catch(() => null);
-      if (final && final.size === file.sizeBytes) {
-        job.state = "verifying";
-        const sha = await this.hashes.compute(dest, undefined, signal);
-        job.state = "downloading";
-        if (sha === file.sha256.toLowerCase()) { job.fileBytes.set(dest, file.sizeBytes); continue; } // deduplicación
-      }
+      if (await this.yaCompleto(file, dest, signal, job)) continue;
       const part = await stat(`${dest}.part`).catch(() => null);
       const have = part && part.size < file.sizeBytes ? part.size : 0;
       job.fileBytes.set(dest, have);
@@ -256,131 +269,79 @@ export class DownloadManager {
     return Number(s.bavail) * Number(s.bsize);
   }
 
-  private async downloadFile(job: Job, file: ModelFile, dest: string, signal: AbortSignal) {
-    await mkdir(path.dirname(dest), { recursive: true });
-    const delays = this.env.retryDelaysMs;
-    for (let failures = 0; ; ) {
-      const before = job.sessionBytes;
-      try {
-        return await this.attempt(job, file, dest, signal);
-      } catch (error) {
-        if (signal.aborted || error instanceof FatalError) throw error;
-        if (job.sessionBytes > before) failures = 0; // hubo progreso: la cuenta de fallos seguidos empieza de nuevo
-        if (failures >= delays.length) {
-          throw new Error(`No se pudo descargar ${file.filename} tras ${delays.length + 1} intentos: ${error instanceof Error ? error.message : String(error)}. Comprueba tu conexión y pulsa Reanudar.`);
-        }
-        await sleep(delays[failures++], signal);
-      }
+  /**
+   * Cada archivo del modelo es una transferencia del núcleo compartido (o la que ya exista para ese destino). Se piden TODAS de golpe, con
+   * el orden del trabajo: así la cola global respeta el orden entre modelos (FIFO) y el límite de concurrencia es el del núcleo.
+   */
+  private solicitar(job: Job, todo: { file: ModelFile; dest: string }[]): Pend[] {
+    const pend: Pend[] = [];
+    for (const { file, dest } of todo) {
+      const r = this.nucleo.pedir({
+        url: file.url, destino: dest, nombre: file.filename, propietario: "modelos", tamano: file.sizeBytes, tamanoExacto: true, sha256: file.sha256,
+        politica: (u) => (this.env.isUrlAllowed(u) ? null : `Descarga bloqueada: ${u.protocol}//${u.hostname} no está en la lista de servidores permitidos (solo https y Hugging Face).`),
+        token: { obtener: () => this.env.getHfToken(), esHost: (u) => this.env.isTokenHost(u) },
+        retardosMs: this.env.retryDelaysMs, hashDistinto: "descartar", orden: job.orden,
+        mensajes: {
+          rechazoHttp: (n, s) => `El servidor rechazó la descarga de ${n} (HTTP ${s}).`,
+          autenticacion: () => (job.model.gated ? gatedMessage(file.url) : null),
+          agotado: (n, k, causa) => `No se pudo descargar ${n} tras ${k} intentos: ${causa}. Comprueba tu conexión y pulsa Reanudar.`,
+          masGrande: (n) => `${n} es más grande de lo esperado. Vuelve a intentarlo; si persiste, el catálogo está desactualizado.`,
+          danado: () => DAMAGED_MESSAGE,
+        },
+      }, { unirse: true });
+      if (!r.ok) { for (const p of pend) void this.soltar(p); throw new FatalError(r.motivo); }
+      const p: Pend = { file, dest, t: r.t, off: () => {}, suelto: false };
+      job.prev.set(dest, r.t.bytes);
+      p.off = this.nucleo.observar(r.t, (x) => this.seguir(job, dest, x));
+      pend.push(p);
     }
+    job.pendientes = pend;
+    return pend;
+  }
+  /** El trabajo deja de esperar esa transferencia sin borrar lo descargado (si otros la esperan, sigue para ellos). */
+  private async soltar(p: Pend) { if (p.suelto) return; p.suelto = true; await this.nucleo.abandonar(p.t); }
+
+  private async esperarTodo(job: Job, pend: Pend[], signal: AbortSignal) {
+    const abortado = new Promise<never>((_, rej) => { signal.addEventListener("abort", () => rej(new Detenido()), { once: true }); });
+    abortado.catch(() => {});
+    const una = async (p: Pend) => {
+      if (p.t.estado === "pausada") this.nucleo.iniciar(p.t);
+      this.seguir(job, p.dest, p.t);
+      await this.nucleo.esperar(p.t);
+      await this.resultado(job, p, signal);
+    };
+    try { await Promise.race([Promise.all(pend.map(una)), abortado]); }
+    catch (e) { await Promise.all(pend.map((p) => this.soltar(p))); throw e; }
+    finally { for (const p of pend) p.off(); job.pendientes = []; }
   }
 
-  private async request(url: string, offset: number, etag: string | undefined, signal: AbortSignal, token: string | null): Promise<Response> {
-    let target = new URL(url);
-    for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      if (!this.env.isUrlAllowed(target)) throw new FatalError(`Descarga bloqueada: ${target.protocol}//${target.hostname} no está en la lista de servidores permitidos (solo https y Hugging Face).`);
-      const headers: Record<string, string> = { "Accept-Encoding": "identity", "User-Agent": "Nexusjutsu" };
-      // El token viaja solo a huggingface.co; se comprueba el host en cada salto (los CDN y otros hosts nunca lo reciben).
-      if (token && this.env.isTokenHost(target)) headers.Authorization = `Bearer ${token}`;
-      if (offset > 0) { headers.Range = `bytes=${offset}-`; if (etag) headers["If-Range"] = etag; }
-      const res = await fetch(target, { headers, redirect: "manual", signal });
-      const location = res.headers.get("location");
-      if (res.status >= 300 && res.status < 400 && location) {
-        await res.body?.cancel().catch(() => {});
-        target = new URL(location, target);
-        continue;
-      }
-      return res;
+  private async resultado(job: Job, p: Pend, signal: AbortSignal) {
+    const { t, file, dest } = p;
+    if (t.estado === "completada") {
+      job.fileBytes.set(dest, file.sizeBytes);
+      if (t.sha256Calculado) await this.hashes.remember(dest, t.sha256Calculado);
+      return;
     }
-    throw new FatalError("La descarga se redirigió demasiadas veces.");
+    if (t.estado === "pausada") throw new Detenido();
+    if (t.estado === "cancelada") { if (job.intent || p.suelto) throw new Detenido(); throw new FatalError(`La descarga de ${file.filename} se canceló desde otra pantalla de descargas.`); }
+    if (await this.yaCompleto(file, dest, signal, job).catch(() => false)) return; // otro trabajo lo terminó justo antes
+    throw new FatalError(t.error ?? `No se pudo descargar ${file.filename}.`);
   }
 
-  private async attempt(job: Job, file: ModelFile, dest: string, signal: AbortSignal) {
-    const part = `${dest}.part`;
-    let offset = (await stat(part).catch(() => null))?.size ?? 0;
-    if (offset > file.sizeBytes) { await rm(part, { force: true }); offset = 0; }
-    if (offset > 0 && offset === file.sizeBytes) { const h = createHash("sha256"); await this.rehash(part, offset, signal, h); await this.finalize(job, file, dest, part, h.digest("hex")); return; }
-
-    const token = await this.env.getHfToken();
-    let res = await this.request(file.url, offset, offset > 0 ? this.etags[dest] : undefined, signal, token);
-    if (res.status === 416) { // el rango pedido no es válido: se reinicia
-      await res.body?.cancel().catch(() => {});
-      await rm(part, { force: true });
-      offset = 0;
-      res = await this.request(file.url, 0, undefined, signal, token);
+  /** Refleja el estado y los bytes de la transferencia en el trabajo (progreso y velocidad medidos). */
+  private seguir(job: Job, dest: string, t: Transferencia) {
+    const before = job.prev.get(dest) ?? 0;
+    if (t.bytes > before) {
+      job.sessionBytes += t.bytes - before;
+      const now = Date.now();
+      job.samples.push({ t: now, b: job.sessionBytes });
+      while (job.samples.length > 2 && now - job.samples[0].t > SPEED_WINDOW_MS) job.samples.shift();
     }
-    if (res.status !== 200 && res.status !== 206) {
-      await res.body?.cancel().catch(() => {});
-      if ((res.status === 401 || res.status === 403) && job.model.gated) throw new FatalError(gatedMessage(file.url));
-      const message = `El servidor rechazó la descarga de ${file.filename} (HTTP ${res.status}).`;
-      if (res.status === 408 || res.status === 429 || res.status >= 500) throw new Error(message);
-      throw new FatalError(message);
+    job.prev.set(dest, t.bytes);
+    if (t.bytes > 0) job.fileBytes.set(dest, t.bytes);
+    if (job.state === "queued" || job.state === "downloading" || job.state === "verifying") {
+      const act = job.pendientes.filter((x) => !x.suelto).map((x) => x.t.estado);
+      job.state = act.includes("descargando") ? "downloading" : act.includes("verificando") ? "verifying" : "queued";
     }
-    if (res.status === 206) {
-      const start = Number(/^bytes (\d+)-/.exec(res.headers.get("content-range") ?? "")?.[1]);
-      if (start !== offset) { await res.body?.cancel().catch(() => {}); await rm(part, { force: true }); throw new Error("El servidor devolvió un fragmento distinto al pedido."); }
-    } else if (offset > 0) { // el servidor no admite Range (o el archivo cambió): se reinicia desde cero
-      offset = 0;
-    }
-    const etag = res.headers.get("etag");
-    if (etag && !etag.startsWith("W/")) this.etags[dest] = etag; else delete this.etags[dest];
-
-    const hash = createHash("sha256");
-    if (offset > 0) await this.rehash(part, offset, signal, hash);
-    const fh = await open(part, offset > 0 ? "r+" : "w");
-    let position = offset;
-    let tooBig = false;
-    try {
-      if (!res.body) throw new Error("El servidor no envió datos.");
-      const reader = res.body.getReader();
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (position + value.length > file.sizeBytes) { tooBig = true; break; }
-        hash.update(value);
-        await fh.write(value, 0, value.length, position);
-        position += value.length;
-        this.progress(job, dest, position, value.length);
-      }
-      if (!tooBig && position < file.sizeBytes) throw new Error("La conexión se cortó antes de terminar el archivo.");
-      await fh.sync();
-    } finally {
-      await fh.close();
-    }
-    if (tooBig) {
-      await rm(part, { force: true });
-      throw new FatalError(`${file.filename} es más grande de lo esperado. Vuelve a intentarlo; si persiste, el catálogo está desactualizado.`);
-    }
-    await this.finalize(job, file, dest, part, hash.digest("hex"));
-  }
-
-  private progress(job: Job, dest: string, position: number, chunk: number) {
-    job.fileBytes.set(dest, position);
-    job.sessionBytes += chunk;
-    const now = Date.now();
-    job.samples.push({ t: now, b: job.sessionBytes });
-    while (job.samples.length > 2 && now - job.samples[0].t > SPEED_WINDOW_MS) job.samples.shift();
-  }
-
-  /** Recalcula el hash de lo ya descargado en el .part (al reanudar). */
-  private async rehash(part: string, bytes: number, signal: AbortSignal, hash: Hash): Promise<void> {
-    for await (const chunk of createReadStream(part, { start: 0, end: bytes - 1, highWaterMark: 4 * 1024 * 1024 })) {
-      hash.update(chunk as Buffer);
-      signal.throwIfAborted();
-    }
-  }
-
-  private async finalize(job: Job, file: ModelFile, dest: string, part: string, digest: string) {
-    const size = (await stat(part)).size;
-    job.state = "verifying";
-    if (size !== file.sizeBytes || digest !== file.sha256.toLowerCase()) {
-      await rm(part, { force: true });
-      delete this.etags[dest];
-      throw new FatalError(DAMAGED_MESSAGE);
-    }
-    await rename(part, dest); // atómico: nunca queda un archivo final a medias
-    delete this.etags[dest];
-    job.fileBytes.set(dest, file.sizeBytes);
-    await this.hashes.remember(dest, digest);
-    job.state = "downloading";
   }
 }

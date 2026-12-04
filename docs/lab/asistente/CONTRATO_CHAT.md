@@ -36,3 +36,12 @@ local), el MISMO historial (`c.s.conversaciones`, por usuario) y las MISMAS conv
 - **Recursos**: antes de cargar un modelo pesado (visión, transcripción) se consulta el árbitro de recursos; si hay una
   generación activa, el análisis espera o se avisa: **nunca** se interrumpe una generación.
 - **Privacidad**: procesamiento local; nada sale a internet sin autorización explícita; historial independiente por usuario.
+
+## Ampliaciones implementadas (2026-12-04, aditivas; no rompen lo anterior)
+
+- `GET /api/asistente/estado`: `vision` y `transcripcion` son **booleanos**; `documentos` = `{pdf, docx, xlsx}` booleanos; `limites.porTipo` en bytes (máx. 30 MB por el cuerpo HTTP); nuevo `detalle` con el porqué (`vision: {modelo}|{motivo}`, `transcripcion: {herramienta}|{motivo}`, `pdf`, `ffmpeg`, `ffprobe`). Visión solo si `llmUrl` es Ollama (puerto 11434) y algún modelo instalado tiene capacidad `vision` (`/api/tags` + `/api/show`).
+- `GET /api/asistente/adjuntos/:id` añade `mensaje` (p. ej. «En espera: otro trabajo pesado usa la GPU…») y `enviado`. Estados: `recibido`→`procesando`→`listo|no-disponible|error`; `no-disponible` = análisis parcial (el `resumen` trae los datos reales disponibles y `motivo` lo que falta). Nunca hay descripción inventada.
+- `GET /api/asistente/conversaciones/:id` añade `borradores` (globales de la conversación; también en el último mensaje del asistente) y `pendientes` (adjuntos subidos sin enviar).
+- Errores de adjuntos: 404 chat/adjunto ajeno (también admin), 409 más de 10 sin enviar / aún procesando / ya enviado al retirar, 413 por tipo, 415 firma/extensión incoherente, ejecutable, ZIP con rutas peligrosas («../», absolutas) o bomba de compresión. Turno: `adjuntos` solo ids pendientes de ESA conversación y listos (404/409/400); `contexto` = `{pantalla (^[a-z0-9-]{1,40}$), ruta (empieza por «/»), proyectoId?}` validado (400); un `proyectoId` que no sea un trabajo propio se ignora.
+- **Nuevo** `POST /api/prompts/:id/cancelar` → `{ok, cancelado}`. El turno SSE ya NO se cancela al cerrarse la conexión (navegar a otra pantalla): sigue en el servidor y termina «completo»; solo se cancela con esta ruta (el chat completo la usa en «Detener respuesta»; el flotante debe hacer lo mismo).
+- Nueva herramienta de solo lectura del asistente `trabajosRecientes` (últimos trabajos del propio usuario con su error) para interpretar errores.

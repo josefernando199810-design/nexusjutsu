@@ -14,11 +14,12 @@
 // «Instalado» (el archivo existe) NO es «verificado» (SHA-256 igual al publicado), y una firma sin verificar no prueba compatibilidad.
 import { createHash } from "node:crypto";
 import { access, stat, statfs } from "node:fs/promises";
-import { basename, extname, join, relative } from "node:path";
+import { basename, extname, join, relative, resolve } from "node:path";
 import { checkCompatibility, checkLicense, type CompatTarget } from "../../biblioteca/compatibilidad.ts";
 import { USAGE_STATES, transition, type UsageState } from "../../biblioteca/estados.ts";
 import { RESOURCE_KINDS, deriveInventory, effectiveMemoryMB, fromIdentified, type Resource, type ResourceFormat, type ResourceKind } from "../../biblioteca/recurso.ts";
 import { clasificarArchivo, ETIQUETAS_ARQUITECTURA, type Clasificacion, type ArquitecturaId } from "../../importador/clasificar.ts";
+import { obtenerNucleoGlobal } from "../../../descargas/global.ts";
 import { calcularSha256 } from "../../importador/escanear.ts";
 import { validarRutaServidor } from "../../importador/rutas.ts";
 import { leerCabecera } from "../../modelos/cabeceras.ts";
@@ -695,8 +696,13 @@ export function gestorDescargas(s: Servicios): GestorDescargas {
   if (g) return g;
   const sm = s.modelosMultidisco;
   const hostsEnv = (process.env.NEXUSJUTSU_DESCARGAS_HOSTS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+  const propias = opcionesDescargas.get(s);
+  // Producción: el núcleo ÚNICO del proceso (la misma cola y límite que el administrador de modelos del catálogo; sección propia por carpeta
+  // de datos). Si la prueba o la instalación configura opciones (`configurarDescargas`), el gestor usa un núcleo propio y aislado.
   g = crearGestorDescargas({
     archivoEstado: join(s.datos, "descargas-modelos.json"),
+    ...(propias ? {} : { nucleo: obtenerNucleoGlobal(), seccion: `laboratorio-${createHash("sha1").update(resolve(s.datos)).digest("hex").slice(0, 8)}` }),
+    alTerminar: () => escanearTrasDescarga(s),
     destinos: async () => {
       const e = await sm.entorno();
       return e.ubicaciones.map((u) => ({ id: u.id, etiqueta: u.etiqueta, ruta: u.ruta, soloLectura: u.soloLectura, conectada: e.estados.get(u.id)?.estado === "conectada" }));
@@ -710,6 +716,27 @@ export function gestorDescargas(s: Servicios): GestorDescargas {
   gestoresDescargas.set(s, g);
   void g.iniciar();
   return g;
+}
+
+/** Gancho `alTerminar`: un archivo recién descargado entra en la tabla «recursos» de la biblioteca lanzando un escaneo (si hay otro en marcha, espera y repite). */
+const escaneoTrasDescarga = new WeakMap<Servicios, { corriendo: boolean; otra: boolean }>();
+function escanearTrasDescarga(s: Servicios): void {
+  let st = escaneoTrasDescarga.get(s);
+  if (!st) { st = { corriendo: false, otra: false }; escaneoTrasDescarga.set(s, st); }
+  if (st.corriendo) { st.otra = true; return; }
+  const e = st;
+  e.corriendo = true;
+  void (async () => {
+    try {
+      do {
+        e.otra = false;
+        for (let intento = 0; intento < 40; intento++) {
+          try { await escanear({ s } as Ctx); break; }
+          catch (err) { if (err instanceof ErrorHttp && err.estado === 409) { await new Promise((r) => setTimeout(r, 1500)); continue; } break; } // 409 = ya hay un escaneo en marcha
+        }
+      } while (e.otra);
+    } finally { e.corriendo = false; }
+  })();
 }
 
 const tamTexto = (n: number | null) => (n === null ? "tamaño desconocido" : formatearBytes(n));
@@ -754,9 +781,13 @@ async function paginaDescargas(c: Ctx, p: Peticion): Promise<Respuesta> {
 <label class="nx-casilla"><input type="checkbox" name="decision" value="1"> Descargar aunque ya exista una copia posible o en un disco desconectado</label>
 <button class="nx-boton" type="submit">Preparar descarga</button></div><p class="nx-pequeno">No se descarga nada hasta que confirmes en la lista (origen, licencia, tamaño y destino). Solo se admiten orígenes HTTPS de la lista permitida; los formatos pickle (.ckpt, .pt, .pth, .bin) se rechazan.</p>`);
   const tabla = lista.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Archivo</th><th>Estado</th><th>Progreso</th><th>Acciones</th></tr></thead><tbody>${lista.map((d) => filaDescarga(c, d)).join("")}</tbody></table></div>` : `<p class="nx-pequeno">No hay descargas todavía.</p>`;
+  // Descargas de OTRAS vías que comparten el mismo núcleo (administrador de modelos del catálogo): solo lectura, para ver la cola completa.
+  const ajenas = g.nucleo.listar().filter((t) => t.propietario !== "laboratorio");
+  const filasAjenas = ajenas.map((t) => `<tr><td><strong>${esc(t.nombre)}</strong><div class="nx-pequeno">Catálogo de modelos</div></td><td>${esc(t.estado === "en-cola" ? "En cola" : t.estado === "descargando" ? "Descargando" : t.estado === "verificando" ? "Verificando" : t.estado === "pausada" ? "Pausada" : t.estado)}</td><td>${esc(`${formatearBytes(t.bytes)} de ${tamTexto(t.total)}`)}</td></tr>`).join("");
+  const bloqueAjenas = ajenas.length ? `<section class="nx-tarjeta"><h2>Descargas del catálogo de modelos</h2><div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Archivo</th><th>Estado</th><th>Progreso</th></tr></thead><tbody>${filasAjenas}</tbody></table></div><p class="nx-pequeno">Comparten la misma cola y el mismo límite de descargas simultáneas; se gestionan desde el catálogo.</p></section>` : "";
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css"><script src="/estatico/modelos.js" defer></script>
 <p><a href="/modelos">← Volver al catálogo</a> · <a href="/modelos/ubicaciones">Ubicaciones</a></p>
-${tarjeta("Pedir una descarga", alta)}
+${tarjeta("Pedir una descarga", alta)}${bloqueAjenas}
 <section class="nx-tarjeta" data-descargas data-concurrentes="${g.maxConcurrentes}"><h2>Descargas</h2>${tabla}<p class="nx-pequeno">Máximo ${g.maxConcurrentes} descargas a la vez; el resto espera en cola. Las pausadas o interrumpidas por un reinicio siguen aquí: pulsa «Reanudar» para continuar donde se quedaron (si el servidor lo admite). Un archivo cuyo SHA-256 no coincide va a cuarentena y nunca se registra ni se usa.</p></section>`;
   void p;
   return pagina(c.v, { titulo: "Descargas de modelos", activa: "modelos", cuerpo });

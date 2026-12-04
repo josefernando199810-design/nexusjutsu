@@ -1,0 +1,79 @@
+/* Nexusjutsu · chat flotante del asistente. Usa las variables de nexus-lab.css (oscuro, azul y violeta). */
+#nx-chat[hidden], #nx-chat [hidden] { display: none !important; }
+#nx-chat { position: fixed; right: max(16px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; pointer-events: none; font-size: 14px; line-height: 1.45; color: var(--nx-texto); }
+#nx-chat > * { pointer-events: auto; }
+.nxc-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.nx-con-chat .nx-principal { padding-bottom: 96px; }
+
+.nxc-burbuja { position: relative; width: 52px; height: 52px; border-radius: 50%; border: 1px solid rgb(255 255 255 / .18); background: var(--nx-marca); color: #fff; display: grid; place-items: center; cursor: pointer; box-shadow: 0 8px 24px rgb(0 0 0 / .55); }
+.nxc-burbuja:hover { filter: brightness(1.12); }
+.nxc-insignia { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #d91f45; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; border: 2px solid var(--nx-s1); }
+.nxc-girando { position: absolute; inset: -4px; border-radius: 50%; border: 3px solid transparent; border-top-color: #c9b4ff; border-right-color: #8fb6ff; animation: nxc-gira 1s linear infinite; }
+@keyframes nxc-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .nxc-girando { animation-duration: 3s; } }
+
+.nxc-panel { position: relative; width: var(--nxc-w, 360px); height: var(--nxc-h, 520px); max-width: calc(100vw - 24px); max-height: calc(100vh - 88px); display: flex; flex-direction: column; background: var(--nx-s1); border: 1px solid var(--nx-linea); border-radius: 16px 16px 12px 12px; box-shadow: 0 18px 50px rgb(0 0 0 / .65); overflow: hidden; }
+.nxc-panel::before { content: ""; height: 3px; background: var(--nx-marca); flex: none; }
+.nxc-asa { position: absolute; top: 0; left: 0; width: 28px; height: 28px; cursor: nwse-resize; touch-action: none; z-index: 3; }
+.nxc-asa::after { content: ""; position: absolute; top: 7px; left: 7px; width: 10px; height: 10px; border-top: 2px solid var(--nx-texto-3); border-left: 2px solid var(--nx-texto-3); border-radius: 3px 0 0 0; }
+.nxc-asa:hover::after { border-color: var(--nx-azul); }
+.nxc-cab { flex: none; padding: 8px 10px 8px 30px; background: var(--nx-s2); border-bottom: 1px solid var(--nx-linea); display: grid; gap: 6px; }
+.nxc-cab__fila { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.nxc-titulo { margin: 0; font-size: 15px; font-weight: 700; background: linear-gradient(90deg, #e9efff, #c9b4ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.nxc-cab__acciones { display: flex; gap: 2px; }
+.nxc-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--nx-texto-2); cursor: pointer; text-decoration: none; }
+.nxc-btn svg { width: 18px; height: 18px; }
+.nxc-btn:hover:not(:disabled) { background: var(--nx-s3); color: var(--nx-texto); }
+.nxc-btn:disabled { opacity: .5; cursor: not-allowed; }
+.nxc-selector { width: 100%; min-height: 32px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--nx-linea); background: var(--nx-s1); color: var(--nx-texto); font: inherit; }
+
+.nxc-aviso { margin: 0; padding: 8px 12px; background: var(--nx-aviso-bg); color: #ffd28a; border-bottom: 1px solid rgb(255 181 71 / .35); font-size: 13px; flex: none; }
+.nxc-mensajes { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; overscroll-behavior: contain; }
+.nxc-vacio { margin: auto 0; text-align: center; color: var(--nx-texto-2); }
+.nxc-msg { max-width: 88%; padding: 8px 12px; border-radius: 14px; overflow-wrap: anywhere; }
+.nxc-msg__texto { white-space: pre-wrap; }
+.nxc-msg--user { align-self: flex-end; background: #1e3a8a; color: #fff; border-bottom-right-radius: 4px; }
+.nxc-msg--assistant { align-self: flex-start; background: var(--nx-s3); color: var(--nx-texto); border-bottom-left-radius: 4px; }
+.nxc-msg.is-generando .nxc-msg__texto:empty::after { content: "…"; }
+.nxc-pequeno { margin: 4px 0 0; font-size: 12px; color: var(--nx-texto-2); }
+.nxc-msg--user .nxc-pequeno { color: #dbe6ff; }
+.nxc-borrador { margin-top: 8px; padding: 8px 10px; border: 1px solid var(--nx-linea); border-radius: 10px; background: var(--nx-s1); }
+.nxc-borrador__t { margin: 4px 0; font-size: 13px; color: var(--nx-texto-2); }
+.nxc-borrador__a { display: inline-flex; align-items: center; min-height: 36px; }
+.nxc-error { margin: 0; padding: 6px 12px; flex: none; background: var(--nx-peligro-bg); color: #ffb3c1; font-size: 13px; }
+
+.nxc-pie { flex: none; border-top: 1px solid var(--nx-linea); padding: 8px; background: var(--nx-s2); padding-bottom: max(8px, env(safe-area-inset-bottom)); }
+.nxc-form { display: flex; align-items: flex-end; gap: 6px; }
+.nxc-texto { flex: 1; min-width: 0; min-height: 40px; max-height: 120px; resize: none; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--nx-linea); background: var(--nx-s1); color: var(--nx-texto); font: inherit; }
+.nxc-texto:disabled { opacity: .6; }
+.nxc-enviar { flex: none; width: 40px; height: 40px; border-radius: 50%; border: 0; display: grid; place-items: center; background: var(--nx-marca); color: #fff; cursor: pointer; }
+.nxc-enviar:disabled { opacity: .45; cursor: not-allowed; }
+.nxc-parar { margin-top: 6px; min-height: 32px; padding: 4px 12px; border-radius: 8px; border: 1px solid var(--nx-linea); background: var(--nx-s3); color: var(--nx-texto); cursor: pointer; }
+.nxc-adjuntos { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; max-height: 150px; overflow-y: auto; }
+.nxc-adj { display: flex; align-items: center; gap: 8px; padding: 6px; border: 1px solid var(--nx-linea); border-radius: 10px; background: var(--nx-s1); }
+.nxc-adj.is-error { border-color: rgb(255 107 133 / .6); }
+.nxc-adj__vista { flex: none; width: 40px; height: 40px; border-radius: 8px; overflow: hidden; display: grid; place-items: center; background: var(--nx-s3); color: var(--nx-texto); font-size: 11px; font-weight: 700; }
+.nxc-adj__vista img { width: 100%; height: 100%; object-fit: cover; }
+.nxc-adj__datos { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.nxc-adj__nombre { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.nxc-adj__meta { font-size: 12px; color: var(--nx-texto-2); overflow-wrap: anywhere; }
+.nxc-adj__barra { width: 100%; height: 6px; }
+.nxc-adj__quitar { flex: none; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--nx-texto-2); cursor: pointer; display: grid; place-items: center; }
+.nxc-adj__quitar:hover { background: var(--nx-s3); color: var(--nx-texto); }
+.nxc-adj__quitar svg { width: 16px; height: 16px; }
+.nxc-soltar { position: absolute; inset: 0; z-index: 4; display: grid; place-items: center; background: rgb(12 16 32 / .92); border: 2px dashed var(--nx-azul); border-radius: 16px; font-weight: 600; pointer-events: none; }
+
+/* Teléfono: pantalla completa al ampliar, burbuja pequeña al minimizar, objetivos de al menos 44 px. */
+@media (max-width: 599px) {
+  #nx-chat { right: max(10px, env(safe-area-inset-right)); bottom: max(10px, env(safe-area-inset-bottom)); }
+  .nxc-burbuja { width: 46px; height: 46px; }
+  .nxc-panel { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); }
+  .nxc-asa { display: none; }
+  .nxc-cab { padding-left: 12px; padding-right: max(10px, env(safe-area-inset-right)); }
+  .nxc-btn, .nxc-adj__quitar { width: 44px; height: 44px; }
+  .nxc-selector, .nxc-parar { min-height: 44px; }
+  .nxc-enviar { width: 44px; height: 44px; }
+  .nxc-texto { min-height: 44px; font-size: 16px; }
+  .nxc-pie { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  body.nx-con-chat .nx-principal { padding-bottom: 80px; }
+}

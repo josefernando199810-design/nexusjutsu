@@ -17,9 +17,13 @@ import { posix } from "node:path";
 
 export type Actor = { id: string; role: "admin" | "guest" };
 export type MessageStatus = "generando" | "completo" | "incompleto";
-export type StoredAttachment = { id: string; nombre: string; ruta: string };
+export type EstadoAdjunto = "recibido" | "procesando" | "listo" | "error" | "no-disponible";
+/** Adjunto ya enviado con un mensaje. Los campos opcionales los rellena el asistente ampliado (chat completo y flotante). */
+export type StoredAttachment = { id: string; nombre: string; ruta: string; tipo?: string; formato?: string; bytes?: number; estado?: EstadoAdjunto; resumen?: string; motivo?: string };
+/** Adjunto subido y aún NO enviado (vive en el chat hasta que un turno lo adjunta a su mensaje, o se retira). Si el chat se borra, se borra con él. */
+export type AdjuntoPendiente = { id: string; nombre: string; ruta: string; tipo: string; formato: string; mime: string; bytes: number; estado: EstadoAdjunto; resumen?: string; motivo?: string; creadoEn: number };
 export type ChatMessageRecord = { id: string; role: "user" | "assistant"; content: string; status: MessageStatus; createdAt: number; attachments?: StoredAttachment[] };
-export type ChatRecord = { id: string; ownerId: string; title: string; createdAt: number; updatedAt: number; messages: ChatMessageRecord[] };
+export type ChatRecord = { id: string; ownerId: string; title: string; createdAt: number; updatedAt: number; messages: ChatMessageRecord[]; pendientes?: AdjuntoPendiente[] };
 
 export interface ChatStore {
   list(): Promise<ChatRecord[]>;
@@ -167,6 +171,34 @@ export function createConversations(deps: { store: ChatStore; files: AttachmentF
         const att: StoredAttachment = { id: attId, nombre, ruta };
         await store.update(id, { messages: chat.messages.map((m) => (m.id === messageId ? { ...m, attachments: [...(m.attachments ?? []), att] } : m)), updatedAt: now() });
         return att;
+      });
+    },
+    /** Reescribe la lista de adjuntos pendientes del chat (serializado por chat). Solo el dueño. */
+    async mutarPendientes(actor: Actor, id: string, fn: (actuales: AdjuntoPendiente[]) => AdjuntoPendiente[]): Promise<AdjuntoPendiente[]> {
+      return serial(id, async () => {
+        const chat = await own(actor, id);
+        const nuevos = fn([...(chat.pendientes ?? [])]);
+        await store.update(id, { pendientes: nuevos });
+        return nuevos;
+      });
+    },
+    /**
+     * Pasa adjuntos pendientes (ya procesados) al mensaje indicado: dejan de ser retirables. Todo o nada: si alguno no existe (404) o aún
+     * se procesa / falló (409), no se adjunta ninguno.
+     */
+    async adjuntarPendientes(actor: Actor, id: string, messageId: string, ids: string[]): Promise<StoredAttachment[]> {
+      return serial(id, async () => {
+        const chat = await own(actor, id);
+        if (!chat.messages.some((m) => m.id === messageId)) throw NOT_FOUND();
+        const pend = chat.pendientes ?? [];
+        const elegidos = ids.map((x) => pend.find((p) => p.id === x) ?? (() => { throw new ChatError(404, "Adjunto no encontrado."); })());
+        for (const p of elegidos) {
+          if (p.estado === "recibido" || p.estado === "procesando") throw new ChatError(409, `El adjunto «${p.nombre}» aún se está procesando.`);
+          if (p.estado === "error") throw new ChatError(409, `El adjunto «${p.nombre}» no se pudo procesar: retíralo o vuelve a subirlo.`);
+        }
+        const atts: StoredAttachment[] = elegidos.map((p) => ({ id: p.id, nombre: p.nombre, ruta: p.ruta, tipo: p.tipo, formato: p.formato, bytes: p.bytes, estado: p.estado, ...(p.resumen ? { resumen: p.resumen } : {}), ...(p.motivo ? { motivo: p.motivo } : {}) }));
+        await store.update(id, { messages: chat.messages.map((m) => (m.id === messageId ? { ...m, attachments: [...(m.attachments ?? []), ...atts] } : m)), pendientes: pend.filter((p) => !ids.includes(p.id)), updatedAt: now() });
+        return atts;
       });
     },
     /** La administración puede eliminar chats ajenos (sin leerlos); un invitado, solo los suyos. Borra también los adjuntos. */

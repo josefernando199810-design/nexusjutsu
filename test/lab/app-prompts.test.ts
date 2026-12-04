@@ -104,7 +104,7 @@ test("SIMULADO modelo / REAL HTTP+disco: turno por SSE persiste mensajes y la p�
   } finally { await m.cerrar(); await rm(m.dir, { recursive: true, force: true }); m.llm.server.close(); }
 });
 
-test("SIMULADO modelo: cancelar cierra la conexión y deja el mensaje «incompleto»", async () => {
+test("SIMULADO modelo: cancelar (acción explícita POST /cancelar) corta al modelo y deja el mensaje «incompleto»", async () => {
   const m = await mundo();
   try {
     const u = await entrar(m, "ana", "admin");
@@ -114,6 +114,9 @@ test("SIMULADO modelo: cancelar cierra la conexión y deja el mensaje «incomple
     const lector = r.body!.getReader();
     let visto = "";
     while (!visto.includes("Pensando")) { const { value, done } = await lector.read(); if (done) break; visto += new TextDecoder().decode(value); }
+    // Desde el cambio «el turno sigue aunque el cliente se desconecte», cerrar la conexión ya no cancela: se cancela con la ruta explícita.
+    const rc = await fetch(`${m.base}/api/prompts/${chat}/cancelar`, { method: "POST", headers: { cookie: u.cookie, "content-type": "application/json", "x-csrf": u.csrf }, body: "{}" });
+    assert.equal(rc.status, 200);
     c.abort();
     await lector.cancel().catch(() => {});
     const a = { id: "ana", role: "admin" as const };

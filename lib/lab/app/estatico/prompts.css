@@ -20,3 +20,12 @@
 .as-resultado { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--nx-borde, #2a3350); min-width: 0; }
 .as-texto { white-space: pre-wrap; overflow-wrap: anywhere; margin-bottom: 8px; }
 .as-celda { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Adjuntos múltiples del chat completo */
+.pr-zona { display: grid; gap: 6px; padding: 8px; border: 1px dashed var(--nx-borde, #2a3350); border-radius: 8px; min-width: 0; }
+.pr-zona.is-arrastrando { outline: 2px solid var(--nx-acento, #6c8cff); background: rgba(108, 140, 255, .08); }
+.pr-adj-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; min-width: 0; }
+.pr-adj-item { overflow-wrap: anywhere; min-width: 0; }
+.pr-adj-nombre { font-weight: 600; }
+.pr-adj-progreso { width: 120px; max-width: 100%; vertical-align: middle; }
+.pr-adjunto-tipo { display: inline-block; padding: 6px 8px; border: 1px solid var(--nx-borde, #2a3350); border-radius: 6px; font-size: .8rem; text-transform: uppercase; }

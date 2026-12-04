@@ -73,9 +73,9 @@ export function pagina(v: Vista, datos: { titulo: string; activa: string; cuerpo
     : `<header class="nx-cabecera"><span class="nx-logo"><span aria-hidden="true">◆</span> Nexusjutsu <small>laboratorio</small></span></header>`;
   const cuerpo = `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(datos.titulo)} · Nexusjutsu</title>${v.csrf ? `<meta name="nx-csrf" content="${esc(v.csrf)}">` : ""}<link rel="stylesheet" href="/estatico/nexus-lab.css"><link rel="stylesheet" href="/estatico/nexus-app.css"><script src="/estatico/cliente.js" defer></script></head>
+<title>${esc(datos.titulo)} · Nexusjutsu</title>${v.csrf ? `<meta name="nx-csrf" content="${esc(v.csrf)}">` : ""}<link rel="stylesheet" href="/estatico/nexus-lab.css"><link rel="stylesheet" href="/estatico/nexus-app.css"><script src="/estatico/cliente.js" defer></script>${u ? `<link rel="stylesheet" href="/estatico/chat-flotante.css"><script src="/estatico/chat-flotante.js" defer></script>` : ""}</head>
 <body class="nx-raiz nx-app"><a class="nx-saltar" href="#principal">Saltar al contenido</a>${cabecera}
 <div class="nx-marco">${u ? `<nav class="nx-nav" aria-label="Principal">${nav}</nav>` : ""}
-<main id="principal" class="nx-principal" tabindex="-1"><div class="nx-titulo"><h1>${esc(datos.titulo)}</h1>${datos.acciones ?? ""}</div>${flash}${datos.cuerpo}</main></div></body></html>`;
+<main id="principal" class="nx-principal" tabindex="-1"><div class="nx-titulo"><h1>${esc(datos.titulo)}</h1>${datos.acciones ?? ""}</div>${flash}${datos.cuerpo}</main></div>${u ? `<aside id="nx-chat" data-usuario="${esc(u.id)}" data-activa="${esc(datos.activa)}" data-titulo="${esc(datos.titulo)}" aria-label="Asistente flotante" hidden></aside>` : ""}</body></html>`;
   return html(cuerpo, datos.estado ?? 200, v.flash ? { "set-cookie": cookieFlash(null) } : {});
 }
