@@ -27,6 +27,9 @@ import { autoV2, hashParcial, sha256Archivo } from "./hash.ts";
  */
 export const POLITICA_CONSERVACION = "Nada se propone para borrar: se conservan todos los LoRA de imágenes y sus bases compatibles; los duplicados solo se informan." as const;
 
+/** Carpetas que NUNCA se recorren (minúsculas): la de apartados de la auditoría (Bloque M; ver lib/lab/auditoria-modelos/no-util.ts). */
+export const CARPETAS_EXCLUIDAS_DEL_ESCANEO: readonly string[] = ["no_util_nexusjutsu"];
+
 export const EXTENSIONES_MODELO = [".safetensors", ".sft", ".gguf", ".ckpt", ".pt", ".pth", ".bin"] as const;
 export type ModoHash = "ninguno" | "parcial" | "completo";
 export type EstadoModelo = "verificado" | "pendiente" | "inseguro";
@@ -208,6 +211,7 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
         } else st = l;
       } catch { res.omitidos.push({ ruta, motivo: "Enlace roto o no accesible." }); continue; }
       if (st.isDirectory()) {
+        if (CARPETAS_EXCLUIDAS_DEL_ESCANEO.includes(nombre.toLowerCase())) continue;
         if (profundidad >= profMax) { res.omitidos.push({ ruta, motivo: `Supera la profundidad máxima (${profMax}).` }); continue; }
         await recorrer(real, profundidad + 1, raiz);
       } else if (st.isFile() && exts.has(extname(nombre).toLowerCase())) {

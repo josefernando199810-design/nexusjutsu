@@ -1,0 +1,72 @@
+{
+  "id": "vision-descripcion",
+  "funcion": "vision",
+  "titulo": "Visión: describir la imagen de referencia",
+  "motor": "ollama",
+  "aplicaA": {},
+  "referencias": [
+    "imagen-base"
+  ],
+  "rapida": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "chat",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "stream": false,
+        "keep_alive": "5m",
+        "options": {
+          "temperature": 0,
+          "seed": 7,
+          "num_predict": 48
+        },
+        "messages": [
+          {
+            "role": "user",
+            "content": "Describe this image in one sentence.",
+            "images": [
+              "{{ref64:imagen-base}}"
+            ]
+          }
+        ]
+      }
+    },
+    "repeticiones": 1,
+    "timeoutMs": 300000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "chat",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "stream": false,
+        "keep_alive": "5m",
+        "options": {
+          "temperature": 0,
+          "seed": 7,
+          "num_predict": 200
+        },
+        "messages": [
+          {
+            "role": "user",
+            "content": "Describe this image in detail.",
+            "images": [
+              "{{ref64:imagen-base}}"
+            ]
+          }
+        ]
+      }
+    },
+    "repeticiones": 3,
+    "timeoutMs": 900000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  }
+}

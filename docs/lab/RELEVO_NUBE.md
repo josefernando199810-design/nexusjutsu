@@ -784,3 +784,41 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Requiere Windows:** ffmpeg «full» (libass, fontconfig, librsvg), fuentes, 4K, rutas con tildes y Remotion con Chrome o Edge.
 - **Registro en la cola:** lo hace el bloque S1.
 - **Commit:** ver `git log --grep "T52"`.
+
+### T53 · 2026-12-04 · Biblioteca multidisco sin copiar, motor reanudable de auditoría de modelos, clasificación, NO_UTIL_NEXUSJUTSU y consolidación
+- **Objetivo:** encargo «Cierre definitivo…», puntos 8–12. Auditar todos los modelos desde sus ubicaciones originales (`D:\lora`, `Downloads\Nexusjutsu`, `Downloads`, `C:\Forge-Neo`…) sin copiarlos y sin borrar nunca nada.
+- **Archivos nuevos:**
+  - módulo `lib/lab/auditoria-modelos/` (30 archivos);
+  - 18 casos en `lib/lab/auditoria-modelos/casos/*.json`;
+  - CLI `scripts/auditoria/modelos.mjs`;
+  - pruebas `test/lab/auditoria-modelos{,-motor,-no-util}.test.ts` y el ayudante `test/lab/auditoria-modelos-ayuda.ts`;
+  - documentación `docs/lab/auditoria/AUDITORIA_MODELOS.md`.
+- **Archivos modificados (aditivo):** `lib/lab/modelos/inventario.ts` (`CARPETAS_EXCLUIDAS_DEL_ESCANEO`) y `lib/lab/importador/escanear.ts` (`IGNORAR_DIRS`). Así `NO_UTIL_NEXUSJUTSU` queda fuera de toda detección de modelos.
+- **Funciones:**
+  - **Inventario de varias ubicaciones** con detección de:
+    - incompletos (safetensors con tamaño distinto del declarado en la cabecera, GGUF truncado, `.part`), dañados e inseguros (pickle);
+    - duplicados por etapas (tamaño → hash parcial → SHA-256) con caché por ruta, tamaño y fecha;
+    - dependencias LoRA→base y base→VAE/encoder;
+    - unidades desconectadas y cambios de ubicación por hash, sin volver a descargar.
+  - **`extra_model_paths.yaml`** con varias raíces y argumentos para Forge Neo.
+  - **Motor de pruebas reanudable** (`resultados.jsonl` + `indice.json`):
+    - un fallo no detiene el resto;
+    - invalidación por huella (modelo + workflow + versión del motor + configuración);
+    - fase rápida y, si aporta, fase de calidad;
+    - métricas medidas (tiempos, RAM/VRAM máximas, temperatura), con `null` si no hay sensor;
+    - evidencias guardadas y evaluación visual separada de las métricas.
+  - **Clasificación en 9 categorías.** «Incompatible» solo después de probar las optimizaciones para 16 GB de VRAM y 32 GB de RAM. Los LoRA de imagen y sus bases siempre se protegen; el tamaño nunca descarta un modelo.
+  - **NO_UTIL_NEXUSJUTSU** con subcarpetas 01–05, siempre en la misma unidad que el archivo:
+    - mueve con rename; un cambio de unidad cuenta como fallo, nunca se convierte en copia;
+    - no mueve nada que tenga dependencias activas;
+    - el manifiesto se escribe antes de mover;
+    - genera scripts de restauración `.mjs` y `.ps1`.
+  - **Consolidación** con control de espacio y SHA-256 antes y después; el original se aparta sin borrarlo y lo que no cabe se queda donde está.
+- **Endpoints usados:** ComfyUI y Ollama, verificados en su código oficial.
+- **Pruebas:**
+  - Agente: 44/44 (tres veces) y 142/142 relacionadas.
+  - Coordinador: `auditoria-modelos*` + `importador*`, cifras en la salida del commit.
+- **Estado real:** verificado realmente con árboles reales en Linux, incluida la reanudación tras SIGKILL y la restauración idéntica byte a byte. ComfyUI, Ollama y GPU son simulados.
+- **Requiere Windows:** pasos 1–7 de `AUDITORIA_MODELOS.md`, incluido `restaurar.ps1`, que no se ejecutó.
+- **Limitación:** de ComfyUI solo traen workflow incluido texto→imagen, imagen→imagen y LoRA. El resto se completa en el bloque del ejecutor único.
+- **Commit:** ver `git log --grep "T53"`.

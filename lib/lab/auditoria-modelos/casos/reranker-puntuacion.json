@@ -1,0 +1,55 @@
+{
+  "id": "reranker-puntuacion",
+  "funcion": "reranker",
+  "titulo": "Reranker (por generación: Ollama no tiene endpoint de rerank)",
+  "motor": "ollama",
+  "aplicaA": {},
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "generate",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "stream": false,
+        "keep_alive": "5m",
+        "options": {
+          "temperature": 0,
+          "seed": 7,
+          "num_predict": 8
+        },
+        "prompt": "Query: red fox. Document: A fox with red fur. Is the document relevant? Answer yes or no."
+      }
+    },
+    "repeticiones": 1,
+    "timeoutMs": 300000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "generate",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "stream": false,
+        "keep_alive": "5m",
+        "options": {
+          "temperature": 0,
+          "seed": 7,
+          "num_predict": 8
+        },
+        "prompt": "Query: red fox. Document: Quarterly earnings report. Is the document relevant? Answer yes or no."
+      }
+    },
+    "repeticiones": 3,
+    "timeoutMs": 900000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  },
+  "notas": "Ollama no ofrece un endpoint /api/rerank en su código (server/routes.go); se mide como generación yes/no."
+}

@@ -1,0 +1,43 @@
+{
+  "id": "texto-imagen-difusion",
+  "funcion": "texto-imagen",
+  "titulo": "Texto a imagen (modelo de difusión suelto: Flux, Qwen-Image, Z-Image…)",
+  "motor": "comfyui",
+  "aplicaA": {
+    "clases": [
+      "modelo-imagen"
+    ]
+  },
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 600000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7,
+      "ancho": 512,
+      "alto": 512,
+      "pasos": 4
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": null,
+    "repeticiones": 3,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7,
+      "ancho": 1024,
+      "alto": 1024,
+      "pasos": 28
+    }
+  },
+  "notas": "Sin plantilla de workflow comparable: aporta <carpetaWorkflows>/<id>.api.json (grafo API de ComfyUI con los marcadores {{modelo}}, {{prompt}}, {{semilla}}, {{ref:<id>}}). No se inventa un grafo."
+}

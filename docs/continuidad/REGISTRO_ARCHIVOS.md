@@ -293,6 +293,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/asistente/ARQUITECTURA_MEMORIA.md` | Arquitectura de memoria, experiencias y conocimiento del asistente |
 | `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
+| `docs/lab/auditoria/AUDITORIA_MODELOS.md` | Auditoría de modelos: biblioteca multidisco, motor de pruebas, clasificación, NO_UTIL y consolidación |
 | `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` | Auditoría del estado real de Nexusjutsu (laboratorio) |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
@@ -558,6 +559,53 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/asistente/recomendar.ts` | Recomendación de modelos y LoRA para una tarea, con datos REALES (solo lectura): catálogo/recursos instalados, compatibilidad de |
 | `lib/lab/asistente/recursos-gpu.ts` | ¿Hay una generación pesada usando (o a punto de usar) la GPU? Consulta tolerante al gestor/árbitro de recursos del proceso. |
 | `lib/lab/asistente/skills.ts` | «Skills» del asistente: plantillas de instrucciones por tarea que el modelo pide con la herramienta `consultarSkill`. |
+| `lib/lab/auditoria-modelos/cache-hash.ts` | Caché de hashes por (ruta, tamaño, mtime): si cualquiera cambia, el hash anterior deja de valer. Persistente (JSON atómico). |
+| `lib/lab/auditoria-modelos/casos.ts` | Definiciones de CASOS comparables por función (JSON en ./casos/*.json) y su carga/validación. Un caso fija prompts, referencias |
+| `lib/lab/auditoria-modelos/casos/asistente-conversacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/edicion-imagen.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/embeddings-texto.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/escalado.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/imagen-imagen-checkpoint.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/imagen-video.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/intercambio-movimiento.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/interpolacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/lora-sobre-base.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/reranker-puntuacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/restauracion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/segmentacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/seguimiento.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-checkpoint.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-difusion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-video.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/vision-descripcion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/voz.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/clasificacion.ts` | CLASIFICACIÓN de modelos con reglas EXPLÍCITAS (documentadas en docs/lab/auditoria/AUDITORIA_MODELOS.md): |
+| `lib/lab/auditoria-modelos/cli.ts` | CLI de la auditoría de modelos (lógica; el ejecutable es scripts/auditoria/modelos.mjs). Subcomandos: |
+| `lib/lab/auditoria-modelos/configuracion.ts` | Configuración del auditor: ubicaciones AÑADIBLES (ninguna ruta es obligatoria), hardware, motores, referencias activas y carpeta de |
+| `lib/lab/auditoria-modelos/consolidar.ts` | CONSOLIDACIÓN en D: (u otra unidad destino configurable). Plan y ejecución local con confirmación: |
+| `lib/lab/auditoria-modelos/dependencias.ts` | Dependencias entre modelos: LoRA → base (por familia, con la tolerancia de lib/lab/modelos/lora-base.ts) y base → VAE/codificadores |
+| `lib/lab/auditoria-modelos/duplicados.ts` | Detección de duplicados por ETAPAS (barata → cara): 1) tamaño idéntico; 2) hash parcial (tamaño + extremos) entre los del mismo |
+| `lib/lab/auditoria-modelos/ejecutor-comfy.ts` | Ejecutor de casos para ComfyUI. Endpoints verificados en el código oficial (comfyanonymous/ComfyUI, server.py y execution.py, |
+| `lib/lab/auditoria-modelos/ejecutor-ollama.ts` | Ejecutor de casos para Ollama. Endpoints y campos verificados en el código oficial (ollama/ollama, server/routes.go y api/types.go, |
+| `lib/lab/auditoria-modelos/ejecutores.ts` | Contrato ENCHUFABLE de los ejecutores de caso del motor de auditoría, y tipos de solicitud/resultado. Los ejecutores reales |
+| `lib/lab/auditoria-modelos/evaluacion.ts` | Hoja de EVALUACIÓN VISUAL (la hace una persona o Codex mirando la evidencia): plantilla Markdown + JSON editable. Es independiente de |
+| `lib/lab/auditoria-modelos/evidencia.ts` | Análisis OBJETIVO de los archivos de evidencia de un caso: dimensiones (PNG por su cabecera IHDR, sin dependencias), y fps/duración/ |
+| `lib/lab/auditoria-modelos/fsutil.ts` | Utilidades de archivo del módulo: JSON atómico (temporal exclusivo + rename), JSONL de solo añadir y lectura tolerante. |
+| `lib/lab/auditoria-modelos/huella.ts` | Huella de un caso: sha256( modelo + workflow + versión del motor + configuración relevante ). Si cambia cualquiera, el resultado |
+| `lib/lab/auditoria-modelos/informe.ts` | Informe de la auditoría en Markdown + JSON. Separa lo medido (métricas objetivas) de lo evaluado visualmente, e indica qué NO está |
+| `lib/lab/auditoria-modelos/integridad.ts` | Integridad ESTRUCTURAL de un archivo de modelo (no es verificación de contenido): detecta TRUNCADOS e incoherencias que la |
+| `lib/lab/auditoria-modelos/inventario.ts` | Inventario multiubicación SIN COPIAR: recorre todas las ubicaciones configuradas (cada una puede estar en otra unidad), lee la |
+| `lib/lab/auditoria-modelos/manifiesto.ts` | Manifiesto de movimientos (NO_UTIL y consolidación) y E/S de movimiento inyectable. El manifiesto se escribe ANTES de mover (estado |
+| `lib/lab/auditoria-modelos/metricas.ts` | Muestreo de recursos durante un caso, cada 500 ms: VRAM y temperatura de GPU (nvidia-smi, con argumentos FIJOS y sin shell) y memoria |
+| `lib/lab/auditoria-modelos/modelos-auditables.ts` | Convierte el inventario en MODELOS AUDITABLES: qué funciones puede cumplir cada archivo (por clase/familia y por nombre, o por |
+| `lib/lab/auditoria-modelos/motor.ts` | MOTOR de auditoría REANUDABLE: cola de casos por modelo (fase «rápida» = carga + 1 inferencia mínima; fase «calidad» solo si la rápida |
+| `lib/lab/auditoria-modelos/no-util.ts` | NO_UTIL_NEXUSJUTSU: apartado SEGURO de lo prescindible. Crea `<unidad>\NO_UTIL_NEXUSJUTSU\{01_Duplicados,02_Redundantes,03_Incompatibles, |
+| `lib/lab/auditoria-modelos/referencias.ts` | Referencias SINTÉTICAS (imagen, máscara, vídeo, audio) generadas con ffmpeg (fuentes lavfi): no se versionan binarios y todos los |
+| `lib/lab/auditoria-modelos/registro.ts` | REGISTRO persistente de modelos conocidos y detección de CAMBIOS DE UBICACIÓN: si un modelo registrado ya no está en su ruta (con la |
+| `lib/lab/auditoria-modelos/restaurar.ts` | RESTAURACIÓN desde un manifiesto: devuelve cada archivo a su ruta original con rename (misma unidad), sin sobrescribir nada (si la |
+| `lib/lab/auditoria-modelos/rutas-motores.ts` | Rutas para los MOTORES sin copiar modelos: genera `extra_model_paths.yaml` de ComfyUI con VARIAS raíces por categoría (una sección por |
+| `lib/lab/auditoria-modelos/servicio.ts` | Orquestación común (CLI y pruebas): prepara el contexto de auditoría = configuración + inventario + duplicados por etapas + |
+| `lib/lab/auditoria-modelos/tipos.ts` | Tipos y constantes compartidos del módulo de auditoría de modelos (Bloque M). Sin E/S. |
 | `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
 | `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
 | `lib/lab/automatizacion/permisos.ts` | Carpetas vigiladas — qué carpetas puede vigilar cada usuario. |
@@ -851,6 +899,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `remotion/src/tipos.ts` | Props de las composiciones. El adaptador de Nexusjutsu (lib/lab/motion/remotion/props.ts) valida el MISMO contrato |
 | `remotion/src/TituloTipografico.tsx` | Tipografía cinética: cada palabra entra con un resorte, se mantiene y sale con fundido; al compás de `bpm`. |
 | `remotion/tsconfig.json` | Datos/configuración JSON |
+| `scripts/auditoria/modelos.mjs` | Auditoría de modelos de Nexusjutsu (Bloque M): multidisco sin copiar, motor reanudable de pruebas, clasificación, NO_UTIL_NEXUSJUTSU y |
 | `scripts/continuidad/comparar-zip.mjs` | Inventario de diferencias entre este repositorio y un proyecto extraído de un ZIP. |
 | `scripts/continuidad/inicio.mjs` | Resumen de arranque de sesión (lo invoca el hook SessionStart de .claude/settings.json). |
 | `scripts/continuidad/registro.mjs` | Registro de archivos de Nexusjutsu: docs/continuidad/REGISTRO_ARCHIVOS.md (una fila por archivo versionado, |
@@ -917,6 +966,10 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/asistente-herramientas.test.ts` | Herramientas y «skills» del asistente (buscarConocimiento, buscarMemoria, experienciasSimilares, recomendarModelos, consultarSkill, |
 | `test/lab/asistente-memoria.test.ts` | Memoria persistente del asistente por usuario, con HTTP REAL (servidor del laboratorio en 127.0.0.1), almacén REAL en disco y un |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
+| `test/lab/auditoria-modelos-ayuda.ts` | Ayudas de las pruebas de la auditoría de modelos: árboles de archivos SINTÉTICOS reales (safetensors con cabecera válida, GGUF mínimo, |
+| `test/lab/auditoria-modelos-motor.test.ts` | Auditoría de modelos (Bloque M) — motor reanudable, huella, ejecutores de ComfyUI y Ollama contra servidores FALSOS, métricas y |
+| `test/lab/auditoria-modelos-no-util.test.ts` | Auditoría de modelos (Bloque M) — clasificación con reglas explícitas, NO_UTIL_NEXUSJUTSU (plan/aplicar/restaurar, byte a byte), |
+| `test/lab/auditoria-modelos.test.ts` | Auditoría de modelos (Bloque M) — inventario multiubicación, integridad, duplicados por etapas, registro, dependencias y rutas de motores. |
 | `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |

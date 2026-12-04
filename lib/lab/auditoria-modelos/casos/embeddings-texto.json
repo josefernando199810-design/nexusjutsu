@@ -1,0 +1,49 @@
+{
+  "id": "embeddings-texto",
+  "funcion": "embeddings",
+  "titulo": "Embeddings: vector de dos frases",
+  "motor": "ollama",
+  "aplicaA": {},
+  "referencias": [],
+  "rapida": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "embed",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "keep_alive": "5m",
+        "input": [
+          "a red fox",
+          "a quick brown fox"
+        ]
+      }
+    },
+    "repeticiones": 1,
+    "timeoutMs": 300000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  },
+  "calidad": {
+    "workflow": null,
+    "ollama": {
+      "endpoint": "embed",
+      "cuerpo": {
+        "model": "{{modelo}}",
+        "keep_alive": "5m",
+        "input": [
+          "a red fox",
+          "a quick brown fox",
+          "the stock market fell sharply"
+        ]
+      }
+    },
+    "repeticiones": 3,
+    "timeoutMs": 900000,
+    "parametros": {
+      "temperatura": 0,
+      "semilla": 7
+    }
+  }
+}

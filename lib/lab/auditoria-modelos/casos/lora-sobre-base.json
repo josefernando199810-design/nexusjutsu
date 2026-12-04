@@ -1,0 +1,245 @@
+{
+  "id": "lora-sobre-base",
+  "funcion": "lora",
+  "titulo": "LoRA aplicado sobre una base compatible",
+  "motor": "comfyui",
+  "aplicaA": {
+    "clases": [
+      "lora"
+    ]
+  },
+  "referencias": [],
+  "rapida": {
+    "workflow": {
+      "1": {
+        "class_type": "CheckpointLoaderSimple",
+        "inputs": {
+          "ckpt_name": "{{base}}"
+        }
+      },
+      "2": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "{{prompt}}",
+          "clip": [
+            "8",
+            1
+          ]
+        }
+      },
+      "3": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "{{negativo}}",
+          "clip": [
+            "8",
+            1
+          ]
+        }
+      },
+      "4": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+          "width": "{{ancho}}",
+          "height": "{{alto}}",
+          "batch_size": 1
+        }
+      },
+      "5": {
+        "class_type": "KSampler",
+        "inputs": {
+          "seed": "{{semilla}}",
+          "steps": "{{pasos}}",
+          "cfg": "{{cfg}}",
+          "sampler_name": "euler",
+          "scheduler": "normal",
+          "denoise": 1,
+          "model": [
+            "8",
+            0
+          ],
+          "positive": [
+            "2",
+            0
+          ],
+          "negative": [
+            "3",
+            0
+          ],
+          "latent_image": [
+            "4",
+            0
+          ]
+        }
+      },
+      "6": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "5",
+            0
+          ],
+          "vae": [
+            "1",
+            2
+          ]
+        }
+      },
+      "7": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "filename_prefix": "nexus_auditoria",
+          "images": [
+            "6",
+            0
+          ]
+        }
+      },
+      "8": {
+        "class_type": "LoraLoader",
+        "inputs": {
+          "model": [
+            "1",
+            0
+          ],
+          "clip": [
+            "1",
+            1
+          ],
+          "lora_name": "{{modelo}}",
+          "strength_model": 0.8,
+          "strength_clip": 0.8
+        }
+      }
+    },
+    "ollama": null,
+    "repeticiones": 1,
+    "timeoutMs": 600000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7,
+      "ancho": 512,
+      "alto": 512,
+      "pasos": 4
+    }
+  },
+  "calidad": {
+    "workflow": {
+      "1": {
+        "class_type": "CheckpointLoaderSimple",
+        "inputs": {
+          "ckpt_name": "{{base}}"
+        }
+      },
+      "2": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "{{prompt}}",
+          "clip": [
+            "8",
+            1
+          ]
+        }
+      },
+      "3": {
+        "class_type": "CLIPTextEncode",
+        "inputs": {
+          "text": "{{negativo}}",
+          "clip": [
+            "8",
+            1
+          ]
+        }
+      },
+      "4": {
+        "class_type": "EmptyLatentImage",
+        "inputs": {
+          "width": "{{ancho}}",
+          "height": "{{alto}}",
+          "batch_size": 1
+        }
+      },
+      "5": {
+        "class_type": "KSampler",
+        "inputs": {
+          "seed": "{{semilla}}",
+          "steps": "{{pasos}}",
+          "cfg": "{{cfg}}",
+          "sampler_name": "euler",
+          "scheduler": "normal",
+          "denoise": 1,
+          "model": [
+            "8",
+            0
+          ],
+          "positive": [
+            "2",
+            0
+          ],
+          "negative": [
+            "3",
+            0
+          ],
+          "latent_image": [
+            "4",
+            0
+          ]
+        }
+      },
+      "6": {
+        "class_type": "VAEDecode",
+        "inputs": {
+          "samples": [
+            "5",
+            0
+          ],
+          "vae": [
+            "1",
+            2
+          ]
+        }
+      },
+      "7": {
+        "class_type": "SaveImage",
+        "inputs": {
+          "filename_prefix": "nexus_auditoria",
+          "images": [
+            "6",
+            0
+          ]
+        }
+      },
+      "8": {
+        "class_type": "LoraLoader",
+        "inputs": {
+          "model": [
+            "1",
+            0
+          ],
+          "clip": [
+            "1",
+            1
+          ],
+          "lora_name": "{{modelo}}",
+          "strength_model": 0.8,
+          "strength_clip": 0.8
+        }
+      }
+    },
+    "ollama": null,
+    "repeticiones": 3,
+    "timeoutMs": 1800000,
+    "parametros": {
+      "prompt": "a red fox sitting on a mossy rock, soft morning light, detailed fur",
+      "negativo": "blurry, low quality, watermark",
+      "semilla": 123456,
+      "cfg": 7,
+      "ancho": 1024,
+      "alto": 1024,
+      "pasos": 30
+    }
+  },
+  "notas": "La base se elige entre las compatibles del inventario ({{base}})."
+}
