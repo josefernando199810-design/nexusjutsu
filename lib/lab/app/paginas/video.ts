@@ -4,6 +4,7 @@
 // Editar: operaciones REALES con ffmpeg (cortar, unir con fundido, velocidad, color, igualar color, audio, redimensionar) y editor
 // de regiones con lienzo (video.js) persistido por proyecto; regiones sin IA se aplican con ffmpeg, con IA se encolan.
 // Estado propio: tabla «video-regiones» (por usuario y vídeo). Depende de ejecutores/video.ts y lib/lab/{edicion,diseno,seleccion}.
+import { parsearPuntosTexto, parsearTramosTexto } from "../../edicion-inteligente/texto.ts";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createElement as h } from "react";
@@ -202,6 +203,15 @@ async function paginaEditar(c: Ctx, videoId: string | null) {
   const regs = await leerRegiones(c, f.id);
   const planR = regs.some((r) => r.efecto === "ia") ? planRegions(regs.filter((r) => r.efecto === "ia"), info.durationSec, accesoSinRefs(u.id)) : null;
   const trabajos = (await c.s.trabajos.listar(actores(u).trabajos)).filter((t) => ["editar-video", "editar-video-ia"].includes(t.tipo) && JSON.stringify(t.parametros).includes(f.id)).slice(0, 10);
+  let tramosPropuestos = "";
+  try { // si hay una propuesta de cortes terminada para este vídeo, precarga sus tramos a conservar (el usuario los revisa y edita)
+    const ult = [...trabajos].filter((t) => t.estado === "completado" && (t.parametros as { op?: string })?.op === "detectar-silencios").sort((a, b) => b.queuedAt.localeCompare(a.queuedAt))[0];
+    if (ult) {
+      const { ruta: rp } = await c.s.trabajos.rutaSalida(actores(u).trabajos, ult.id, "propuesta-cortes.json");
+      const prop = JSON.parse(await readFile(rp, "utf8")) as { conservar?: { inicio: number; fin: number }[] };
+      tramosPropuestos = (prop.conservar ?? []).map((t) => `${t.inicio}-${t.fin}`).join("\n");
+    }
+  } catch { tramosPropuestos = ""; }
   const numeros = (n: string, et: string, min: number, max: number, paso: number, val: number) => `<label>${et} <input type="number" name="${n}" min="${min}" max="${max}" step="${paso}" value="${val}" required></label>`;
   cuerpo += tarjeta(`Vídeo: ${f.nombre}`, `<video controls preload="metadata" class="nx-medio" id="vid-reproductor" src="/subidas/${esc(f.id)}"></video>
 <p class="nx-pequeno">${esc(dur(info.durationSec))} · ${info.width}×${info.height} · ${Math.round(info.fps * 100) / 100} fps · ${info.hasAudio ? "con audio" : "sin audio"}</p>`);
@@ -213,6 +223,11 @@ ${op("Redimensionar", "redimensionar", `<label>Calidad (lado corto) <select name
 ${op("Extraer audio", "extraer-audio", "", info.hasAudio ? "Guarda la pista de audio como M4A." : "Este vídeo no tiene audio.", "Extraer")}
 ${op("Quitar audio", "quitar-audio", "", "Crea una copia sin sonido; el original no cambia.", "Quitar audio")}
 ${op("Unir con otros vídeos", "unir", `<fieldset><legend>Se unen en este orden: este vídeo y los marcados</legend>${marcas}</fieldset>` + numeros("fundido", "Fundido entre vídeos (fotogramas, 0 = corte)", 0, 60, 1, 12), "Los vídeos se adaptan a la resolución y los fps de este. El resultado no lleva audio.", "Unir")}
+${op("Detectar silencios y proponer cortes", "detectar-silencios", numeros("umbralDb", "Umbral de silencio (dB, -90 a 0; más negativo = más estricto)", -90, 0, 1, -30) + numeros("minSeg", "Pausa mínima (s)", 0.05, 60, 0.05, 0.5) + numeros("relleno", "Acolchado a cada lado (s, para no recortar sílabas)", 0, 5, 0.05, 0.15), "Solo PROPONE: guarda un informe con los tramos a conservar y a eliminar; no cambia el vídeo. Las muletillas («eh», «o sea») no se evalúan: requieren transcripción local (Whisper).", "Detectar y proponer")}
+${op("Aplicar cortes aprobados", "aplicar-cortes", `<label>Tramos a CONSERVAR (uno por línea, «inicio-fin» en segundos; copia los de la propuesta)<textarea name="tramos" rows="5" required placeholder="0-2,15&#10;3,85-6,15">${esc(tramosPropuestos)}</textarea></label><label class="nx-ref-check"><input type="checkbox" name="confirmado" value="1" required> He revisado los cortes y los apruebo</label>`, "Une los tramos con ffmpeg (vídeo y audio sincronizados, recodificado). Nada se aplica sin marcar la aprobación.", "Aplicar cortes")}
+${op("Reencuadre vertical", "reencuadre-vertical", numeros("ancho", "Ancho de salida (px; 1080 = 1080×1920)", 2, 4320, 2, 1080) + `<label>Puntos de interés (opcional; una línea «inicio fin x», x de 0 a 1; sin ellos, recorte centrado)<textarea name="puntos" rows="3" placeholder="0 5 0,2"></textarea></label>`, "Recorta a 9:16. El seguimiento automático de personajes está pendiente de un modelo de seguimiento: de momento los puntos los indicas tú.", "Reencuadrar")}
+${op("Proponer clips cortos", "proponer-clips", numeros("cantidad", "Número de clips", 1, 20, 1, 3) + numeros("minSeg", "Duración mínima (s)", 1, 3600, 1, 15) + numeros("maxSeg", "Duración máxima (s)", 1, 3600, 1, 60), "Busca cortes de escena y pausas para no empezar ni terminar en mitad de una frase. Solo propone; no extrae nada.", "Proponer clips")}
+${op("Extraer clips aprobados", "extraer-clips", `<label>Clips a extraer (uno por línea, «inicio-fin» en segundos; copia los de la propuesta)<textarea name="tramos" rows="4" required placeholder="20-40"></textarea></label><label class="nx-ref-check"><input type="checkbox" name="confirmado" value="1" required> He revisado los clips y los apruebo</label>`, "Genera un MP4 por clip.", "Extraer clips")}
 ${op("Igualar color entre clips", "igualar-color", `<fieldset><legend>Se igualan al color del final del anterior</legend>${marcas}</fieldset>` + numeros("fundido", "Fundido (fotogramas, 0 = corte)", 0, 60, 1, 0), "Mide el color de cada unión y corrige solo si la diferencia es notable. Guarda un informe.", "Igualar y unir")}
 </div>`;
   const regionesVista = regs.map(mapaRegion);
@@ -274,7 +289,16 @@ export function registrar(r: Rutas) {
     const base = await miVideo(c, v);
     const entradas = [base.id, ...(op === "unir" || op === "igualar-color" ? f.getAll("otros") : [])];
     for (const e of entradas.slice(1)) await miVideo(c, e);
-    const parametros = validarEditar({ op, entradas, inicio: numOpc(f, "inicio"), fin: numOpc(f, "fin"), fundido: numOpc(f, "fundido"), factor: numOpc(f, "factor"), brillo: numOpc(f, "brillo"), contraste: numOpc(f, "contraste"), saturacion: numOpc(f, "saturacion"), gamma: numOpc(f, "gamma"), calidad: numOpc(f, "calidad") });
+    const parametros = validarEditar({ op, entradas, inicio: numOpc(f, "inicio"), fin: numOpc(f, "fin"), fundido: numOpc(f, "fundido"), factor: numOpc(f, "factor"), brillo: numOpc(f, "brillo"), contraste: numOpc(f, "contraste"), saturacion: numOpc(f, "saturacion"), gamma: numOpc(f, "gamma"), calidad: numOpc(f, "calidad"),
+      umbralDb: numOpc(f, "umbralDb"), minSeg: numOpc(f, "minSeg"), relleno: numOpc(f, "relleno"), ancho: numOpc(f, "ancho"), cantidad: numOpc(f, "cantidad"), maxSeg: numOpc(f, "maxSeg"),
+      confirmado: f.get("confirmado") === "1", seguimientoAutomatico: false,
+      tramos: op === "aplicar-cortes" || op === "extraer-clips" ? val(() => parsearTramosTexto(f.get("tramos") ?? "")) : undefined,
+      puntos: op === "reencuadre-vertical" ? val(() => parsearPuntosTexto(f.get("puntos") ?? "")) : undefined });
+    if (["aplicar-cortes", "extraer-clips"].includes(op)) {
+      const info = await sonda(await c.s.subidas.ruta(actores(c.v.usuario!).trabajos, base.id));
+      const ult = (parametros.tramos as { fin: number }[]).at(-1)!;
+      if (ult.fin > info.durationSec + 0.05) throw new ErrorHttp(400, `Un tramo termina en ${ult.fin} s, fuera del vídeo (dura ${dur(info.durationSec)}).`);
+    }
     if (op === "cortar") {
       const info = await sonda(await c.s.subidas.ruta(actores(c.v.usuario!).trabajos, base.id));
       if ((parametros.inicio as number) >= info.durationSec) throw new ErrorHttp(400, `El inicio está fuera del vídeo (dura ${dur(info.durationSec)}).`);

@@ -8,7 +8,7 @@
 // Depende de: lib/lab/{video,continuidad,largos,edicion}. Todo con rutas generadas por el servidor (nunca del cliente).
 import { execFile } from "node:child_process";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { ArchivoSalida, Ejecutor, TrabajoFila } from "../nucleo/trabajos.ts";
 import type { ContextoEjecutores } from "./index.ts";
 import { clienteComfy } from "./comfy.ts";
@@ -25,6 +25,8 @@ import { planLongVideo } from "../../largos/escenas.ts";
 import { extractFrameArgs, localPath, nodeExec, probeVideo, type ProbeInfo } from "../../video/ffmpeg.ts";
 import { validateRegions, type RegionSpec } from "../../edicion/regiones.ts";
 import { encodePNG, rasterShape, shapeAt } from "../../edicion/mascaras.ts";
+import { aplicarCortes, detectarClipsCompleto, detectarSilencios, extraerClips, proponerCortes, reencuadreVertical, validarOpcionesSilencio, validarOpcionesClips, validarPuntos, validarTramos, type PuntoInteres, type Tramo } from "../../edicion-inteligente/index.ts";
+import type { Exec } from "../../video/ffmpeg.ts";
 
 const BASE = ["-hide_banner", "-loglevel", "error", "-y"];
 const VIDEO_ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p"];
@@ -103,8 +105,14 @@ async function motivoSinFfmpeg(c: ContextoEjecutores): Promise<string | null> {
 }
 
 // ---------- editar-video (ffmpeg real) ----------
-export type OpEditar = "cortar" | "unir" | "igualar-color" | "velocidad" | "color" | "extraer-audio" | "quitar-audio" | "redimensionar" | "region-sin-ia";
-export const OPS_EDITAR: OpEditar[] = ["cortar", "unir", "igualar-color", "velocidad", "color", "extraer-audio", "quitar-audio", "redimensionar", "region-sin-ia"];
+export type OpEditar = "cortar" | "unir" | "igualar-color" | "velocidad" | "color" | "extraer-audio" | "quitar-audio" | "redimensionar" | "region-sin-ia"
+  | "detectar-silencios" | "aplicar-cortes" | "reencuadre-vertical" | "proponer-clips" | "extraer-clips";
+export const OPS_EDITAR: OpEditar[] = ["cortar", "unir", "igualar-color", "velocidad", "color", "extraer-audio", "quitar-audio", "redimensionar", "region-sin-ia",
+  "detectar-silencios", "aplicar-cortes", "reencuadre-vertical", "proponer-clips", "extraer-clips"];
+/** Ejecutor de ffmpeg cancelable (mismo contrato que `Exec` de lib/lab/video/ffmpeg.ts) para el módulo de edición inteligente. */
+const execCancelable = (senal: AbortSignal): Exec => (cmd, args) => new Promise((ok) => {
+  execFile(cmd, args, { maxBuffer: 64 * 1024 * 1024, signal: senal }, (e, o, er) => ok({ stdout: String(o), stderr: String(er), code: e ? (typeof (e as { code?: unknown }).code === "number" ? (e as unknown as { code: number }).code : 1) : 0 }));
+});
 export type ParamsEditar = { op: OpEditar; entradas: string[]; [k: string]: unknown };
 
 export function validarRegionesGuardadas(v: unknown): RegionGuardada[] {
@@ -136,6 +144,23 @@ export function validarEditar(raw: unknown): ParamsEditar {
       if (!regs.length) throw new Error("No hay regiones que aplicar.");
       if (regs.some((x) => x.efecto === "ia")) throw new Error("Esta operación solo aplica efectos sin IA.");
       r.regiones = regs; break;
+    }
+    case "detectar-silencios": {
+      const o = validarOpcionesSilencio({ umbralDb: p.umbralDb as number | undefined, minSeg: p.minSeg as number | undefined });
+      r.umbralDb = o.umbralDb; r.minSeg = o.minSeg; r.relleno = num(p.relleno ?? 0.15, "El acolchado", 0, 5); break;
+    }
+    case "aplicar-cortes": case "extraer-clips": {
+      if (p.confirmado !== true) throw new Error("Marca la casilla de aprobación: los cortes solo se aplican si los has revisado.");
+      r.confirmado = true; r.tramos = validarTramos(p.tramos, Number.MAX_SAFE_INTEGER, op === "aplicar-cortes" ? "Los cortes" : "Los clips", op === "aplicar-cortes" ? 500 : 50); break;
+    }
+    case "reencuadre-vertical": {
+      r.ancho = num(p.ancho ?? 1080, "El ancho de salida", 2, 4320);
+      r.puntos = validarPuntos(p.puntos ?? [], Number.MAX_SAFE_INTEGER);
+      r.seguimientoAutomatico = p.seguimientoAutomatico === true; break;
+    }
+    case "proponer-clips": {
+      const o = validarOpcionesClips({ cantidad: p.cantidad as number | undefined, minSeg: p.minSeg as number | undefined, maxSeg: p.maxSeg as number | undefined });
+      Object.assign(r, o); break;
     }
     default: break;
   }
@@ -217,6 +242,45 @@ async function unirVideos(rutas: string[], dir: string, salida: string, fundido:
   return registros;
 }
 
+/** Operaciones de «edición inteligente» (lib/lab/edicion-inteligente): ffmpeg REAL; las propuestas se guardan como JSON y NO se aplican solas. */
+async function ejecutarInteligente(p: ParamsEditar, entrada: string, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void): Promise<ArchivoSalida[]> {
+  const exec = execCancelable(senal);
+  const raices = [dirname(entrada), dir];
+  const json = async (nombre: string, datos: unknown) => { await writeFile(join(dir, nombre), JSON.stringify(datos, null, 1)); return resumenSalida(dir, nombre, "application/json"); };
+  try {
+    switch (p.op) {
+      case "detectar-silencios": {
+        progreso(0.2, "Detectando silencios");
+        const det = await detectarSilencios(exec, raices, entrada, { umbralDb: p.umbralDb as number, minSeg: p.minSeg as number });
+        const propuesta = proponerCortes(det.silencios, det.duracionSeg, { relleno: p.relleno as number });
+        return [await json("propuesta-cortes.json", { ...propuesta, silenciosDetectados: det.silencios, umbralDb: det.umbralDb, minSeg: det.minSeg })];
+      }
+      case "aplicar-cortes": {
+        progreso(0.2, "Aplicando los cortes aprobados");
+        await aplicarCortes(exec, raices, entrada, join(dir, "salida.mp4"), p.tramos as Tramo[], { confirmado: p.confirmado === true });
+        return [await resumenSalida(dir, "salida.mp4", "video/mp4")];
+      }
+      case "reencuadre-vertical": {
+        progreso(0.2, "Reencuadrando a 9:16");
+        const r = await reencuadreVertical(exec, raices, entrada, join(dir, "salida.mp4"), { ancho: p.ancho as number, puntos: p.puntos as PuntoInteres[], seguimientoAutomatico: p.seguimientoAutomatico === true });
+        return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await json("reencuadre.json", r)];
+      }
+      case "proponer-clips": {
+        progreso(0.2, "Buscando cortes de escena y pausas");
+        return [await json("propuesta-clips.json", await detectarClipsCompleto(exec, raices, entrada, { cantidad: p.cantidad as number, minSeg: p.minSeg as number, maxSeg: p.maxSeg as number }))];
+      }
+      default: { // extraer-clips
+        progreso(0.2, "Extrayendo los clips aprobados");
+        const r = await extraerClips(exec, raices, entrada, dir, p.tramos as Tramo[], { confirmado: p.confirmado === true });
+        return Promise.all(r.clips.map((c) => resumenSalida(dir, basename(c.archivo), "video/mp4")));
+      }
+    }
+  } catch (e) {
+    if (senal.aborted) throw new Error("cancelado");
+    throw e;
+  }
+}
+
 async function ejecutarEditar(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores): Promise<ArchivoSalida[]> {
   const p = validarEditar(t.parametros);
   const rutas = await Promise.all(p.entradas.map((x) => c.rutaSubida(t.ownerId, x)));
@@ -230,6 +294,7 @@ async function ejecutarEditar(t: TrabajoFila, dir: string, senal: AbortSignal, p
     if (reg) { await writeFile(join(dir, "informe-color.json"), JSON.stringify(reg, null, 1)); salidas.push(await resumenSalida(dir, "informe-color.json", "application/json")); }
     return salidas;
   }
+  if (["detectar-silencios", "aplicar-cortes", "reencuadre-vertical", "proponer-clips", "extraer-clips"].includes(p.op)) return ejecutarInteligente(p, entrada, dir, senal, progreso);
   const info = await sonda(entrada);
   progreso(0.2, "Procesando con ffmpeg");
   const ent = ["-i", localPath(entrada)];

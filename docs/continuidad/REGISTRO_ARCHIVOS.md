@@ -458,6 +458,15 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/diseno/demo.ts` | Demostración del nuevo diseño (prioridad 4): genera UNA página HTML estática con todos los componentes en sus estados, alimentados por los contratos REALES del laboratorio (menú, plan de selección, eventos del asistente, |
 | `lib/lab/diseno/estado.ts` | Estado de interacción del nuevo diseño (prioridad 4): reductores PUROS que convierten contratos del laboratorio en lo que pintan los componentes de ./componentes.ts. Sin React: se prueban con node:test y la interfaz los |
 | `lib/lab/diseno/nexus-lab.css` | Nuevo diseño de Nexusjutsu (laboratorio, aislado). Prefijo nx- para no chocar con app/globals.css. |
+| `lib/lab/edicion-inteligente/clips.ts` | Edición inteligente: clips cortos desde un vídeo largo (propuesta revisable + extracción con ffmpeg REAL). |
+| `lib/lab/edicion-inteligente/cortes.ts` | Edición inteligente: propuesta de cortes REVISABLES (eliminar pausas) y aplicación de cortes aprobados. |
+| `lib/lab/edicion-inteligente/index.ts` | Edición inteligente de vídeo (Prioridad 8): punto de entrada del módulo. |
+| `lib/lab/edicion-inteligente/musica.ts` | Edición inteligente: mezcla de música/efectos APORTADOS por el usuario con el audio original (ffmpeg REAL). |
+| `lib/lab/edicion-inteligente/reencuadre.ts` | Edición inteligente: reencuadre vertical 9:16 (ffmpeg REAL). |
+| `lib/lab/edicion-inteligente/silencios.ts` | Edición inteligente: detección de silencios con el filtro `silencedetect` de ffmpeg (REAL). |
+| `lib/lab/edicion-inteligente/subtitulos-auto.ts` | Edición inteligente: subtítulos automáticos. |
+| `lib/lab/edicion-inteligente/texto.ts` | Edición inteligente: lectura de tramos y puntos escritos como texto (formularios de la app), con errores en español. |
+| `lib/lab/edicion-inteligente/validacion.ts` | Edición inteligente de vídeo: validaciones compartidas (rutas dentro de raíz permitida, tiempos, tramos). |
 | `lib/lab/edicion/genjutsu-control.ts` | Fase 11 (prioridad 7) — GENJUTSU CONTROL: contrato del panel de control, máquina de estados del flujo (detectar → asignar → probar → aprobar → renderizar) y validación de consentimiento sobre la identidad. Depende al int |
 | `lib/lab/edicion/genjutsu.ts` | Fase 11 — Genjutsu: exactamente dos herramientas (video-referencia, intercambio-movimiento). Contratos, validación anti-mezcla de identidades y planificador PURO (sin modelos). Depende al integrarse de: lib/lab/video/fra |
 | `lib/lab/edicion/imagen-arquitectura.ts` | Fase 9 (prioridad 5) — Perfiles por arquitectura: resolución válida desde la relación de aspecto, semillas reproducibles de variantes, prompt negativo y estimación de memoria por etapa. Módulo PURO (sin modelos ni GPU). |
@@ -698,6 +707,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/edicion-imagen-editar.test.ts` | Archivo de ts |
 | `test/lab/edicion-imagen-ffmpeg.test.ts` | REAL con ffmpeg/ffprobe en CPU. Sin modelos ni GPU: la «edición» es un filtro de color, no un modelo de difusión. |
 | `test/lab/edicion-imagen.test.ts` | Archivo de ts |
+| `test/lab/edicion-inteligente-app.test.ts` | Integración en la app (ejecutor «editar-video» + pantalla). REAL = servidor HTTP en 127.0.0.1, cola, disco y ffmpeg/ffprobe. |
+| `test/lab/edicion-inteligente-modulo.test.ts` | Edición inteligente (Prioridad 8). REAL = ffmpeg/ffprobe instalados (vídeos lavfi generados al vuelo, medidos con ffprobe). |
 | `test/lab/edicion-mascaras.test.ts` | Archivo de ts |
 | `test/lab/edicion-regiones.test.ts` | Archivo de ts |
 | `test/lab/edicion-video.test.ts` | Archivo de ts |

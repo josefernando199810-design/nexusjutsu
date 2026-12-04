@@ -207,3 +207,17 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** implementado sin validación real (documento).
 - **Commit:** ver `git log --grep "integración con Codex"`.
 - **Siguiente tarea exacta:** Prioridad 3 (árbitro + OOM en `lib/lab/app/nucleo/trabajos.ts`), con el árbitro diseñado para poder compartirse con `lib/queue/scheduler.ts` según §2.3 de `INTEGRACION_CODEX.md`.
+
+### T6 · 2026-12-04 · Edición inteligente de vídeo (Prioridad 8)
+- **Objetivo:** silencios, cortes revisables, reencuadre vertical, clips cortos, subtítulos y música dentro de «Editar video», sin menú nuevo.
+- **Archivos creados:** `lib/lab/edicion-inteligente/{validacion,silencios,cortes,reencuadre,clips,subtitulos-auto,musica,texto,index}.ts`, `test/lab/edicion-inteligente-modulo.test.ts` (13), `test/lab/edicion-inteligente-app.test.ts` (2). **Archivos modificados:** `lib/lab/app/ejecutores/video.ts` (5 operaciones nuevas de «editar-video» + `execCancelable` + `ejecutarInteligente`), `lib/lab/app/paginas/video.ts` (5 formularios; precarga de la última propuesta), `docs/lab/arquitectura/CONEXIONES.md` (fila del módulo).
+- **Funciones y responsabilidades:** `detectarSilencios` (`silencedetect`, umbral y duración configurables), `proponerCortes` (pura, acolchado, muletillas «no evaluado»), `aplicarCortes` (trim/atrim + concat, exige `confirmado`), `reencuadreVertical` (9:16, puntos manuales; seguimiento automático «pendiente de modelo»), `proponerClips`/`detectarClipsCompleto`/`extraerClips`, `subtitulosAutomaticos` (SRT/ASS desde segmentos dados), `mezclarMusica` (volumen fijo o ducking).
+- **Conexiones entre módulos:** usa `video/ffmpeg.ts`, `largos/escenas.ts` (`detectSceneCuts`, sin duplicar) y `motion/subtitulos.ts`; raíces permitidas = carpeta de la subida y del trabajo.
+- **Dependencias:** ninguna nueva (ffmpeg ≥ 4.4 para `amix=normalize=0`).
+- **Decisiones técnicas:** recodificar siempre (H.264 + AAC) para cortes precisos; ninguna propuesta se aplica sola; errores de formulario con 303 y mensaje en español.
+- **Errores encontrados:** MD5 de fotogramas inestable entre recodificaciones; ducking invisible en la mezcla completa. **Soluciones aplicadas:** comparación por PSNR; medición en la banda de 880 Hz de la música.
+- **Pruebas:** `test/lab` → 840/840 al terminar el agente; revisión del coordinador: `edicion-inteligente-*` + `app-video*` → 21/21; `npm test` → 388/388 (incluye `tsc`).
+- **Limitaciones:** solo tonos sintéticos (sin voz real, ruido de fondo, fps variable, vídeos > 1 h ni rutas Windows); `musica.ts` y quemado de subtítulos sin pantalla; puntuación de clips heurística; sin navegador real.
+- **Estado real:** verificado realmente con ffmpeg/ffprobe en Linux (silencios, cortes, reencuadre, clips, subtítulos, música); transcripción y muletillas **bloqueadas** (Whisper local); seguimiento de personajes **bloqueado** (detector).
+- **Commit:** ver `git log --grep "Edición inteligente"`.
+- **Siguiente tarea exacta:** operaciones «Mezclar música» y «Subtítulos desde segmentos» en el ejecutor y la pantalla reutilizando `musica.ts` y `subtitulos-auto.ts`; conectar Whisper local cuando exista.
