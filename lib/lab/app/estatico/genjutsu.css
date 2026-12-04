@@ -20,3 +20,7 @@
 .nx-tabla-mapeo { width: 100%; border-collapse: collapse; }
 .nx-tabla-mapeo th, .nx-tabla-mapeo td { text-align: left; padding: 4px 6px; border-bottom: 1px solid #1b2540; overflow-wrap: anywhere; }
 .nx-tabla-mapeo select { max-width: 100%; }
+
+.nx-aviso-anat { margin: 8px 0; padding: 8px 12px; border: 1px solid rgb(255 181 71 / .45); border-radius: 8px; background: rgb(255 181 71 / .08); font-size: 13px; }
+.nx-aviso-anat[hidden] { display: none; }
+.nx-aviso-anat p, .nx-aviso-anat ul { margin: 4px 0; }

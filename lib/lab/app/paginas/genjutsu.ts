@@ -7,6 +7,7 @@
 import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
 import { PUNTOS_ORIGEN_EDITOR, filasDelEditor, mapeoDeFormulario, mapeoExplicitoDe, tieneEditorDeMapeo, type MapeoGuardado } from "../../genjutsu/anatomia/formulario.ts";
 import { N_POR_DEFECTO_SERPIENTE } from "../../genjutsu/anatomia/topologias.ts";
+import { avisoModoFlujo, usaModoFlujo, type AvisoAnatomia } from "../../genjutsu/anatomia/avisos.ts";
 const ANATOMIA_ES: Record<Anatomia, string> = { humanoide: "humanoide (persona o personaje bípedo)", cuadrupedo: "cuadrúpedo (gato, perro, caballo…)", ave: "ave", serpentiforme: "serpentiforme", otro: "otro" };
 import { createHash } from "node:crypto";
 import { join } from "node:path";
@@ -194,6 +195,7 @@ ${panel!.identities.length ? `<ul class="nx-lista-ident">${panel!.identities.map
 <label>Referencia <select name="ref_${esc(x.identityId)}">${opcRef(x.referenceId)}</select></label>
 <label>El sustituto es <select name="anat_${esc(x.identityId)}">${ANATOMIAS.map((a) => `<option value="${a}"${(f.anatomias?.[x.identityId] ?? "humanoide") === a ? " selected" : ""}>${esc(ANATOMIA_ES[a])}</option>`).join("")}</select></label>
 ${editorMapeo(x.identityId, f.anatomias?.[x.identityId] ?? "humanoide", f.mapeos?.[x.identityId])}
+${avisosFlujoSelector(f.anatomias?.[x.identityId] ?? "humanoide", (mapeosEfectivos(f) as Record<string, unknown>)[x.identityId] !== undefined)}
 <label>Intensidad del cambio (0 a 1) <input type="number" name="int_${esc(x.identityId)}" min="0" max="1" step="0.05" value="${x.intensity}"></label>
 ${x.referenceId && (usos.get(x.referenceId) ?? 0) > 1 ? `<label class="nx-check"><input type="checkbox" name="compartir" value="${esc(x.referenceId)}"${panel!.allowShared.includes(x.referenceId) ? " checked" : ""}> Permitir que esta referencia se use en varias identidades (a propósito)</label>` : ""}</fieldset>`).join("");
       campos += `<p class="nx-pequeno">${insignia("Bloqueo anti-mezcla activo", "ok")} Cada identidad lleva una sola referencia y una referencia no se reparte entre identidades salvo que lo permitas.</p>`;
@@ -226,7 +228,7 @@ ${botonAccion(c.v, `/genjutsu-control/${f.id}/probar`, tp ? "Generar la prueba d
     h += tarjeta("Clip de prueba aprobado", `${tp ? listaTrabajos(c, [tp]) : ""}<p class="nx-pequeno">${f.aprobacion ? `Aprobado por ${esc(f.aprobacion.by)} · ${esc(fecha(f.aprobacion.at))}.` : ""}</p>`);
   }
   if (f.estado === "aprobar") h += tarjeta("5. Render completo", `<p>Con la aprobación vigente puedes lanzar el render del vídeo completo.</p>${a("renderizar", "Renderizar el vídeo completo", { clase: "nx-boton--primario" })}`);
-  if (f.estado === "renderizar" || f.estado === "completado") h += tarjeta(f.estado === "completado" ? "Resultado" : "Render completo", tr ? listaTrabajos(c, [tr]) : "");
+  if (f.estado === "renderizar" || f.estado === "completado") h += tarjeta(f.estado === "completado" ? "Resultado" : "Render completo", (tr ? listaTrabajos(c, [tr]) : "") + avisosFlujoResultado(f));
   if (f.plan) h += `<details class="nx-plan-detalle"><summary>Plan y restricciones</summary><ul>${f.plan.constraints.map((x) => `<li>${esc(x)}</li>`).join("")}${f.plan.warnings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
   h += `<div class="nx-acciones">${f.estado === "probar" || f.estado === "aprobar" ? a("reasignar", "Volver a los controles") : ""}${f.estado !== "completado" ? a("cancelar", "Cancelar flujo", { clase: "nx-boton--peligro", confirmar: "¿Cancelar este flujo?" }) : a("eliminar", "Eliminar flujo", { clase: "nx-boton--peligro", confirmar: "¿Eliminar este flujo?" })}</div>`;
   return h;
@@ -242,6 +244,31 @@ async function encolarGenjutsu(c: Ctx, f: Flujo, fase: "prueba" | "completo") {
   return t.id;
 }
 const destino = (f: Flujo) => `${MODOS[f.modo].ruta}?f=${f.id}`;
+
+const lista = (xs: string[]) => `<ul>${xs.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`;
+/** Aviso completo (en español) del modo máscaras + flujo; `oculto` para el que solo se muestra al elegir esa anatomía (genjutsu.js). */
+function avisoFlujoHtml(av: AvisoAnatomia, oculto: boolean, etiqueta = ""): string {
+  return `<div class="nx-aviso-anat" role="note" data-anat="${av.anatomia}"${oculto ? " hidden" : ""}><strong>${esc(etiqueta ? `${etiqueta}: ${av.titulo}` : av.titulo)}</strong>
+<p>${esc(av.resumen)}</p><p><strong>Qué se controla</strong></p>${lista(av.seControla)}<p><strong>Qué NO se controla</strong></p>${lista(av.noSeControla)}
+<p><strong>Calidad esperada:</strong> ${esc(av.calidadEsperada)}</p>
+<p><strong>Control que no se usa:</strong> pose (solo máscara, profundidad y flujo de movimiento). <strong>Otros ajustes de menor calidad:</strong> ninguno por este modo.</p><p>${esc(av.alternativa)}</p></div>`;
+}
+/** Bajo el selector de anatomía: un aviso por anatomía sin esqueleto; solo es visible el vigente (el selector muestra el que elijas sin recargar). */
+function avisosFlujoSelector(anat: Anatomia, mapeoEfectivo: boolean): string {
+  return (["ave", "serpentiforme", "otro"] as const).map((a) => avisoFlujoHtml(avisoModoFlujo(a)!, !(a === anat && usaModoFlujo(anat, mapeoEfectivo)))).join("");
+}
+/** En el resultado: un aviso por identidad cuyo sustituto se movió con máscaras + flujo. */
+function avisosFlujoResultado(f: Flujo): string {
+  if (f.modo !== "intercambio-movimiento") return "";
+  const efectivos = mapeosEfectivos(f);
+  const bloques: string[] = [];
+  for (const x of f.panel?.controls ?? []) {
+    const anat = f.anatomias?.[x.identityId] ?? "humanoide";
+    const av = avisoModoFlujo(anat, { mapeoExplicito: efectivos[x.identityId] !== undefined });
+    if (av) bloques.push(avisoFlujoHtml(av, false, `Identidad ${x.number}`));
+  }
+  return bloques.join("");
+}
 
 /** Editor simple de correspondencias hueso de origen (humano) -> hueso de destino. Solo para ave y serpentiforme ya guardados. */
 function editorMapeo(id: string, anat: Anatomia, g: MapeoGuardado | undefined): string {

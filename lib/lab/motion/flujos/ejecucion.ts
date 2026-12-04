@@ -187,6 +187,11 @@ export function traducirFlujo(f: Flujo, plan: PlanFlujo = planificar(f), opcione
     marcar(n, "ejecutado", `Procesa el archivo real recibido (${ce.nombre ?? "carpeta vigilada"}) con ffmpeg y lo guarda como «${salida}».`);
   }
 
+  for (const x of listos("exportacion")) {
+    const o = origen(x.id, "video");
+    if (o && usosEntrada.some((u) => u.nodoId === o.id)) marcar(x, "ejecutado", "El vídeo derivado del archivo de entrada queda en «Mis generaciones» (solo local).");
+  }
+
   /* ---------- metadatos (texto local; no se publica nada) ---------- */
   let metadatos: MetadatosFlujo | null = null;
   const mNodo = listos("metadatos")[0];

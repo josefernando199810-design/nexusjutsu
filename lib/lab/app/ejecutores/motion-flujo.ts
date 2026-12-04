@@ -66,9 +66,9 @@ function duracionMedio(ruta: string, senal?: AbortSignal): Promise<number> {
   });
 }
 /** Procesa el archivo REAL de entrada con ffmpeg según el nodo (recorte / reencuadre). Devuelve el archivo de salida y lo medido. */
-export async function procesarEntrada(uso: UsoEntrada, ruta: string, dir: string, senal: AbortSignal): Promise<{ salida: ArchivoSalida; duracionEntradaSeg: number; duracionSalidaSeg: number | null }> {
+export async function procesarEntrada(uso: UsoEntrada, ruta: string, dir: string, senal: AbortSignal): Promise<{ salida: ArchivoSalida; duracionEntradaSeg: number | null; duracionSalidaSeg: number | null }> {
   const destino = join(dir, uso.salida);
-  const duracion = await duracionMedio(ruta, senal);
+  const duracion = uso.tipo === "imagen" ? 0 : await duracionMedio(ruta, senal); // una imagen no tiene duración
   if (uso.tipo !== "imagen" && uso.inicio >= duracion) throw new Error(`El inicio del recorte (${uso.inicio} s) está fuera del archivo de entrada (${duracion.toFixed(2)} s).`);
   const recorte = uso.tipo === "imagen" ? [] : ["-ss", String(uso.inicio), ...(uso.fin > 0 ? ["-t", String(Math.min(uso.fin, duracion) - uso.inicio)] : [])];
   const entrada = ["-i", localPath(ruta)];
@@ -77,7 +77,7 @@ export async function procesarEntrada(uso: UsoEntrada, ruta: string, dir: string
   else await correrFfmpeg([...entrada, ...recorte, "-vn", "-c:a", "aac", "-b:a", "192k", localPath(destino)], senal);
   const bytes = (await stat(destino)).size;
   if (!bytes) throw new Error("ffmpeg no produjo ningún resultado a partir del archivo de entrada.");
-  return { salida: { nombre: uso.salida, mime: MIME_SALIDA[uso.tipo], bytes }, duracionEntradaSeg: duracion, duracionSalidaSeg: uso.tipo === "imagen" ? null : await duracionMedio(destino, senal) };
+  return { salida: { nombre: uso.salida, mime: MIME_SALIDA[uso.tipo], bytes }, duracionEntradaSeg: uso.tipo === "imagen" ? null : duracion, duracionSalidaSeg: uso.tipo === "imagen" ? null : await duracionMedio(destino, senal) };
 }
 
 export function ejecutoresMotionFlujo(c: ContextoEjecutores, deps: DepsMotion = {}): Record<string, Ejecutor> {
@@ -115,7 +115,7 @@ export function ejecutoresMotionFlujo(c: ContextoEjecutores, deps: DepsMotion = 
             ctx.progreso(0.05 + (0.35 * i) / tr.usosEntrada.length, `Procesando el archivo de entrada (${uso.tipo})`);
             const r = await procesarEntrada(uso, ruta, ctx.dir, ctx.senal);
             salidas.push(r.salida);
-            entradaUsada.push({ nodo: uso.nodoId, tipo: uso.tipo, salida: r.salida.nombre, bytesSalida: r.salida.bytes, sha256Salida: await sha256Archivo(join(ctx.dir, r.salida.nombre)), duracionEntradaSeg: Number(r.duracionEntradaSeg.toFixed(3)), duracionSalidaSeg: r.duracionSalidaSeg === null ? null : Number(r.duracionSalidaSeg.toFixed(3)), sha256Entrada: entrada.sha256, bytesEntrada: entrada.bytes });
+            entradaUsada.push({ nodo: uso.nodoId, tipo: uso.tipo, salida: r.salida.nombre, bytesSalida: r.salida.bytes, sha256Salida: await sha256Archivo(join(ctx.dir, r.salida.nombre)), duracionEntradaSeg: r.duracionEntradaSeg === null ? null : Number(r.duracionEntradaSeg.toFixed(3)), duracionSalidaSeg: r.duracionSalidaSeg === null ? null : Number(r.duracionSalidaSeg.toFixed(3)), sha256Entrada: entrada.sha256, bytesEntrada: entrada.bytes });
           }
         }
         if (tr.render) {

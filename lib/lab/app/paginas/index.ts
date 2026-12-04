@@ -5,6 +5,7 @@ import { registrarSubidas } from "./subidas.ts";
 import { registrar as inicio } from "./inicio.ts";
 import { registrar as sistema } from "./sistema.ts";
 import { registrar as prompts } from "./prompts.ts";
+import { registrarAsistenteApi } from "./asistente-api.ts";
 import { registrar as imagen } from "./imagen.ts";
 import { registrar as video } from "./video.ts";
 import { registrar as genjutsu } from "./genjutsu.ts";
@@ -21,6 +22,7 @@ export function registrarPaginas(r: Rutas) {
   inicio(r);
   sistema(r);
   prompts(r);
+  registrarAsistenteApi(r);
   imagen(r);
   video(r);
   genjutsu(r);

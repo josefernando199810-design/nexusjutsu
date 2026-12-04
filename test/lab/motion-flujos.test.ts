@@ -21,9 +21,9 @@ function cadena(): Flujo {
   return f;
 }
 
-test("catálogo: 20 tipos, todos con puertos y parámetros válidos; los de motor ausente no son ejecutables", () => {
-  assert.equal(TIPOS_NODO.length, 20);
-  assert.equal(new Set(TIPOS_NODO.map((t) => t.id)).size, 20);
+test("catálogo: 23 tipos, todos con puertos y parámetros válidos; los de motor ausente no son ejecutables", () => {
+  assert.equal(TIPOS_NODO.length, 23);
+  assert.equal(new Set(TIPOS_NODO.map((t) => t.id)).size, 23);
   for (const id of ["imagenes-ia", "voz", "animacion-3d", "clips", "investigacion"]) {
     const t = tipoNodo(id)!;
     assert.equal(t.ejecutable, false);

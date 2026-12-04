@@ -25,6 +25,7 @@ import type { Anatomia } from "./personajes.ts";
 import { planDeEtapasPorAnatomia } from "./anatomia/plan-etapas.ts";
 import { ANATOMIAS_SIN_ESQUELETO_HUMANO } from "./anatomia/topologias.ts";
 import type { MapeoExplicito } from "./anatomia/transferencia.ts";
+import { avisosDeAsignaciones, type AvisoDePlan } from "./anatomia/avisos.ts";
 
 export type Herramienta = "video_con_referencia" | "intercambio_movimiento";
 export const HERRAMIENTAS: readonly Herramienta[] = ["video_con_referencia", "intercambio_movimiento"];
@@ -115,10 +116,14 @@ export interface PlanStageGenjutsu extends PlanStage {
   intermedios: Intermedio[];
   motor: string;
   modelosSugeridos: ModeloSugerido[];
+  /** Avisos para la persona (texto en español) cuando la etapa se ve afectada por el modo flujo de una anatomía sin esqueleto. Informativo: no entra en el hash de parámetros. */
+  avisos?: string[];
 }
 
 export interface EtapaOmitida { stageId: string; numero: number; motivo: string }
-export interface PlanDetallado { plan: PlanStageGenjutsu[]; omitidas: EtapaOmitida[]; transferencias: Array<{ origenId: string; destinoId: string; modo: ModoTransferencia }> }
+export interface PlanDetallado { plan: PlanStageGenjutsu[]; omitidas: EtapaOmitida[]; transferencias: Array<{ origenId: string; destinoId: string; modo: ModoTransferencia }>;
+  /** Un aviso por destino que se mueve con máscaras + flujo (sin esqueleto): qué no se controla y qué calidad esperar. */
+  avisosAnatomia: AvisoDePlan[] }
 
 const OPCIONALES = new Set(["sincronia_labial", "interpolacion", "restauracion"]);
 
@@ -191,6 +196,10 @@ export function construirPlanDetallado(herramienta: Herramienta, o: OpcionesGenj
   };
   const omitidas: EtapaOmitida[] = [];
   const plan: PlanStageGenjutsu[] = [];
+  const avisosAnatomia = avisosDeAsignaciones(o.asignaciones, transferencias);
+  const textoAviso = avisosAnatomia.length
+    ? [`Modo flujo (sin esqueleto) en: ${avisosAnatomia.map((a) => `${a.destinoId} (${a.anatomia})`).join(", ")}. No se controlan articulaciones, alas ni pose fina; calidad de movimiento menor que con esqueleto. Detalle en avisosAnatomia.`]
+    : undefined;
   let ultimoVideo = "";
   for (const def of ETAPAS) {
     if (def.id in incluida && !incluida[def.id]) {
@@ -205,12 +214,13 @@ export function construirPlanDetallado(herramienta: Herramienta, o: OpcionesGenj
     plan.push({
       stageId: def.id, dependsOn, params: params[def.id],
       noFiles: def.id === "audio" && !o.tieneAudio ? true : undefined,
+      ...(textoAviso && ["extraccion_pose", "mascaras", "movimiento"].includes(def.id) ? { avisos: [...textoAviso] } : {}),
       numero: def.numero, titulo: def.titulo, opcional: OPCIONALES.has(def.id),
       intermedios: def.id === "audio" && !o.tieneAudio ? [] : def.intermedios.map((i) => ({ ...i })),
       motor: def.motor, modelosSugeridos: def.modelos.map((m) => ({ ...m })),
     });
   }
-  return { plan, omitidas, transferencias };
+  return { plan, omitidas, transferencias, avisosAnatomia };
 }
 
 /** Dependencias de una etapa dado el último paso de vídeo ya incluido (12 -> 11, 13 -> 12|11, 14 -> 13, 15 -> 14|13, 16 -> último + audio). */

@@ -30,33 +30,36 @@ import type { ReadOnlyProviders, ToolActor } from "../../prompts/seguridad.ts";
 import { NxBorrador, NxMensaje, type BorradorVista } from "../../diseno/componentes.ts";
 import { aplicarEvento, chatInicial, enviarUsuario } from "../../diseno/estado.ts";
 import type { Resource } from "../../biblioteca/recurso.ts";
-import { binario, ErrorHttp, esc, eventos, redirigir } from "../nucleo/http.ts";
+import { binario, ErrorHttp, json, esc, eventos, redirigir } from "../nucleo/http.ts";
 import { crearAlmacenArchivo, type Almacen, type Fila } from "../nucleo/almacen.ts";
-import { detectarFormato } from "../nucleo/subidas.ts";
 import { botonAccion, fecha, formulario, insignia, pagina, pendiente, tarjeta } from "../nucleo/plantilla.ts";
 import { actores, estadoDeError, volver, type Ctx, type Rutas } from "../servidor.ts";
 import type { Manejador } from "../nucleo/http.ts";
 import type { Servicios } from "../servicios.ts";
+import { asistenteDe, contextoDeApp, INSTRUCCIONES_ASISTENTE } from "./asistente-comun.ts";
+import { detectarAdjunto, esImagen, MAX_ADJUNTOS_POR_MENSAJE as MAX_ADJUNTOS_MENSAJE } from "../../asistente/formatos.ts";
 
 const MAX_TEXTO = 8000;
 const MAX_CHATS = 200;
 const MAX_ADJUNTO = 10 * 1024 * 1024;
-const MAX_ADJUNTOS_POR_MENSAJE = 6;
+const MAX_ADJUNTOS_POR_MENSAJE = MAX_ADJUNTOS_MENSAJE;
 const MAX_BORRADORES = 300;
 
 const CAPACIDAD: Record<Destino, string> = { "crear-imagen": "crear-imagen", "crear-video": "crear-video", "editar-imagen": "editar-imagen", "editar-video": "editar-video", "genjutsu-control": "video-referencia" };
 const TIPO_TRABAJO: Record<Destino, string> = { "crear-imagen": "crear-imagen", "crear-video": "crear-video", "editar-imagen": "editar-imagen-ia", "editar-video": "editar-video-ia", "genjutsu-control": "genjutsu" };
 
-type EntradaBorrador = {
+export type EntradaBorrador = {
   id: string; actorId: string; chatId: string; borrador: Borrador; vista: BorradorVista;
   token: string | null; expiraEn: number | null; coste: string | null;
   estado: "pendiente" | "enviado" | "descartado"; jobId: string | null;
 };
-type Estado = {
+export type Estado = {
   gate: ReturnType<typeof createSendGate>;
   borradores: Map<string, EntradaBorrador>;
   caps: Record<string, string | null>;
   enCurso: Set<string>;
+  /** Cancelación EXPLÍCITA por conversación (POST /api/prompts/:id/cancelar): el turno no depende de la conexión del cliente. */
+  cancelar: Map<string, AbortController>;
   recursos: Almacen<Resource & Fila>;
 };
 const estados = new WeakMap<Servicios, Estado>();
@@ -83,12 +86,12 @@ async function adjuntoPropio(s: Servicios, ownerId: string, attId: string) {
   return null;
 }
 
-function estadoDe(c: Ctx): Estado {
+export function estadoDe(c: Ctx): Estado {
   const s = c.s;
   let st = estados.get(s);
   if (!st) {
     const nuevo: Estado = {
-      borradores: new Map(), caps: {}, enCurso: new Set(),
+      borradores: new Map(), caps: {}, enCurso: new Set(), cancelar: new Map(),
       recursos: crearAlmacenArchivo<Resource & Fila>(join(s.datos, "tablas"), "recursos"),
       gate: null as unknown as Estado["gate"],
     };
@@ -136,7 +139,7 @@ const KINDS_TIPO: Record<string, string[]> = {
 };
 const resumenRecurso = (r: Resource) => ({ id: r.id, nombre: r.name, tipo: r.kind, arquitectura: r.architecture, modeloBase: r.baseModel, etiquetas: r.capabilities, uso: r.usage, inventario: r.inventory, version: r.version });
 
-function proveedores(c: Ctx, st: Estado): ReadOnlyProviders {
+export function proveedores(c: Ctx, st: Estado): ReadOnlyProviders {
   const s = c.s;
   const filas = async () => (await st.recursos.list().catch(() => [])) as Resource[];
   const act = async (a: ToolActor) => actores(await usuarioDe(s, a.id));
@@ -166,6 +169,11 @@ function proveedores(c: Ctx, st: Estado): ReadOnlyProviders {
         ffmpeg: e.ffmpeg.ok ? { disponible: true } : { disponible: false, motivo: e.ffmpeg.motivo },
       };
     },
+    async trabajosRecientes(a) {
+      // Solo los trabajos DEL PROPIO usuario (la administración tampoco ve los ajenos aquí); el mensaje de error es dato no confiable.
+      const lista = (await s.trabajos.listar((await act(a)).trabajos)).filter((t) => t.ownerId === a.id).slice(0, 10);
+      return lista.map((t) => ({ id: t.id, tipo: t.tipo, titulo: t.titulo, estado: t.estado, progreso: t.progreso, error: t.mensaje ? t.mensaje.slice(0, 400) : null }));
+    },
     async herramientasDisponibles() {
       return { disponibles: disponibles(st), noDisponibles: DESTINOS.filter((d) => !disponibles(st).includes(d)).map((d) => ({ destino: d, motivo: st.caps[CAPACIDAD[d]] ?? "Sin comprobar." })) };
     },
@@ -186,14 +194,15 @@ function registrarBorrador(st: Estado, actorId: string, chatId: string, e: Extra
   return entrada;
 }
 
-async function* turnoVista(c: Ctx, st: Estado, chatId: string, texto: string, senal: AbortSignal, modelo: ReturnType<typeof openAiCompatibleLocal>): AsyncGenerator<Salida> {
+export type ExtraTurno = { adjuntos: string[]; contexto?: string };
+async function* turnoVista(c: Ctx, st: Estado, chatId: string, texto: string, senal: AbortSignal, modelo: ReturnType<typeof openAiCompatibleLocal>, extra: ExtraTurno = { adjuntos: [] }): AsyncGenerator<Salida> {
   const u = c.v.usuario!;
   const asistente = crearAsistente({
     conversaciones: c.s.conversaciones, modelo, proveedores: proveedores(c, st),
-    herramientasDisponibles: () => disponibles(st), preparar: (b, a) => st.gate.prepareSend(b, a),
+    herramientasDisponibles: () => disponibles(st), preparar: (b, a) => st.gate.prepareSend(b, a), instruccionesExtra: INSTRUCCIONES_ASISTENTE,
   });
   let vista = enviarUsuario(chatInicial(), texto);
-  for await (const e of asistente.turno(actores(u).chat, chatId, texto, { signal: senal })) {
+  for await (const e of asistente.turno(actores(u).chat, chatId, texto, { signal: senal, adjuntos: extra.adjuntos, ...(extra.contexto ? { contexto: extra.contexto } : {}) })) {
     vista = aplicarEvento(vista, e);
     if (e.tipo === "borrador") {
       const entrada = registrarBorrador(st, u.id, chatId, e, vista.borradores.at(-1)!);
@@ -203,12 +212,14 @@ async function* turnoVista(c: Ctx, st: Estado, chatId: string, texto: string, se
 }
 
 /** Valida requisitos del envío antes de empezar (errores HTTP claros, sin cabeceras de SSE enviadas). */
-async function prepararTurno(c: Ctx, chatId: string, texto: unknown) {
+export async function prepararTurno(c: Ctx, chatId: string, texto: unknown, opc: { adjuntos?: unknown; contexto?: unknown } = {}) {
   const st = estadoDe(c);
   const t = String(texto ?? "").trim();
   if (!t) throw new ErrorHttp(400, "Escribe un mensaje.");
   if (t.length > MAX_TEXTO) throw new ErrorHttp(400, `El mensaje supera los ${MAX_TEXTO} caracteres.`);
   await c.s.conversaciones.get(actores(c.v.usuario!).chat, chatId); // 404 si no es suyo
+  const adjuntos = await asistenteDe(c.s).adjuntos.validarParaEnviar(actores(c.v.usuario!).chat, chatId, opc.adjuntos);
+  const contexto = await contextoDeApp(c, opc.contexto);
   const motivo = c.v.capacidades["asistente-local"];
   if (motivo) throw new ErrorHttp(409, motivo);
   if (st.enCurso.has(chatId)) throw new ErrorHttp(409, "Ya hay una respuesta en curso en esta conversación.");
@@ -216,19 +227,24 @@ async function prepararTurno(c: Ctx, chatId: string, texto: unknown) {
   let modelo;
   try { modelo = openAiCompatibleLocal({ baseUrl: a.llmUrl, ...(a.llmModelo ? { model: a.llmModelo } : {}) }); } catch (e) { throw new ErrorHttp(409, (e as Error).message); }
   st.enCurso.add(chatId);
-  return { st, texto: t, modelo };
+  return { st, texto: t, modelo, extra: { adjuntos, ...(contexto ? { contexto } : {}) } as ExtraTurno };
 }
 
 /** El turno se ejecuta hasta el final aunque el cliente se vaya (la señal de cierre lo aborta y queda «incompleto»). */
-function flujoSse(c: Ctx, st: Estado, chatId: string, texto: string, modelo: ReturnType<typeof openAiCompatibleLocal>, senal: AbortSignal): AsyncIterable<string> {
+export function flujoSse(c: Ctx, st: Estado, chatId: string, texto: string, modelo: ReturnType<typeof openAiCompatibleLocal>, senal: AbortSignal, extra: ExtraTurno = { adjuntos: [] }): AsyncIterable<string> {
+  // El turno sigue en el servidor aunque el cliente cierre la conexión (p. ej. navegar a otra pantalla): solo se cancela con una
+  // acción explícita del usuario. `senal` (cierre de la conexión) se ignora a propósito.
+  void senal;
+  const ctl = new AbortController();
+  st.cancelar.set(chatId, ctl);
   const cola: string[] = [];
   let terminado = false;
   let despertar = null as (() => void) | null;
   const empujar = (o: unknown) => { cola.push(`data: ${JSON.stringify(o)}\n\n`); despertar?.(); };
   void (async () => {
-    try { for await (const s of turnoVista(c, st, chatId, texto, senal, modelo)) empujar(s); }
+    try { for await (const s of turnoVista(c, st, chatId, texto, ctl.signal, modelo, extra)) empujar(s); }
     catch (e) { empujar({ tipo: "error", codigo: "error-interno", mensaje: e instanceof ChatError ? e.message : "Error inesperado del asistente." }); }
-    finally { terminado = true; st.enCurso.delete(chatId); despertar?.(); }
+    finally { terminado = true; st.enCurso.delete(chatId); st.cancelar.delete(chatId); despertar?.(); }
   })();
   return {
     async *[Symbol.asyncIterator]() {
@@ -243,7 +259,11 @@ function flujoSse(c: Ctx, st: Estado, chatId: string, texto: string, modelo: Ret
 
 // ---- Vistas HTML --------------------------------------------------------------------------------------------------
 const msgHtml = (m: ChatMessageRecord, chatId: string) => {
-  const adj = (m.attachments ?? []).map((a) => `<a href="/creacion-prompts/${esc(chatId)}/adjunto/${esc(a.id)}" class="pr-adjunto"><img class="nx-miniatura" src="/creacion-prompts/${esc(chatId)}/adjunto/${esc(a.id)}" alt="Adjunto: ${esc(a.nombre)}" loading="lazy"><span class="nx-pequeno">${esc(a.nombre)} <code>${esc(a.id.slice(0, 8))}</code></span></a>`).join("");
+  const adj = (m.attachments ?? []).map((a) => {
+    const url = `/creacion-prompts/${esc(chatId)}/adjunto/${esc(a.id)}`;
+    const vista = !a.tipo || a.tipo === "imagen" ? `<img class="nx-miniatura" src="${url}" alt="Adjunto: ${esc(a.nombre)}" loading="lazy">` : `<span class="pr-adjunto-tipo" aria-hidden="true">${esc(a.tipo)}</span>`;
+    return `<a href="${url}" class="pr-adjunto">${vista}<span class="nx-pequeno">${esc(a.nombre)} <code>${esc(a.id.slice(0, 8))}</code>${a.estado === "no-disponible" ? " · análisis parcial" : ""}</span></a>`;
+  }).join("");
   return `<div class="pr-msg">${renderToStaticMarkup(createElement(NxMensaje, { rol: m.role, texto: m.content, estado: m.status }))}${adj ? `<div class="pr-adjuntos">${adj}</div>` : ""}</div>`;
 };
 
@@ -309,7 +329,7 @@ async function paginaChat(c: Ctx, chatId: string, revisar: string | null) {
 ${motivo ? pendiente(motivo, "Puedes consultar el historial; el envío está desactivado.") : ""}
 ${panel}
 <section class="nx-tarjeta" aria-label="Conversación">
-<div id="pr-raiz" data-turno="/api/prompts/${esc(chatId)}/turno">
+<div id="pr-raiz" data-turno="/api/prompts/${esc(chatId)}/turno" data-chat="${esc(chatId)}">
 <div id="pr-mensajes" class="pr-mensajes" role="log" aria-live="polite">${mensajes || `<p id="pr-vacio" class="nx-vacio-grande">Cuéntale al asistente qué quieres generar.</p>`}</div>
 ${generando ? `<p class="nx-pequeno" role="status">Hay una respuesta en curso. <a href="${base}">Actualizar</a></p>` : ""}
 <p id="pr-error" class="nx-errores" role="alert" hidden></p><ul id="pr-avisos" class="nx-avisos"></ul>
@@ -317,6 +337,7 @@ ${generando ? `<p class="nx-pequeno" role="status">Hay una respuesta en curso. <
 ${enviados ? `<ul class="pr-enviados">${enviados}</ul>` : ""}
 ${formulario(c.v, `${base}/enviar`, `<label for="pr-texto">Tu mensaje</label>
 <textarea id="pr-texto" name="texto" rows="4" maxlength="${MAX_TEXTO}" required${motivo ? " disabled" : ""}></textarea>
+<div id="pr-adj-zona" class="pr-zona" hidden><div class="nx-acciones"><label class="nx-boton" for="pr-adj-archivos">Adjuntar archivos</label><input type="file" id="pr-adj-archivos" multiple class="nx-visualmente-oculto" accept="image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.zip,.txt,.md,.csv,.json,.log,.py,.js,.ts,.html,.css,.yml,.yaml"><span class="nx-pequeno">Hasta ${MAX_ADJUNTOS_POR_MENSAJE}: imágenes, vídeo, audio, PDF, Word, Excel, texto, código, JSON, workflows de ComfyUI y ZIP. También puedes arrastrarlos aquí o pegar una imagen. Se analizan en este equipo.</span></div><ul id="pr-adj-lista" class="pr-adj-lista" aria-live="polite"></ul></div>
 <div class="nx-acciones"><button id="pr-enviar" class="nx-boton nx-boton--primario" type="submit"${motivo ? ` disabled aria-disabled="true" title="${esc(motivo)}"` : ""}>Enviar</button>
 <button id="pr-cancelar" class="nx-boton nx-boton--peligro" type="button" hidden>Detener respuesta</button></div>
 ${motivo ? `<p class="nx-pequeno">Envío desactivado: ${esc(motivo)}</p>` : ""}`, `id="pr-form" class="nx-form"`)}
@@ -545,9 +566,17 @@ export function registrar(r: Rutas) {
 
   // Con JS: SSE.
   r.post("/api/prompts/:id/turno", async (p, c) => {
-    const cuerpo = await p.json<{ texto?: unknown }>();
-    const prep = await prepararTurno(c, p.params.id, cuerpo?.texto);
-    return eventos(flujoSse(c, prep.st, p.params.id, prep.texto, prep.modelo, p.senal));
+    const cuerpo = await p.json<{ texto?: unknown; adjuntos?: unknown; contexto?: unknown }>();
+    const prep = await prepararTurno(c, p.params.id, cuerpo?.texto, { adjuntos: cuerpo?.adjuntos, contexto: cuerpo?.contexto });
+    return eventos(flujoSse(c, prep.st, p.params.id, prep.texto, prep.modelo, p.senal, prep.extra));
+  });
+
+  // Cancelación explícita (botón «Detener respuesta»); cerrar la conexión NO cancela el turno.
+  r.post("/api/prompts/:id/cancelar", async (p, c) => {
+    await propio(c, p.params.id); // 404 si no es suyo
+    const ctl = estadoDe(c).cancelar.get(p.params.id);
+    ctl?.abort();
+    return json({ ok: true, cancelado: !!ctl });
   });
 
   // Adjuntos.
@@ -573,9 +602,11 @@ export function registrar(r: Rutas) {
     const a = chat.messages.flatMap((m) => m.attachments ?? []).find((x) => x.id === p.params.aid);
     if (!a || !a.ruta.startsWith(`${attachmentDir(chat.ownerId, chat.id)}/`)) throw new ChatError(404, "Adjunto no encontrado.");
     const datos = new Uint8Array(await readFile(join(c.s.dirAdjuntos, a.ruta)).catch(() => { throw new ChatError(404, "Adjunto no encontrado."); }));
-    const fmt = detectarFormato(datos);
-    if (!fmt || fmt.tipo !== "imagen") throw new ChatError(404, "Adjunto no encontrado.");
-    return binario(datos, fmt.mime, { "content-disposition": "inline" });
+    // Cualquier tipo del asistente ampliado: el tipo se vuelve a deducir de la FIRMA (nunca de lo guardado). Solo las imágenes se muestran en línea.
+    const fmt = detectarAdjunto(a.nombre, datos);
+    if (!fmt.ok) throw new ChatError(404, "Adjunto no encontrado.");
+    const f = fmt.formato;
+    return binario(datos, esImagen(f.tipo) ? f.mime : "application/octet-stream", { "content-disposition": esImagen(f.tipo) ? "inline" : `attachment; filename="${encodeURIComponent(a.nombre).slice(0, 120)}"` });
   });
 
   // Borradores.

@@ -5,6 +5,7 @@
 // (necesita GPU/modelo y no hay motor) queda BLOQUEADA con su motivo y, por defecto, la canalización se detiene ahí: las demás
 // quedan «pendiente» (nunca se simulan). Cancelación: la señal se pasa al manejador; la etapa interrumpida queda sin artefactos
 // en el manifiesto y se repite al reanudar. Un error de un manejador NO se propaga: queda como etapa «fallida».
+// `ctx.conservar` anota archivos parciales de una etapa (p. ej. fragmentos ya generados) en el manifiesto aunque falle: la reanudación del manejador los verifica por sha256.
 // Escribe además `estado-etapas.json` (estado legible por etapa) tras cada cambio.
 // Al integrarse: ejecutores/genjutsu-etapas.ts (`ejecutarEtapasGenjutsu`) y recursos/recuperacion.ts (`registrarPuntoProgreso`, vía
 // lib/lab/app/servicios.ts). Reanudación: nucleo/trabajos.ts (`prepararCarpetaTrabajo`) conserva la carpeta si tiene un manifiesto

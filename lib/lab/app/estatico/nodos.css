@@ -80,7 +80,7 @@
 .nd-rect[hidden] { display: none; }
 .nd-modo-sel .nd-lienzo { cursor: crosshair; }
 .nd-barra .nx-boton[aria-pressed="true"] { border-color: #fff; background: var(--nx-azul, #4c8dff); color: #fff; }
-.nd-cerrar { position: sticky; top: 0; z-index: 2; float: right; }
+.nd-cerrar { min-height: 44px; min-width: 44px; position: sticky; top: 0; z-index: 2; float: right; }
 @media (max-width: 900px) { .nd-panel-abierto .nd-cuerpo { grid-template-columns: minmax(0, 1fr); } .nd-panel { max-height: none; } .nd-lienzo { height: 60vh; min-height: 340px; } }
 /* Táctil y pantallas pequeñas: objetivos de al menos 44 px. */
 @media (pointer: coarse), (max-width: 1024px) {

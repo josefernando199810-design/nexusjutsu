@@ -95,13 +95,16 @@ export function verify(model: ModelEntry, ctx: ModelsContext = getContext()): Ve
   return record;
 }
 
-/** Reparar = volver a descargar solo lo dañado o ausente (la descarga omite lo que ya está verificado). */
+/** Carpeta de LoRA: sus archivos finales se conservan SIEMPRE (decisión del usuario): reparar no los borra ni los sustituye. */
+export const esCarpetaLora = (folder: string) => /^loras?(\/|$)/i.test(folder.replace(/\\/g, "/"));
+
+/** Reparar = volver a descargar solo lo dañado o ausente (la descarga omite lo que ya está verificado). Un LoRA existente no se toca. */
 export async function repair(model: ModelEntry, ctx: ModelsContext = getContext()) {
   const dir = await ctx.env.getModelsDir();
   for (const file of uniqueFiles(model)) {
     const dest = fileDest(dir, file);
     const s = await stat(dest).catch(() => null);
-    if (s && (s.size !== file.sizeBytes || (await ctx.hashes.known(dest)) !== null && (await ctx.hashes.known(dest)) !== file.sha256.toLowerCase())) {
+    if (s && !esCarpetaLora(file.folder) && (s.size !== file.sizeBytes || (await ctx.hashes.known(dest)) !== null && (await ctx.hashes.known(dest)) !== file.sha256.toLowerCase())) {
       await rm(dest, { force: true });
       await ctx.hashes.forget(dest);
     }

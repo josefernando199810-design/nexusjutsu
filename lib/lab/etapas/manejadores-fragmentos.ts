@@ -17,6 +17,7 @@
 // Al integrarse: ejecutores/genjutsu-etapas.ts (`motorFragmentos`). Sin verificar: motores reales (GPU, PENDIENTE en Codex); vídeos
 // largos (solo clips sintéticos de pocos fotogramas en pruebas).
 import { readFile, rename, rm, stat } from "node:fs/promises";
+import { dirname, join } from "node:path";
 import { esErrorBloqueado } from "../motores/canalizacion.ts";
 import { execFfmpegReal } from "../motores/adaptadores/ffmpeg.ts";
 import { planLongVideo } from "../largos/escenas.ts";
@@ -154,7 +155,7 @@ export function manejadoresFragmentosGenjutsu(o: OpcionesFragmentos = {}): Recor
         nombres.push(`rc_${String(i + 1).padStart(3, "0")}.png`);
       }
       const montaje = await ctx.rutaSalida("referencias_cont.png");
-      const patron = await ctx.rutaSalida("rc_%03d.png");
+      const patron = join(dirname(montaje), "rc_%03d.png");
       await ejecutar(ctx, [...BASE, "-framerate", "1", "-i", localPath(patron), "-vf", `tile=${nombres.length}x1`, "-frames:v", "1", localPath(montaje)]);
       for (const n of nombres) await rm(await ctx.rutaSalida(n), { force: true });
       const informe = {

@@ -30,6 +30,8 @@ export type ModelsEnv = {
   retryDelaysMs: number[];
   /** Margen de espacio libre que se exige además de lo que falta por descargar. */
   spaceMarginBytes: number;
+  /** Descargas simultáneas del núcleo que crea este contexto (por defecto 1; el núcleo compartido del proceso usa el suyo). */
+  maxConcurrentDownloads?: number;
 };
 
 // Hugging Face redirige las descargas a su CDN, que cambia de nombre según región y almacenamiento

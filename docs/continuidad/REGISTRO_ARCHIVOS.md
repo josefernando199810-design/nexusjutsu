@@ -233,6 +233,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/editar-video-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/editar-video-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/editar-video-820.jpg` | Captura de pantalla real (imagen) |
+| `docs/lab/app/capturas/editor-nodos-pc.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/editor-nodos-tablet.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/editor-nodos-telefono.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/editor-nodos.jpg` | Captura real (Chromium) del editor visual de nodos tras ejecutar un flujo (T33). |
 | `docs/lab/app/capturas/entrar-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/genjutsu-control-1440.jpg` | Captura de pantalla real (imagen) |
@@ -470,6 +473,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/servidor.ts` | Aplicación de laboratorio — servidor HTTP (solo 127.0.0.1). Une enrutador, sesión, CSRF, archivos estáticos y páginas. Reglas comunes: sin usuarios → /bienvenida; sin sesión → /entrar (API → 401); todo POST exige token C |
 | `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
 | `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
+| `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
 | `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
 | `lib/lab/automatizacion/permisos.ts` | Carpetas vigiladas — qué carpetas puede vigilar cada usuario. |
 | `lib/lab/automatizacion/reglas.ts` | Carpetas vigiladas — tipos y validación PURA de las reglas (sin tocar el disco). |
@@ -530,10 +534,13 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/edicion/video.ts` | Fase 10 — Edición de vídeo por regiones numeradas: contratos, validación y planificador PURO. Depende al integrarse de: lib/lab/video/fragmentos.ts (ejecución por segmentos), lib/lab/etapas/manifiesto.ts (intermedios), m |
 | `lib/lab/etapas/cola.ts` | Orden de la cola tras un reinicio: función pura. Ordena los encolados por queuedAt y luego id, y separa los que estaban en ejecución para reconciliarlos con el motor (ver planResume). Ignora los terminados. Al integrarse |
 | `lib/lab/etapas/ejecutar.ts` | Ejecutor de etapas con manifiesto (Prioridad 4): recorre un plan de etapas (p. ej. las 16 de GENJUTSU) de verdad. |
+| `lib/lab/etapas/fragmentos-contrato.ts` | Contratos tipados y validados de las etapas 10 «fragmentos» y 11 «continuidad» de GENJUTSU. |
 | `lib/lab/etapas/manejadores-ffmpeg.ts` | Manejadores REALES (ffmpeg/ffprobe) de las etapas de GENJUTSU que no necesitan GPU: 1 análisis de escena, 6 audio y 16 exportación. |
+| `lib/lab/etapas/manejadores-fragmentos.ts` | Manejadores REALES de las etapas 10 «fragmentos» y 11 «continuidad» de GENJUTSU (lo que no necesita GPU es ffmpeg real). |
 | `lib/lab/etapas/manifiesto.ts` | Manifiesto de intermedios de un trabajo por etapas (Fase 5.4). Qué hace: describe cada intermedio (etapa, parámetros canónicos, dependencias, archivos con sha256, estado), escribe el manifiesto y los archivos de forma at |
 | `lib/lab/etapas/prompts-aux.ts` | Recuperación de prompts auxiliares (traducción/expansión de prompt, descripción de imagen) como intermedios de texto. Clave = sha256(tipo + modelo + sha256(prompt de entrada)). Si el archivo existe y su hash coincide se |
 | `lib/lab/etapas/reanudar.ts` | Reanudación de trabajos por etapas (Fase 5.4). Qué hace: dado el plan común y el manifiesto, decide por etapa reusar / repetir / esperar / recoger salidas. Solo propaga la invalidación hacia las dependientes; nunca repit |
+| `lib/lab/genjutsu/anatomia/avisos.ts` | Genjutsu Control · anatomía: aviso claro al usuario cuando el sustituto se mueve con máscaras + flujo («modo flujo»). |
 | `lib/lab/genjutsu/anatomia/formulario.ts` | Genjutsu Control · anatomía: editor de correspondencias (tabla hueso de origen -> hueso de destino) de la pantalla. |
 | `lib/lab/genjutsu/anatomia/plan-etapas.ts` | Genjutsu Control · anatomía: qué cambia en el plan de 16 etapas según la anatomía del sustituto. |
 | `lib/lab/genjutsu/anatomia/topologias.ts` | Genjutsu Control · anatomía: topologías de AVE, SERPENTIFORME y OTRO como datos. |
@@ -598,6 +605,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motores/adaptadores/comfyui.ts` | Adaptador de ComfyUI (y de RIFE / FILM / SeedVR2 como pasos de ComfyUI) para la canalización. |
 | `lib/lab/motores/adaptadores/comun.ts` | Utilidades comunes de los adaptadores de motores (lib/lab/motores/adaptadores/). |
 | `lib/lab/motores/adaptadores/ffmpeg.ts` | Adaptador REAL de ffmpeg para la canalización (lib/lab/motores/canalizacion.ts). |
+| `lib/lab/motores/adaptadores/fragmentos.ts` | Adaptador «motor de fragmentos»: conecta cualquier EjecutorMotor de la canalización (ComfyUI, LightX2V…) con la etapa 10 de GENJUTSU. |
 | `lib/lab/motores/adaptadores/index.ts` | Punto de ensamblaje de los adaptadores de motores (lib/lab/motores/adaptadores/). |
 | `lib/lab/motores/adaptadores/lightx2v.ts` | Adaptador de LightX2V para la canalización (usa el cliente ya endurecido: lib/lab/motores/lightx2v-cliente.ts, sin tocarlo). |
 | `lib/lab/motores/canalizacion.ts` | Canalizaciones secuenciales multimotor. Qué hace: planificarCanalizacion() asigna motor a cada paso con elegirMotor(), ordena por artefactos (sin ciclos), inserta carga/descarga entre motores pesados distintos (nunca dos |
@@ -767,6 +775,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/http.test.ts` | Archivo de ts |
 | `test/jobs.test.ts` | next/server has no exports map, so Node's ESM resolver needs the file name. |
 | `test/lab/acceso.test.ts` | Archivo de ts |
+| `test/lab/anatomia-avisos.test.ts` | Pruebas HTTP REALES (servidor, disco, ffmpeg) del AVISO de anatomía: cuando no hay mapeo anatómico compatible se conserva el modo de |
 | `test/lab/anatomia-etapas-cableado.test.ts` | Cableado T29: la anatomía (ave/serpentiforme/otro, mapeo explícito) llega a extraccion_pose y a la petición del trabajo. |
 | `test/lab/anatomia-pantalla.test.ts` | Pruebas HTTP REALES (servidor, disco, ffmpeg) del selector de anatomía y del editor de correspondencias de GENJUTSU. |
 | `test/lab/anatomia-topologias.test.ts` | Pruebas de lib/lab/genjutsu/anatomia/topologias.ts y plan-etapas.ts. SIMULADO/puro: no hay detectores ni GPU. |
@@ -811,6 +820,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/calidad-reintentos.test.ts` | Pruebas SIMULADAS de la política de reintentos (pura). |
 | `test/lab/canalizacion-real.test.ts` | Canalización con adaptadores reales. Etiquetas: REAL = ffmpeg/ffprobe de verdad sobre un clip sintético; SIMULADO = servidor HTTP FALSO |
 | `test/lab/carpetas-conocidas-descargas.test.ts` | Pruebas de la carpeta D:\descargas_nexusjutsu entre las carpetas conocidas de modelos (decisión del usuario, 2026-12-04). |
+| `test/lab/carpetas-entrada-nodos.test.ts` | Carpetas vigiladas → ENTRADA REAL de flujos y trabajos de edición. Disco real, cola real, ffmpeg/ffprobe reales (sin GPU ni IA). |
 | `test/lab/carpetas-vigiladas-pantalla.test.ts` | Pantalla «Carpetas vigiladas»: servidor HTTP real en 127.0.0.1:0, almacén JSON y carpetas reales en disco temporal. |
 | `test/lab/carpetas-vigiladas.test.ts` | Carpetas vigiladas — pruebas con DISCO REAL (carpetas temporales), almacén JSON real y la cola real con un ejecutor de prueba. |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
@@ -836,10 +846,12 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/edicion-mascaras.test.ts` | Archivo de ts |
 | `test/lab/edicion-regiones.test.ts` | Archivo de ts |
 | `test/lab/edicion-video.test.ts` | Archivo de ts |
+| `test/lab/editor-nodos-gestos.test.ts` | Editor visual de nodos — gestos, selección múltiple, rehacer, autoguardado y vistas PC/tablet/teléfono en CHROMIUM REAL. |
 | `test/lab/editor-nodos-http.test.ts` | Editor visual de nodos — API HTTP REAL (servidor en 127.0.0.1:0, almacén JSON en disco temporal; sin ffmpeg: no se ejecuta nada). |
 | `test/lab/editor-nodos-navegador.test.ts` | Editor visual de nodos — NAVEGADOR REAL (Chromium con Playwright preinstalado; si no está, la prueba se OMITE y lo dice). |
 | `test/lab/editor-nodos-validador.test.ts` | Editor visual de nodos — validador del SERVIDOR (lib/lab/motion/flujos/editor.ts). PURO: sin red, sin disco, sin ffmpeg. |
 | `test/lab/eliminar-usuario-motion.test.ts` | Baja de usuario y Motion Graphics: no quedan flujos ni biblioteca de motion del usuario eliminado; los de otros siguen. |
+| `test/lab/etapas-10-11.test.ts` | Etapas 10 «fragmentos» y 11 «continuidad» de GENJUTSU. REAL: ffmpeg/ffprobe, manifiesto, sha256, reanudación y las etapas 13 y 16. |
 | `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
 | `test/lab/etapas-invalidacion.test.ts` | Invalidación selectiva de etapas al reanudar (lib/lab/etapas/reanudar.ts + ejecutar.ts). |
 | `test/lab/etapas.test.ts` | Pruebas simuladas (directorio temporal, motor doble) de la recuperación de etapas. No usan GPU ni ComfyUI. |

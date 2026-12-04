@@ -14,7 +14,7 @@
 // Escribe `estado-etapas.json` y `manifiesto.json` (sha256 por intermedio; reanuda sin repetir lo íntegro). Lo llama ejecutores/video.ts
 // (con continuarIndependientes) tras el render de la plantilla; `vistaEstadoEtapas` resume estado-etapas.json para la tarjeta de la cola.
 // Sin verificar: motores con GPU (requiere el PC).
-import { stat } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { clavesDePlan, construirPlanDetallado, type AsignacionPlan, type Herramienta, type OpcionesGenjutsu } from "../../genjutsu/etapas.ts";
 import { ANATOMIAS, type Anatomia } from "../../genjutsu/personajes.ts";
@@ -97,6 +97,8 @@ export function contenidoEtapas(t: TrabajoFila, herramienta: Herramienta, medios
       estado: "planificado",
       aviso: "Es un plan: el estado real de cada etapa está en estado-etapas.json (solo las de ffmpeg se ejecutan sin GPU). La transferencia adaptada entre anatomías distintas no es exacta.",
       herramienta, plan: d.plan, omitidas: d.omitidas, transferencias: d.transferencias,
+      // Destinos que se mueven con máscaras + flujo (sin esqueleto): qué no se controla y qué calidad esperar (anatomia/avisos.ts).
+      ...(d.avisosAnatomia.length ? { avisosAnatomia: d.avisosAnatomia } : {}),
       claves: Object.fromEntries(clavesDePlan(d.plan, t.id)),
     };
   } catch (e) {
@@ -107,7 +109,9 @@ export function contenidoEtapas(t: TrabajoFila, herramienta: Herramienta, medios
 /** Escribe `etapas.json` (atómico) en `dir` y devuelve su resumen de salida. Nunca lanza por un plan inválido. */
 export async function planEtapasGenjutsu(dir: string, t: TrabajoFila, herramienta: Herramienta, medios: { duracion: number; fps: number; audio: boolean }): Promise<ArchivoSalida> {
   const ruta = join(dir, "etapas.json");
-  await escribirAtomico(ruta, JSON.stringify(contenidoEtapas(t, herramienta, medios), null, 1));
+  const contenido = contenidoEtapas(t, herramienta, medios);
+  await escribirAtomico(ruta, JSON.stringify(contenido, null, 1));
+  await escribirAvisoAnatomia(dir, contenido);
   return { nombre: "etapas.json", mime: "application/json", bytes: (await stat(ruta)).size };
 }
 
@@ -115,6 +119,19 @@ export async function planEtapasGenjutsu(dir: string, t: TrabajoFila, herramient
 function fragmentosYContinuidad(deps: { motorFragmentos?: MotorFragmentos; ffmpeg?: Omit<OpcionesFfmpegEtapas, "video"> }): Record<string, Manejador> {
   const m = manejadoresFragmentosGenjutsu({ motor: deps.motorFragmentos, ffmpeg: deps.ffmpeg?.ffmpeg, ffprobe: deps.ffmpeg?.ffprobe, exec: deps.ffmpeg?.exec });
   return deps.motorFragmentos ? m : { continuidad: m.continuidad };
+}
+
+/** Archivo del resultado con el aviso de anatomía (texto en español); solo existe si algún destino usa el modo flujo. */
+export const AVISO_ANATOMIA_FILE = "aviso-anatomia.json";
+async function escribirAvisoAnatomia(dir: string, contenido: Record<string, unknown>): Promise<void> {
+  const avisos = Array.isArray(contenido.avisosAnatomia) ? contenido.avisosAnatomia : [];
+  if (avisos.length === 0) { await rm(join(dir, AVISO_ANATOMIA_FILE), { force: true }); return; } // un aviso de un plan anterior ya no vale
+
+  await escribirAtomico(join(dir, AVISO_ANATOMIA_FILE), JSON.stringify({
+    estado: "modo flujo en uso",
+    aviso: "Algún sustituto no tiene un mapeo anatómico compatible: se movió con máscaras y movimiento (flujo). Lee abajo qué no se controla y qué calidad esperar.",
+    destinos: avisos,
+  }, null, 1));
 }
 
 export type ResultadoEjecucionGenjutsu =
@@ -139,7 +156,7 @@ export async function ejecutarEtapasGenjutsu(
     manejadores: { ...manejadoresFfmpegGenjutsu({ video: deps.video, ...(deps.ffmpeg ?? {}) }), ...fragmentosYContinuidad(deps), ...(deps.manejadores ?? {}) },
   });
   const salidas: ArchivoSalida[] = [];
-  for (const nombre of [ESTADO_ETAPAS_FILE, MANIFEST_FILE]) {
+  for (const nombre of [ESTADO_ETAPAS_FILE, MANIFEST_FILE, AVISO_ANATOMIA_FILE]) {
     const s = await stat(join(dir, nombre)).catch(() => null);
     if (s) salidas.push({ nombre, mime: "application/json", bytes: s.size });
   }

@@ -35,7 +35,7 @@ export function buildSystemMessage(nonce: string, extra = ""): string {
 }
 
 // ---- Herramientas de solo lectura (lista cerrada) ----
-export const TOOL_NAMES = ["consultarCatalogo", "recursosActivos", "workflowsProbados", "capacidadesHardware", "herramientasDisponibles"] as const;
+export const TOOL_NAMES = ["consultarCatalogo", "recursosActivos", "workflowsProbados", "capacidadesHardware", "herramientasDisponibles", "trabajosRecientes"] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
 /** Usuario en cuyo nombre se ejecuta la herramienta: las implementaciones DEBEN filtrar por él (no mostrar datos ajenos). */
@@ -47,6 +47,8 @@ export interface ReadOnlyProviders {
   workflowsProbados(actor: ToolActor, args: { destino?: string }): Promise<unknown>;
   capacidadesHardware(actor: ToolActor): Promise<unknown>;
   herramientasDisponibles(actor: ToolActor): Promise<unknown>;
+  /** Últimos trabajos DEL PROPIO usuario (estado y mensaje de error) para que el asistente explique fallos. Opcional. */
+  trabajosRecientes?(actor: ToolActor): Promise<unknown>;
 }
 
 export class ToolCallError extends Error {
@@ -104,6 +106,7 @@ export async function runReadOnlyTool(call: unknown, providers: ReadOnlyProvider
   let result: unknown;
   if (name === "consultarCatalogo") result = await providers.consultarCatalogo(actor, args as { consulta: string; tipo?: string; limite: number });
   else if (name === "workflowsProbados") result = await providers.workflowsProbados(actor, args as { destino?: string });
+  else if (name === "trabajosRecientes") { if (!providers.trabajosRecientes) throw new ToolCallError("trabajosRecientes no está disponible."); result = await providers.trabajosRecientes(actor); }
   else result = await providers[name](actor);
   return wrapUntrusted(JSON.stringify(result ?? null).slice(0, 20_000), "resultado", name, nonce);
 }
