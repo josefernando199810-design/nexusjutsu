@@ -414,3 +414,14 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Limitaciones:** falta el diálogo visible al usuario para H1 (`main.ts` no se tocó); nada de NSIS, electron-updater ni junctions ejecutado.
 - **Estado real:** H1 y H2 verificados mediante simulación; el resto implementado sin validación real o bloqueado por falta de Windows.
 - **Siguiente tarea exacta:** en el PC: copias automáticas de `db\` a `respaldos\` antes de actualizar, diálogo de arranque (restaurar, abrir logs, abrir carpeta), propuesta NSIS de H2/H3 y escenarios E1–E10 de la matriz.
+
+### T21 · 2026-12-04 · Auditoría de pantallas, botones y menús (cierre definitivo, punto 3)
+- **Objetivo:** detectar controles decorativos, conexiones incompletas y funciones simuladas en todas las pantallas (laboratorio y aplicación Next.js).
+- **Archivos creados:** `test/lab/controles-conectados.test.ts` (4), `docs/lab/cierre/AUDITORIA_PANTALLAS.md` (tabla por pantalla y «Correcciones necesarias»).
+- **Funciones:** la prueba arranca la app real en 127.0.0.1, recorre el menú como administración e invitado, extrae cada `form`/`a`/`data-turno`, ejercita cada destino (GET y POST con CSRF), comprueba las llamadas `/api/` del JS estático y las 180 rutas registradas con ids falsos; criterio: ningún 404/405/500.
+- **Resultado:** administración 34 pantallas, 1593 controles, 97 destinos únicos; invitado 28 pantallas, 1276 controles, 80 destinos; **0 destinos rotos, 0 controles decorativos**; los 11 tipos de trabajo encolados tienen ejecutor. Next.js (análisis estático): los `href` y las 44 rutas `/api` citadas existen; rama «Próximamente» de `components/openjutsu.tsx:759` inalcanzable (código muerto, no roto).
+- **Bloqueado sin motor (la acción encola y queda «pendiente de validación» con motivo):** crear imagen (`ejecutores/imagen.ts`), crear vídeo y regiones con IA (`ejecutores/video.ts`), ComfyUI (`ejecutores/comfy.ts`), GENJUTSU prueba/render, asistente de prompts sin LLM local. **Simulado:** voz de Motion Graphics («pendiente-de-tts»). **Pendiente:** reintentos de calidad propuestos (motor), máscaras animadas; PuLID/InstantID/Redux/ControlNet se muestran «no disponible» con motivo, no se fingen.
+- **Pruebas:** coordinador: `controles-conectados` 4/4.
+- **Limitaciones:** base casi vacía (pantallas con estado verificadas solo por enrutado); POST con cuerpo vacío prueba el enrutado, no la lógica; Next.js no arrancado.
+- **Estado real:** verificado realmente en la nube (enrutado y conexiones); generación verificada solo hasta el bloqueo honesto por falta de motor.
+- **Siguiente tarea exacta:** en el PC, validar los ejecutores bloqueados con ComfyUI/GPU y portar a Next las pantallas exclusivas del laboratorio (ver `INVENTARIO_INTEGRACION.md`).

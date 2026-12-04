@@ -231,13 +231,14 @@ export const MODELOS_PLAN_EJEMPLO = [{ id: "ejemplo-14b", motor: "ejemplo", para
 
 export async function faseBenchmark(c: ContextoPC): Promise<Comprobacion[]> {
   const F: Fase = "benchmark", out: Comprobacion[] = [];
-  const vramGb = c.perfil?.vramTotalMb ? Math.round(c.perfil.vramTotalMb / 1024) : undefined;
-  const ramGb = c.perfil?.ramNominalGb ?? undefined;
+  const detectado = !!(c.perfil?.vramTotalMb && c.perfil.ramNominalGb);
+  const vramGb = detectado ? Math.round(c.perfil!.vramTotalMb! / 1024) : undefined;
+  const ramGb = detectado ? c.perfil!.ramNominalGb! : undefined;
   try {
     const plan = generarPlan({ modelos: MODELOS_PLAN_EJEMPLO, vramGb, ramGb, maxPruebas: 60 });
     const nombre = await c.escribir("plan-benchmark.json", exportarPlanJson(plan));
     out.push(comp(F, "benchmark.plan", "Plan de benchmark (lib/lab/benchmark/plan.ts)", "correcto",
-      `Plan generado para ${plan.hardwareObjetivo.vramGb} GB VRAM / ${plan.hardwareObjetivo.ramGb} GB RAM${vramGb && ramGb ? " (equipo detectado)" : " (valores por defecto: no se detectó el equipo)"}: ${plan.pruebas.length} pruebas, ${plan.podadas} podadas. Archivo ${nombre}. Plan ESTIMADO con modelos de EJEMPLO, no medido.`,
+      `Plan generado para ${plan.hardwareObjetivo.vramGb} GB VRAM / ${plan.hardwareObjetivo.ramGb} GB RAM${detectado ? " (equipo detectado)" : " (valores por defecto: no se detectó el equipo)"}: ${plan.pruebas.length} pruebas, ${plan.podadas} podadas. Archivo ${nombre}. Plan ESTIMADO con modelos de EJEMPLO, no medido.`,
       plan.nota, { estimado: true, medidas: { pruebas: plan.pruebas.length, podadas: plan.podadas, vramGb: plan.hardwareObjetivo.vramGb, ramGb: plan.hardwareObjetivo.ramGb } }));
   } catch (e) { out.push(comp(F, "benchmark.plan", "Plan de benchmark (lib/lab/benchmark/plan.ts)", "fallo", `No se pudo generar el plan: ${e instanceof Error ? e.message : String(e)}`)); }
   if (!c.args.ejecutarBenchmark) out.push(comp(F, "benchmark.ejecucion", "Ejecución real del benchmark", "omitido", "No solicitada (--ejecutar-benchmark). Sin ella solo se genera el plan."));

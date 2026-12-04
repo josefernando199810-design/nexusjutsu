@@ -226,7 +226,7 @@ export function informeMarkdown(i: InformePC): string {
   L.push(`> Generado: ${i.generadoEn} · Plataforma: ${i.plataforma} · Fases pedidas: ${i.fasesPedidas.join(", ")}`, "");
   L.push(`**Veredicto: ${i.veredicto}** (código de salida ${i.codigoSalida}). Correcto ${i.resumen.correcto} · fallo ${i.resumen.fallo} · pendiente ${i.resumen.pendiente} · bloqueado ${i.resumen.bloqueado} · omitido ${i.resumen.omitido}.`, "");
   if (i.veredicto === "incompleto") L.push("Sin fallos, pero hay comprobaciones que NO se ejecutaron o no se pudieron ejecutar: no equivale a «todo correcto».", "");
-  if (i.perfil) L.push("## Perfil del equipo", "", `- RAM: ${i.perfil.ramNominalGb ?? "?"} GB nominales (${i.perfil.ramUtilizableMb} MB utilizables) · VRAM: ${i.perfil.vramTotalMb ?? "sin GPU detectada"} MB`, `- Clase: ${i.perfil.clase} · perfil orientativo: ${i.perfil.perfilOrientativo ?? "ninguno"} (ESTIMADO)`, `- ${i.perfil.nota}`, "");
+  if (i.perfil) L.push("## Perfil del equipo", "", `- RAM: ${i.perfil.ramNominalGb ?? "?"} GB nominales (${i.perfil.ramUtilizableMb} MB utilizables) · VRAM: ${i.perfil.vramTotalMb === null ? "sin GPU detectada" : `${i.perfil.vramTotalMb} MB`}`, `- Clase: ${i.perfil.clase} · perfil orientativo: ${i.perfil.perfilOrientativo ?? "ninguno"} (ESTIMADO)`, `- ${i.perfil.nota}`, "");
   L.push("## Comprobaciones", "", "| Fase | Comprobación | Estado | Motivo |", "| --- | --- | --- | --- |");
   for (const c of i.comprobaciones) L.push(`| ${c.fase} | ${c.titulo.replace(/\|/g, "/")} | ${ICONO[c.estado]}${c.estimado ? " (estimado)" : ""} | ${c.motivo.replace(/\|/g, "/").replace(/\n/g, " ")} |`);
   const conEv = i.comprobaciones.filter((c) => c.evidencia);
