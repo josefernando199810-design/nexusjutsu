@@ -142,6 +142,21 @@ test("REAL: flujo completo de «Intercambio de movimiento» (identidades manuale
     assert.equal((await e.s.almacenes.trabajos.list()).length, 0);
     const panel = { [`ref_id1`]: ref, [`int_id1`]: "0.6", [`ref_id2`]: ref, [`int_id2`]: "0.9", p_ritmo: "1", p_gestos: "1", p_audio: "1", test_ini: "0", test_dur: "3" };
     await u.post(`/genjutsu-control/${f}/panel`, panel);
+    // Selector de anatomía del sustituto por identidad: se muestra con las 5 anatomías y «humanoide» por defecto.
+    pag = await (await u.get(`/genjutsu-control/intercambio-movimiento?f=${f}`)).text();
+    assert.equal((pag.match(/El sustituto es/g) ?? []).length, 2);
+    assert.match(pag, /<select name="anat_id1">/); assert.match(pag, /<select name="anat_id2">/);
+    assert.equal((pag.match(/<option value="(humanoide|cuadrupedo|ave|serpentiforme|otro)"/g) ?? []).length, 10);
+    assert.match(pag, /<option value="humanoide" selected>/);
+    // Una anatomía inválida se rechaza sin cambiar el flujo.
+    assert.equal((await u.post(`/genjutsu-control/${f}/panel`, { ...panel, anat_id1: "dragon" })).status, 303);
+    assert.deepEqual((await flujos(e))[0].anatomias, { id1: "humanoide", id2: "humanoide" });
+    // Dos gatos: la anatomía se guarda por identidad y se muestra seleccionada.
+    await u.post(`/genjutsu-control/${f}/panel`, { ...panel, anat_id1: "cuadrupedo", anat_id2: "cuadrupedo" });
+    assert.deepEqual((await flujos(e))[0].anatomias, { id1: "cuadrupedo", id2: "cuadrupedo" });
+    pag = await (await u.get(`/genjutsu-control/intercambio-movimiento?f=${f}`)).text();
+    assert.equal((pag.match(/<option value="cuadrupedo" selected>/g) ?? []).length, 2);
+    await u.post(`/genjutsu-control/${f}/panel`, panel);
     await u.post(`/genjutsu-control/${f}/probar`, {});
     assert.equal((await e.s.almacenes.trabajos.list()).length, 0, "la misma referencia en dos identidades exige permiso explícito");
     await u.post(`/genjutsu-control/${f}/panel`, { ...panel, compartir: ref });
@@ -158,6 +173,7 @@ test("REAL: flujo completo de «Intercambio de movimiento» (identidades manuale
     const prueba = await e.esperar(fila.pruebaTrabajoId);
     assert.equal(prueba.tipo, "genjutsu"); assert.equal(prueba.estado, "pendiente-validacion"); assert.match(prueba.mensaje!, /ComfyUI/);
     assert.deepEqual([(prueba.parametros as any).inicio, (prueba.parametros as any).fin, (prueba.parametros as any).fase], [0, 3, "prueba"]);
+    assert.deepEqual((prueba.parametros as any).peticion.anatomias, { id1: "humanoide", id2: "humanoide" }, "la petición incluye anatomias");
     assert.match(await (await u.get(`/genjutsu-control/intercambio-movimiento?f=${f}`)).text(), /Pendiente de validación/);
     // No se puede aprobar sin clip de prueba ni renderizar sin aprobación.
     await u.post(`/genjutsu-control/${f}/aprobar`, { clip: prueba.id });
