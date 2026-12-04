@@ -12,7 +12,9 @@ import { crearAlmacenArchivo, limpiarTemporales, olvidarAlmacenesAbiertos, type 
 import { crearMotor, URL_LOCAL, type Ajustes } from "./nucleo/motor.ts";
 import { crearSesiones, type SesionFila, type Usuario, type UsuarioFila } from "./nucleo/sesion.ts";
 import { crearTrabajos, type Ejecutor, type TrabajoFila } from "./nucleo/trabajos.ts";
-import { crearGuardianRecursos, type GuardianRecursos } from "./nucleo/recursos.ts";
+import { clasificarTipo, crearGuardianRecursos, type GuardianRecursos } from "./nucleo/recursos.ts";
+import { Arbitro } from "../recursos/arbitro.ts";
+import { inventarioASnapshot } from "../recursos/hardware.ts";
 import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
 import type { ContextoEjecutores } from "./ejecutores/index.ts";
 import { crearBuscarPlantilla } from "./ejecutores/plantillas.ts";
@@ -32,12 +34,32 @@ export function actores(u: Usuario) {
   };
 }
 
+// Un árbitro por proceso (Symbol.for + globalThis, mismo patrón que lib/queue/scheduler.ts) para que lo compartan los bundles.
+// El gancho de la PRIMERA instancia es el que vale; si lib/queue/ lo crea antes, se reutiliza esa instancia tal cual.
+const CLAVE_ARBITRO = Symbol.for("nexusjutsu.arbitro");
+// Libera ComfyUI cuando el pesado anterior fue de ComfyUI y el siguiente es de OTRO motor (si repite ComfyUI se reutilizan sus
+// modelos; tras un OOM la recuperación ya libera por su cuenta).
+const crearArbitro = (liberar: () => Promise<void>) => new Arbitro({ ahora: Date.now, antesDeConcederPesado: async (ctx) => { if (ctx.motorAnterior === "comfyui" && ctx.solicitud.motor !== "comfyui") await liberar(); } });
+function arbitroDelProceso(liberar: () => Promise<void>): Arbitro {
+  const g = globalThis as unknown as Record<symbol, Arbitro | undefined>;
+  return (g[CLAVE_ARBITRO] ??= crearArbitro(liberar));
+}
+
 export type Servicios = Awaited<ReturnType<typeof crearServicios>>;
 export type InformeArranque = { temporales: number; workflows: unknown; compartir: unknown; trabajos: unknown; chats: number };
 
 export async function crearServicios(opciones: { datos: string; ejecutores?: (c: ContextoEjecutores) => Record<string, Ejecutor>; motor?: Partial<Parameters<typeof crearMotor>[0]>;
   /** Guardián de recursos de la cola (por defecto el real de nucleo/recursos.ts); `false` lo desactiva (solo pruebas). */
-  recursos?: GuardianRecursos | false }) {
+  recursos?: GuardianRecursos | false;
+  /** Árbitro entre motores. Por defecto uno propio de estos servicios; «global» usa/crea el único del proceso (globalThis, para
+   *  compartirlo con lib/queue/scheduler.ts, INTEGRACION_CODEX §2.3); una instancia se inyecta tal cual; `false` lo desactiva. */
+  arbitro?: Arbitro | "global" | false;
+  /** Gancho «antes de pesado»: libera la memoria del motor anterior. Por defecto, POST /free de ComfyUI (lib/engine/free.ts). */
+  liberarMotor?: (comfyUrl: string) => Promise<unknown>;
+  /** Medición de memoria para la recuperación tras OOM (por defecto la del guardián de recursos). */
+  medirMemoria?: () => Promise<import("../recursos/snapshot.ts").MemorySnapshot>;
+  /** Reloj de espera para la recuperación (pruebas). */
+  esperar?: (ms: number, senal?: AbortSignal) => Promise<void> }) {
   const datos = resolve(opciones.datos);
   const dirTablas = join(datos, "tablas");
   await mkdir(dirTablas, { recursive: true });
@@ -97,9 +119,26 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   const buscarPlantilla = crearBuscarPlantilla(workflows as never, async (id) => (await sesiones.obtener(id))?.rol === "admin");
   const subidas = crearSubidas({ almacen: almacenes.subidas, dir: join(datos, "subidas") });
   const guardian = opciones.recursos === false ? null : (opciones.recursos ?? crearGuardianRecursos({ dirTemporal: datos, dirSalida: join(datos, "salidas") }));
+  // Liberación entre motores pesados: reutiliza lib/engine/free.ts (POST /free) cargado bajo demanda; si no existe o falla,
+  // no hace nada y lo deja registrado en `avisosRecursos` (el árbitro además captura cualquier excepción del gancho).
+  const avisosRecursos: string[] = [];
+  const liberarMotor = async () => {
+    const url = (await ajustes()).comfyUrl;
+    try {
+      const f = opciones.liberarMotor ?? (async (u: string) => (await import("../../engine/free.ts")).freeMemory(u));
+      const ok = await f(url);
+      if (ok === false) avisosRecursos.push("ComfyUI no confirmó la liberación de memoria (no responde o no hay motor); se continúa.");
+    } catch (e) { avisosRecursos.push(`No se pudo liberar la memoria del motor (${(e as Error)?.message ?? e}); se continúa.`); }
+  };
+  const arbitro = opciones.arbitro === false ? null : opciones.arbitro === "global" ? arbitroDelProceso(liberarMotor) : (opciones.arbitro ?? crearArbitro(liberarMotor));
+  const medir = opciones.medirMemoria ?? (guardian ? async () => inventarioASnapshot(await guardian.medir()) : null);
   const trabajos = crearTrabajos({
     almacen: almacenes.trabajos,
     ...(guardian ? { recursos: guardian } : {}),
+    ...(arbitro ? {
+      arbitro, clasificar: (tipo: string) => clasificarTipo(tipo),
+      ...(medir ? { recuperacion: { perfil: async () => (await ajustes()).perfil, medir, liberarMotor, ...(opciones.esperar ? { esperar: opciones.esperar } : {}) } } : {}),
+    } : {}),
     dirSalidas: join(datos, "salidas"),
     ejecutores: opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {},
     // Al completarse, el resultado aparece en «Mis generaciones» (privado del dueño).
@@ -165,6 +204,6 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     return informe;
   }
 
-  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos, subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, ultimoArranque: () => ultimoArranque };
+  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos, subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, ultimoArranque: () => ultimoArranque };
 }
 export type { Almacen, Usuario };

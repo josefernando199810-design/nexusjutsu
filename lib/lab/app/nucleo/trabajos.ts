@@ -8,6 +8,13 @@ import { mkdir, rm } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { restoreQueueOrder } from "../../etapas/cola.ts";
 import type { Almacen } from "./almacen.ts";
+import type { ClaseTrabajo } from "../../recursos/admision.ts";
+import type { Arbitro, Concesion } from "../../recursos/arbitro.ts";
+import { MAX_RETRIES } from "../../recursos/oom.ts";
+import { resolveProfile, strategyLadder, type MemoryStrategy, type ProfileName, type ToolNeeds } from "../../recursos/perfiles.ts";
+import { ejecutarConRecuperacion, type PuntoProgreso, type UmbralMemoria } from "../../recursos/recuperacion.ts";
+import type { MemorySnapshot } from "../../recursos/snapshot.ts";
+import { createTracker, formatDuration } from "../../progreso/eta.ts";
 
 export type EstadoTrabajo = "en-cola" | "ejecutando" | "completado" | "fallido" | "cancelado" | "pendiente-validacion";
 export type ArchivoSalida = { nombre: string; mime: string; bytes: number };
@@ -17,12 +24,20 @@ export type TrabajoFila = {
   salidas: ArchivoSalida[]; intentos: number; queuedAt: string; iniciadoEn: string | null; terminadoEn: string | null;
   /** Id del elemento de «Mis generaciones» creado al completarse. */
   elementoId: string | null;
+  /** ETA en texto («Calculando…» o «quedan ~…»), solo con evidencia medida; null si no aplica. */
+  eta?: string | null;
+  /** Si el trabajo espera una decisión del usuario (falta de memoria cuya única salida baja la calidad), qué y por qué. */
+  decision?: { motivo: string; opciones: { id: string; label: string; bajaCalidad: boolean }[] } | null;
 };
 export type ContextoEjecucion = {
   senal: AbortSignal;
   /** Carpeta exclusiva del trabajo; las salidas se escriben aquí con nombres simples. */
   dir: string;
   progreso(fraccion: number | null, etapa?: string): void;
+  /** Estrategia de memoria elegida por la recuperación tras OOM (solo trabajos pesados); el ejecutor puede aplicarla. */
+  estrategia?: MemoryStrategy;
+  /** Nº de intento dentro de la recuperación (1 = primero). */
+  intento?: number;
 };
 export type Ejecutor = {
   /** null si se puede ejecutar ahora; si no, el motivo en español (p. ej. «Necesita ComfyUI con un modelo de vídeo»). */
@@ -39,6 +54,12 @@ export class ErrorTrabajo extends Error {
   constructor(codigo: ErrorTrabajo["codigo"], mensaje: string) { super(mensaje); this.codigo = codigo; this.name = "ErrorTrabajo"; }
 }
 const MAX_INTENTOS = 3;
+/** Espera cancelable (resuelve al abortar; quien llama comprueba la señal). */
+const dormir = (ms: number, senal?: AbortSignal) => new Promise<void>((res) => {
+  const fin = () => { clearTimeout(t); senal?.removeEventListener("abort", fin); res(); };
+  const t = setTimeout(fin, ms);
+  if (senal?.aborted) fin(); else senal?.addEventListener("abort", fin, { once: true });
+});
 const TERMINADOS: EstadoTrabajo[] = ["completado", "fallido", "cancelado"];
 
 export function crearTrabajos(deps: {
@@ -49,6 +70,21 @@ export function crearTrabajos(deps: {
   ahora?: () => Date;
   /** Guardián de recursos (nucleo/recursos.ts): null = empezar; texto = no se ejecuta («pendiente-validacion» con motivo). */
   recursos?: { antes(tipo: string, senal: AbortSignal, avisar: (etapa: string) => void): Promise<string | null> };
+  /** Árbitro entre motores (recursos/arbitro.ts), inyectable y compartible con lib/queue/scheduler.ts. Sin él, solo la serie de esta cola. */
+  arbitro?: Arbitro;
+  /** Clase (pesado/ligero) y necesidades por tipo (nucleo/recursos.ts `clasificarTipo`); sin él, todo se trata como pesado. */
+  clasificar?: (tipo: string) => { clase: ClaseTrabajo; needs?: ToolNeeds };
+  /** Motor que usa el tipo (para el árbitro y el gancho «antes de pesado»); por defecto «comfyui» si es pesado. */
+  motorDe?: (tipo: string) => string;
+  /** Recuperación tras falta de memoria: todo inyectado (medición, liberar motor, perfil elegido). Sin ella, un OOM es un fallo normal. */
+  recuperacion?: {
+    perfil(): Promise<ProfileName>; medir(): Promise<MemorySnapshot>; liberarMotor(): Promise<void>;
+    esperar?(ms: number, senal?: AbortSignal): Promise<void>; intervaloMs?: number; maxEsperas?: number; umbral?: UmbralMemoria;
+    /** Punto de enchufe del manifiesto de etapas (lib/lab/etapas/manifiesto.ts): hoy ningún ejecutor lo usa, por eso es opcional. */
+    guardarProgreso?(p: PuntoProgreso): Promise<void>;
+  };
+  /** Reloj en ms para el ETA (inyectable en pruebas). */
+  reloj?: () => number;
 }) {
   const ahora = () => (deps.ahora ?? (() => new Date()))().toISOString();
   const oyentes = new Set<(e: EventoTrabajo) => void>();
@@ -102,7 +138,7 @@ export function crearTrabajos(deps: {
   function lanzarBucle() { enCurso = bucle(); enCurso.catch(() => undefined); return enCurso; }
 
   async function ejecutarUno(id: string) {
-    let t = await deps.almacen.get(id);
+    const t = await deps.almacen.get(id);
     if (!t || t.estado !== "en-cola") return;
     const ej = deps.ejecutores[t.tipo];
     const motivo = ej ? await ej.disponible().catch((e) => `No se pudo comprobar si el motor está disponible: ${(e as Error)?.message ?? e}`) : `Tipo de trabajo desconocido: ${t.tipo}.`;
@@ -112,47 +148,128 @@ export function crearTrabajos(deps: {
     controles.set(id, control); // desde aquí, cancelar() aborta este control en vez de escribir en disco
     // Mientras se comprobaba la disponibilidad pudo cancelarse o eliminarse: no se resucita.
     if ((await deps.almacen.get(id))?.estado !== "en-cola") { controles.delete(id); return; }
-    const marcado = await actualizar(id, { estado: "ejecutando", iniciadoEn: ahora(), intentos: t.intentos + 1, progreso: 0, etapa: "Preparando", mensaje: null });
+    const marcado = await actualizar(id, { estado: "ejecutando", iniciadoEn: ahora(), intentos: t.intentos + 1, progreso: 0, etapa: "Preparando", mensaje: null, eta: null, decision: null });
     if (!marcado) { controles.delete(id); return; } // se eliminó justo ahora
-    t = marcado;
-    const dir = dirDe(t);
+    const trabajo: TrabajoFila = marcado;
+    const dir = dirDe(trabajo);
+    const reloj = deps.reloj ?? Date.now;
     let ultimo = 0;
+    // Progreso/ETA con evidencia: «Calculando…» hasta tener >= 2 muestras y >= 5 s medidos (lib/lab/progreso/eta.ts); sin
+    // historial persistido todavía (ver docs), nunca se inventa un tiempo.
+    let tracker = createTracker(reloj(), 1000);
+    const etaTexto = (): string | null => {
+      const e = tracker.estimate(null);
+      return e.kind === "estimado" ? `quedan ~${formatDuration(e.remainingMs)} (estimado a partir de lo medido)` : e.kind === "calculando" ? "Calculando…" : null;
+    };
+    let concesionActual: Concesion | null = null; // se renueva con cada latido de progreso y se libera SIEMPRE en el finally
+    const avisar = (etapa: string) => { concesionActual?.renovar(); void actualizar(id, { etapa, progreso: null }).catch(() => undefined); };
+    const contexto = (estrategia?: MemoryStrategy, intento?: number): ContextoEjecucion => ({
+      senal: control.signal, dir, ...(estrategia ? { estrategia } : {}), ...(intento ? { intento } : {}),
+      progreso: (f, etapa) => {
+        concesionActual?.renovar();
+        if (f !== null) { try { tracker.record(reloj(), Math.round(Math.max(0, Math.min(1, f)) * 1000)); } catch { /* retroceso de progreso: se ignora la muestra */ } }
+        const ahoraMs = Date.now();
+        if (ahoraMs - ultimo < 250 && f !== 1) return; // limita escrituras a disco
+        ultimo = ahoraMs;
+        void actualizar(id, { progreso: f === null ? null : Math.max(0, Math.min(1, f)), eta: f === null ? null : etaTexto(), ...(etapa ? { etapa } : {}) }).catch(() => undefined);
+      },
+    });
+    const cancelado = () => { if (control.signal.aborted) throw new Error("cancelado"); };
+    // Admisión de recursos ANTES de cargar nada: espera cancelable (etapa visible) o rechazo sin bajar la calidad.
+    const admision = async (): Promise<string | null> => {
+      if (!deps.recursos) return null;
+      const rechazo = await deps.recursos.antes(trabajo.tipo, control.signal, avisar);
+      cancelado();
+      if (!rechazo) await actualizar(id, { etapa: "Preparando", progreso: 0 });
+      return rechazo;
+    };
+    let rechazo: string | null = null;
+    let salidas: ArchivoSalida[] | null = null;
+    let reintentos = 0;
     try {
       await rm(dir, { recursive: true, force: true }); // un intento anterior interrumpido no deja restos mezclados
       await mkdir(dir, { recursive: true });
-      // Admisión de recursos ANTES de cargar nada: espera cancelable (etapa visible) o rechazo sin bajar la calidad.
-      if (deps.recursos) {
-        const rechazo = await deps.recursos.antes(t.tipo, control.signal, (etapa) => void actualizar(id, { etapa, progreso: null }).catch(() => undefined));
-        if (control.signal.aborted) throw new Error("cancelado");
-        if (rechazo) {
-          await actualizar(id, { estado: "pendiente-validacion", mensaje: rechazo, progreso: null, etapa: null, intentos: Math.max(0, t.intentos - 1) });
-          return;
+      const info = deps.clasificar?.(trabajo.tipo) ?? { clase: "pesado" as ClaseTrabajo }; // sin clasificador: todo serializado (lo seguro)
+      const motor = deps.motorDe?.(trabajo.tipo) ?? (info.clase === "pesado" ? "comfyui" : "local");
+      const arbitro = deps.arbitro;
+      if (!arbitro) {
+        rechazo = await admision();
+        cancelado(); // sin ninguna espera entre esta comprobación y la llamada, el ejecutor recibe una señal todavía viva
+        if (!rechazo) salidas = await ej!.ejecutar(trabajo, contexto());
+      } else {
+        // Turno del árbitro (1 pesado a la vez entre motores; ligeros en paralelo hasta su tope): espera cancelable y visible.
+        const esperar = arbitro.motivoEspera(info.clase);
+        if (esperar) avisar(`Esperando: ${esperar}`);
+        const plan = info.clase === "pesado" && deps.recuperacion && info.needs ? await planear(deps.recuperacion, info.needs) : null;
+        if (plan) {
+          const rec = deps.recuperacion!;
+          const r = await ejecutarConRecuperacion(async (estrategia, intento, c) => {
+            concesionActual = c;
+            if (intento === 1) { rechazo = await admision(); if (rechazo) throw new Error(rechazo); }
+            else { reintentos = intento - 1; tracker = createTracker(reloj(), 1000); avisar(`Reintento ${reintentos} de ${MAX_RETRIES} tras falta de memoria (estrategia más conservadora dentro del perfil elegido)`); }
+            cancelado();
+            return ej!.ejecutar(trabajo, contexto(estrategia, intento));
+          }, plan.estrategia, plan.request, {
+            arbitro, solicitud: { clase: "pesado", motor, trabajoId: id }, medir: rec.medir, signal: control.signal,
+            liberarMotor: async () => { concesionActual = null; avisar("Liberando memoria tras la falta de memoria…"); await rec.liberarMotor(); },
+            esperar: async (ms, senal) => { avisar("Esperando: la memoria debe bajar antes de reintentar"); await (rec.esperar ?? dormir)(ms, senal); },
+            guardarProgreso: async (p) => { await rec.guardarProgreso?.(p); }, obtenerProgreso: () => ({ trabajoId: id, etapa: trabajo.etapa ?? "ejecucion" }),
+            intervaloMs: rec.intervaloMs, maxEsperas: rec.maxEsperas, umbral: rec.umbral,
+          });
+          if (r.estado === "completado") { salidas = r.valor; reintentos = r.intentos - 1; }
+          else if (rechazo) { /* lo trata el bloque de rechazo de abajo */ }
+          else if (r.estado === "fallido") { cancelado(); throw new Error(r.motivo); }
+          else if (r.historial.length > MAX_RETRIES) {
+            throw new Error(`Sin memoria tras ${MAX_RETRIES} reintentos automáticos: ${r.plan.reason} Qué puedes hacer: ${r.plan.options.map((o) => o.label).join(" · ")}`);
+          } else {
+            // La única salida restante baja la calidad o queda fuera del perfil: NO se reintenta solo.
+            await actualizar(id, {
+              estado: "pendiente-validacion", mensaje: `Requiere tu decisión: ${r.plan.reason}`, etapa: null, progreso: null, eta: null,
+              decision: { motivo: r.plan.reason, opciones: r.plan.options.map((o) => ({ id: o.id, label: o.label, bajaCalidad: o.lowersQuality })) },
+            });
+            return;
+          }
+        } else {
+          const c = await arbitro.adquirir({ clase: info.clase, motor, trabajoId: id }, control.signal);
+          concesionActual = c;
+          try {
+            rechazo = await admision();
+            cancelado();
+            if (!rechazo) salidas = await ej!.ejecutar(trabajo, contexto());
+          } finally { c.liberar(); }
         }
-        await actualizar(id, { etapa: "Preparando", progreso: 0 });
       }
-      // Cancelado o detenido mientras se preparaba: sin ninguna espera entre esta comprobación y la llamada, el ejecutor
-      // recibe una señal todavía viva (si no, un ejecutor que solo escucha el evento «abort» esperaría para siempre).
-      if (control.signal.aborted) throw new Error("cancelado");
-      const salidas = await ej!.ejecutar(t, {
-        senal: control.signal, dir,
-        progreso: (f, etapa) => {
-          const ahoraMs = Date.now();
-          if (ahoraMs - ultimo < 250 && f !== 1) return; // limita escrituras a disco
-          ultimo = ahoraMs;
-          void actualizar(id, { progreso: f === null ? null : Math.max(0, Math.min(1, f)), ...(etapa ? { etapa } : {}) }).catch(() => undefined);
-        },
-      });
-      if (control.signal.aborted) throw new Error("cancelado");
-      const hecho = (await actualizar(id, { estado: "completado", progreso: 1, etapa: "Terminado", salidas, terminadoEn: ahora() }))!;
+      cancelado();
+      if (rechazo) {
+        await actualizar(id, { estado: "pendiente-validacion", mensaje: rechazo, progreso: null, etapa: null, eta: null, intentos: Math.max(0, trabajo.intentos - 1) });
+        return;
+      }
+      const nota = reintentos > 0 ? `Se completó tras ${reintentos} reintento(s) por falta de memoria, con una estrategia de memoria más conservadora dentro del perfil elegido; la calidad solicitada no cambió.` : undefined;
+      const hecho = (await actualizar(id, { estado: "completado", progreso: 1, etapa: "Terminado", eta: null, salidas: salidas ?? [], terminadoEn: ahora(), ...(nota ? { mensaje: nota } : {}) }))!;
       const elementoId = deps.alCompletar ? await deps.alCompletar(hecho).catch(() => null) : null;
       if (elementoId) await actualizar(id, { elementoId });
     } catch (e) {
       // Apagado del servidor: el trabajo queda «ejecutando» en disco y recuperar() lo reanuda en el próximo arranque.
       if (detenido) return;
-      if (control.signal.aborted) await actualizar(id, { estado: "cancelado", terminadoEn: ahora(), mensaje: "Cancelado por el usuario.", progreso: null });
-      else await actualizar(id, { estado: "fallido", terminadoEn: ahora(), mensaje: (e as Error).message?.slice(0, 2000) || "Error desconocido.", progreso: null });
+      if (control.signal.aborted) await actualizar(id, { estado: "cancelado", terminadoEn: ahora(), mensaje: "Cancelado por el usuario.", progreso: null, eta: null });
+      else await actualizar(id, { estado: "fallido", terminadoEn: ahora(), mensaje: (e as Error).message?.slice(0, 2000) || "Error desconocido.", progreso: null, eta: null });
     } finally {
+      concesionActual?.liberar(); // idempotente: garantiza la liberación en éxito, error, cancelación y apagado
       controles.delete(id);
+    }
+
+    /** Estrategia inicial dentro del perfil elegido; null si no se puede medir el equipo (entonces un solo intento, sin recuperación). */
+    async function planear(rec: NonNullable<typeof deps.recuperacion>, needs: ToolNeeds) {
+      const snap = await rec.medir().catch(() => null);
+      if (!snap) return null;
+      const perfil = await rec.perfil().catch(() => "automatico" as ProfileName);
+      const opciones = { dynamicVram: true };
+      const res = resolveProfile(snap, perfil, needs, opciones);
+      const estrategia = res.fits ? res.strategy : strategyLadder(needs, snap, opciones)[0];
+      const p = trabajo.parametros as Record<string, unknown> | null;
+      const num = (k: string) => (p && typeof p === "object" && typeof p[k] === "number" ? (p[k] as number) : undefined);
+      const quality = { width: num("width") ?? num("ancho"), height: num("height") ?? num("alto"), frames: num("frames"), steps: num("steps") ?? num("pasos") };
+      return { estrategia, request: { requestedProfile: perfil, needs, quality, dynamicVram: true, ...(res.fits ? { resolvedProfile: res.profile } : {}) } };
     }
   }
 
@@ -197,7 +314,7 @@ export function crearTrabajos(deps: {
     async reintentar(actor: Actor, id: string) {
       const t = await propio(actor, id);
       if (!["fallido", "cancelado", "pendiente-validacion"].includes(t.estado)) throw new ErrorTrabajo("estado", "Solo se pueden reintentar trabajos fallidos, cancelados o pendientes.");
-      await actualizar(id, { estado: "en-cola", intentos: 0, mensaje: null, progreso: null, etapa: null, queuedAt: ahora() });
+      await actualizar(id, { estado: "en-cola", intentos: 0, decision: null, eta: null, mensaje: null, progreso: null, etapa: null, queuedAt: ahora() });
       lanzarBucle();
     },
     async eliminar(actor: Actor, id: string) {

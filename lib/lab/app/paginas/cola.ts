@@ -25,7 +25,7 @@ export const estadoTexto = (e: string) => ESTADO_TEXTO[e as EstadoTrabajo] ?? e;
 const vistaTrabajo = (t: TrabajoFila) => ({
   id: t.id, ownerId: t.ownerId, tipo: t.tipo, titulo: t.titulo, estado: t.estado, estadoTexto: estadoTexto(t.estado),
   progreso: t.progreso, etapa: t.etapa, mensaje: t.mensaje, intentos: t.intentos, queuedAt: t.queuedAt, iniciadoEn: t.iniciadoEn,
-  terminadoEn: t.terminadoEn, elementoId: t.elementoId,
+  terminadoEn: t.terminadoEn, elementoId: t.elementoId, eta: t.eta ?? null, decision: t.decision ?? null,
   salidas: t.salidas.map((s) => ({ ...s, url: `/salidas/${encodeURIComponent(t.id)}/${encodeURIComponent(s.nombre)}` })),
 });
 
@@ -74,8 +74,10 @@ function filaTrabajo(t: TrabajoFila, extra: { v: Parameters<typeof botonAccion>[
 <p class="nx-pequeno nx-texto-2">${esc(t.tipo)} · puesto en cola ${esc(fecha(t.queuedAt))}${t.terminadoEn ? ` · terminó ${esc(fecha(t.terminadoEn))}` : ""}${extra.mostrarDueno ? ` · de ${esc(extra.mostrarDueno)}` : ""}${t.intentos ? ` · intentos: ${t.intentos}` : ""}</p>
 <div class="cola-barra" role="progressbar" aria-label="Progreso de ${esc(t.titulo)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><span data-barra style="width:${pct}%"></span></div>
 <p class="nx-pequeno" data-etapa>${esc(t.etapa ?? "")}</p>
+${t.estado === "ejecutando" && t.eta ? `<p class="nx-pequeno nx-texto-2" data-eta>${esc(t.eta)}</p>` : ""}
 <p class="nx-pequeno cola-mensaje" data-mensaje>${esc(t.mensaje ?? "")}</p>
-${t.estado === "pendiente-validacion" ? pendiente(t.mensaje ?? "El ejecutor de este tipo de trabajo no está disponible.", "El trabajo se conserva; reinténtalo cuando el motor esté listo.") : ""}
+${t.estado === "pendiente-validacion" && t.decision ? `<div class="nx-pendiente" role="status"><strong>Requiere tu decisión.</strong> ${esc(t.decision.motivo)}<ul>${t.decision.opciones.map((o) => `<li>${esc(o.label)}</li>`).join("")}</ul><p class="nx-pequeno">El trabajo no se reintenta solo ni baja la calidad sin que tú lo confirmes. Cierra otras aplicaciones y pulsa «Reintentar», o cancélalo.</p></div>`
+      : t.estado === "pendiente-validacion" ? pendiente(t.mensaje ?? "El ejecutor de este tipo de trabajo no está disponible.", "El trabajo se conserva; reinténtalo cuando el motor esté listo.") : ""}
 ${salidas ? `<p class="cola-salidas">${salidas}</p>` : ""}
 <div class="nx-acciones">${acciones}</div></article>`;
 }

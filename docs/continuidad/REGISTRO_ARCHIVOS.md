@@ -696,6 +696,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/calidad-ffmpeg-real.test.ts` | Prueba de integración REAL con ffmpeg (se salta si no está instalado). Cubre negro y congelado. |
 | `test/lab/calidad-metricas.test.ts` | Pruebas SIMULADAS: textos de ejemplo de la salida de ffmpeg; no ejecutan ffmpeg (salvo calidad-ffmpeg-real). |
 | `test/lab/calidad-reintentos.test.ts` | Pruebas SIMULADAS de la política de reintentos (pura). |
+| `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
 | `test/lab/compartir-biblioteca.test.ts` | Pruebas SIMULADAS (almacenes en memoria) del servicio de biblioteca compartida (Fase 14b): flujos, fugas y cortes de persistencia. |
 | `test/lab/compartir-permisos.test.ts` | Archivo de ts |
 | `test/lab/continuidad.test.ts` | Pruebas de continuidad entre fragmentos: unitarias puras (simuladas) y REALES con ffmpeg en CPU sobre vídeos sintéticos (testsrc2 + salto de brillo artificial). NO prueban calidad con modelos reales. |
