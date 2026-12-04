@@ -10,6 +10,7 @@ export * from "./paletas.ts";
 export * from "./texto.ts";
 export * from "./capas.ts";
 export * from "./historias.ts";
+export * from "./doodle.ts";
 export * from "./publicidad.ts";
 export * from "./creativa.ts";
 

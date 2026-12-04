@@ -34,7 +34,9 @@ disponible» con ese motivo.
 - `TituloTipografico`: tipografía cinética al compás de un BPM (la usa «Animación creativa»).
 - `TarjetaPublicitaria`: tarjeta por capas con marca, producto, oferta, precio y llamada a la acción (la usa «Publicidad animada»).
 
-Ambas se parametrizan por props (JSON); el contrato está en `src/tipos.ts` y se valida en
+- `HistoriaDoodle`: estilo «Doodle 2D» de Historias animadas. Importa `lib/lab/motion/herramientas/doodle-dibujo.ts` (sin dependencias) y dibuja por fotograma el mismo SVG que usa el render con ffmpeg/librsvg: un dibujo, dos motores.
+
+Todas se parametrizan por props (JSON); el contrato está en `src/tipos.ts` y se valida en
 `lib/lab/motion/remotion/props.ts` (una prueba comprueba que coinciden). Vista previa manual: `npm run estudio`.
 
 ## Licencia de Remotion (importante)

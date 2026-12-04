@@ -267,6 +267,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/motion-creativa-1440.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-creativa-390.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-creativa-820.jpg` | Recurso binario (jpg) |
+| `docs/lab/app/capturas/motion-doodle-pc.jpg` | Captura de Historias animadas con el estilo Doodle 2D a 1280 px (T48) |
+| `docs/lab/app/capturas/motion-doodle-telefono.jpg` | Captura de Historias animadas con el estilo Doodle 2D a 390 px (T48) |
 | `docs/lab/app/capturas/motion-flujo-1440.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-flujo-390.jpg` | Recurso binario (jpg) |
 | `docs/lab/app/capturas/motion-flujo-820.jpg` | Recurso binario (jpg) |
@@ -315,6 +317,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/investigacion/MOTION_NODOS.md` | Motion Graphics — flujos de nodos y editor visual (decisión) |
 | `docs/lab/investigacion/PLAN_DESCARGAS.md` | Documento: Plan de descargas de modelos — Nexusjutsu (imagen y vídeo locales) |
 | `docs/lab/MAPA_TRABAJO_NUBE.md` | Documento: Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17) |
+| `docs/lab/motion/doodle-muestra.png` | Fotograma de muestra real del estilo Doodle 2D (T48) |
 | `docs/lab/paquete/crear-paquete-acumulativo.sh` | Crea el paquete ACUMULATIVO: todos los avances del laboratorio desde su comienzo (commit f3896ce del repositorio, el último que comparten la nube y Codex) hasta HEAD. Salida: .export/nexusjutsu-lab-acumulado.tgz (excluid |
 | `docs/lab/paquete/crear-paquete-incremental.sh` | Crea el paquete incremental de recuperación: SOLO los commits posteriores a la etiqueta local `base-relevo-32` (los 32 commits que Codex ya recibió). Salida: .export/nexusjutsu-lab-incremental.tgz (excluida de git). |
 | `docs/lab/paquete/crear-respaldo-completo.sh` | Respaldo COMPLETO y recuperable de Nexusjutsu (no incremental): código de la rama, historial Git entero en un bundle verificable (todas las ramas y etiquetas), parches acumulados desde f3896ce, la rama WIP, documentación |
@@ -615,6 +618,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/motion/flujos/tipos.ts` | Flujos de nodos de Motion Graphics — catálogo de tipos de nodo, puertos tipados y parámetros con validación. |
 | `lib/lab/motion/herramientas/capas.ts` | Fase 13 (herramientas): modelo de "capas" y renderizador ffmpeg propio para las tres herramientas de motion graphics (Historias, Publicidad, Animación creativa), como capa SOBRE el motor de ../render.ts. Qué hace: una es |
 | `lib/lab/motion/herramientas/creativa.ts` | Fase 13 (herramientas): «Animación creativa» (capacidad `animacion-creativa`). Qué hace: contrato de entrada validado (palabras o frase, paleta, estilo, BPM opcional), presets (pulso, neón-loop, minimal) y constructor qu |
+| `lib/lab/motion/herramientas/doodle-dibujo.ts` | «Doodle 2D» (dentro de Historias animadas): dibujo vectorial puro. SIN importaciones: lo usan tanto Node (render con |
+| `lib/lab/motion/herramientas/doodle.ts` | «Doodle 2D» (estilo dentro de Historias animadas): entrada, plantillas, guion de texto, compilación y render con ffmpeg. |
 | `lib/lab/motion/herramientas/historias.ts` | Fase 13 (herramientas): «Historias animadas» (capacidad `historias-animadas`). Qué hace: contrato de entrada validado (personajes, narrador, escenas con líneas de diálogo), plantillas (cuento, noche, aventura) y construc |
 | `lib/lab/motion/herramientas/index.ts` | Fase 13 (herramientas): punto de entrada de las tres herramientas de motion graphics y registro por capacidad del menú (lib/lab/interfaz/menu.ts): historias-animadas, publicidad-animada, animacion-creativa. Integración: |
 | `lib/lab/motion/herramientas/paletas.ts` | Fase 13 (herramientas): paletas de color compartidas por Historias animadas, Publicidad animada y Animación creativa, con utilidades de contraste (WCAG) para elegir un color de texto legible. Integración: módulo puro; la |
@@ -770,6 +775,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `remotion/package.json` | Datos/configuración JSON |
 | `remotion/README.md` | Remotion en Nexusjutsu (proyecto aislado) |
 | `remotion/src/Fondo.tsx` | Fondo animado común de las composiciones de Remotion |
+| `remotion/src/HistoriaDoodle.tsx` | «Doodle 2D»: dibuja con Remotion exactamente el mismo SVG que usa el render con ffmpeg (un solo dibujo, dos motores). |
 | `remotion/src/index.ts` | Punto de entrada de Remotion: registra la raíz de composiciones |
 | `remotion/src/Raiz.tsx` | Dimensiones, fps y duración salen de las props (calculateMetadata): el adaptador las fija según el formato pedido. |
 | `remotion/src/TarjetaPublicitaria.tsx` | Tarjeta publicitaria por capas: marca, producto, oferta, precio (con el anterior tachado) y llamada a la acción. |
@@ -914,6 +920,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/modelos-hash.test.ts` | Pruebas de hash.ts con archivos sintéticos pequeños. |
 | `test/lab/modelos-inventario.test.ts` | Pruebas de inventario.ts y carpetas-conocidas.ts con árboles SINTÉTICOS en un directorio temporal. |
 | `test/lab/modelos-multicarpeta.test.ts` | Pruebas de la biblioteca universal de modelos (varias carpetas, clases, firmas, workflows, escaneo con límites) con |
+| `test/lab/motion-doodle.test.ts` | «Doodle 2D» de Historias animadas. REAL: ffmpeg/librsvg, Remotion (si está instalado) y servidor HTTP con cola real. Puro: SVG, validación, guion. |
 | `test/lab/motion-flujo-edicion.test.ts` | Edición de parámetros de nodo en Automatización (T14). PURO (lib/lab/motion/flujos/edicion.ts) + servidor HTTP REAL del laboratorio |
 | `test/lab/motion-flujo-ejecutor.test.ts` | Ejecutor «motion-flujo». PURO (traducción) + REAL (servidor HTTP en 127.0.0.1:0, cola persistente en disco, ffmpeg/ffprobe reales, sin GPU). |
 | `test/lab/motion-flujos-pantalla.test.ts` | Pantalla «Automatización» de Motion Graphics. REAL: servidor HTTP en 127.0.0.1:0 y almacén JSON en disco temporal. Sin ffmpeg (no se renderiza). |
