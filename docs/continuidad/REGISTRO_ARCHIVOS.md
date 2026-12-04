@@ -288,6 +288,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md` | Guía definitiva para Codex: integración de Nexusjutsu en el PC |
 | `docs/lab/cierre/INSTALADOR_Y_RECUPERACION.md` | Instalador, actualización, reparación y recuperación: contraste con el código |
 | `docs/lab/cierre/INVENTARIO_INTEGRACION.md` | Inventario mecánico de integración laboratorio ↔ programa original |
+| `docs/lab/cierre/MULTIDISCO_VERIFICACION.md` | Almacenamiento multidisco: verificación de que está implementado y probado (no solo documentado) |
 | `docs/lab/cierre/PRUEBAS_LOCALES_PC.md` | Pruebas locales del PC (punto 4) |
 | `docs/lab/cierre/SELECCION_AUTOMATICA.md` | Selección automática sin degradar (punto 5) |
 | `docs/lab/diseno/captura-1440.png` | Imagen / recurso gráfico |
@@ -735,6 +736,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/catalog.test.ts` | Archivo de ts |
 | `test/characters.test.ts` | Archivo de ts |
 | `test/color.test.ts` | Archivo de ts |
+| `test/electron-desinstalacion.test.ts` | Análisis ESTÁTICO de build/installer.nsh (instalador y desinstalador NSIS). NSIS y Windows no se pueden ejecutar aquí: estas |
 | `test/electron-seguridad.test.ts` | electron/ es CommonJS (electron/package.json), así que Node no puede importar el .ts con sintaxis ESM directamente: se quitan los tipos y se carga como módulo ESM desde una URL data: (solo importa módulos node:*). |
 | `test/engine-fake.mjs` | Proceso falso que imita a ComfyUI (GET /system_stats) o al proxy (GET /api/v2/health) para probar el supervisor. Uso: node engine-fake.mjs --port N --role comfy/proxy [--mode ok/crash-once/crash-always/never-ready/hang] |
 | `test/engine-install.test.ts` | Archivo de ts |
@@ -788,6 +790,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/calidad-reintentos-pantalla.test.ts` | [real: ffmpeg + servidor HTTP en 127.0.0.1] La tarjeta de la cola muestra decisión, criterios no evaluados y mejor intento, |
 | `test/lab/calidad-reintentos.test.ts` | Pruebas SIMULADAS de la política de reintentos (pura). |
 | `test/lab/canalizacion-real.test.ts` | Canalización con adaptadores reales. Etiquetas: REAL = ffmpeg/ffprobe de verdad sobre un clip sintético; SIMULADO = servidor HTTP FALSO |
+| `test/lab/carpetas-conocidas-descargas.test.ts` | Pruebas de la carpeta D:\descargas_nexusjutsu entre las carpetas conocidas de modelos (decisión del usuario, 2026-12-04). |
 | `test/lab/cola-arbitro.test.ts` | [SIMULADO] Cola de la app + árbitro entre motores + recuperación tras falta de memoria. |
 | `test/lab/cola-motor-liberacion.test.ts` | [SIMULADO] M1 de la revisión independiente: la liberación «antes de pesado» entre motores SÍ se dispara desde la cola real. |
 | `test/lab/comfy-estrategia.test.ts` | Estrategia de memoria aplicada al grafo de ComfyUI. SIMULADO: servidor HTTP FALSO en 127.0.0.1 (no hay ComfyUI real aquí). |
@@ -841,6 +844,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/motores-historial.test.ts` | Pruebas SIMULADAS del historial de motores (datos sintéticos, sin ejecuciones reales). |
 | `test/lab/motores-selector.test.ts` | Pruebas SIMULADAS del selector de motores (motores y contextos sintéticos, sin hardware real). |
 | `test/lab/multidisco-app.test.ts` | Pruebas de la aplicación con varios discos (pantalla «Modelos y LoRA» → Ubicaciones, escaneo, desconexión, cola y ComfyUI). |
+| `test/lab/multidisco-e2e.test.ts` | Prueba EXTREMO A EXTREMO del almacenamiento multidisco, por HTTP contra la aplicación real (crearServicios + crearAplicacion) y con |
 | `test/lab/multidisco.test.ts` | Pruebas del almacenamiento MULTIDISCO (lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base}.ts). |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
