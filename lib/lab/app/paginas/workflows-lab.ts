@@ -5,7 +5,13 @@
 // Validación de nodos: con el /object_info de ComfyUI local si responde; si no, es PARCIAL y se avisa. El formato visual (UI)
 // se guarda y se marca «requiere conversión a API»; «Convertir a formato API» (lib/lab/workflows/convertir.ts, necesita el
 // /object_info de ComfyUI) crea una versión nueva en formato API sin borrar la visual.
+// Flujos de nodos del editor visual (Motion Graphics y «Secuencia»): NO son workflows de ComfyUI (otro modelo de datos: nodos tipados propios, sin
+// formato API/UI ni /object_info), así que no se importan a esta biblioteca; se ENLAZAN: una tarjeta lista las plantillas de Secuencia (con su versión) y
+// «Mis flujos» (con versión y origen) y lleva al editor, donde se editan, guardan, duplican, exportan/importan (JSON versionado) y versionan.
 // Sin verificar: validación contra un /object_info real completo (las pruebas usan un servidor local falso).
+import { join } from "node:path";
+import { crearAlmacenArchivo } from "../nucleo/almacen.ts";
+import { PLANTILLAS_SECUENCIA, cargarFlujo, esFlujoSecuencia } from "../../motion/flujos/index.ts";
 import { analizarWorkflow } from "../../workflows/formato.ts";
 import { ErrorBiblioteca, type TipoWorkflow, type WorkflowFila } from "../../workflows/biblioteca.ts";
 import { convertirVisualAApi } from "../../workflows/convertir.ts";
@@ -75,6 +81,19 @@ function filaTabla(w: WorkflowFila, c: Ctx): string {
 
 const etiquetasDe = (t: string | null) => (t ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 
+const RUTA_FLUJOS = "/motion-graphics/automatizacion";
+/** Tarjeta de enlace a los flujos de nodos propios y a las plantillas de Secuencia (solo lectura; el dueño solo ve los suyos). */
+async function tarjetaFlujosDeNodos(c: Ctx): Promise<string> {
+  const filas = (await crearAlmacenArchivo<{ id: string; ownerId: string; nombre: string; json: string; actualizadoEn: string; version?: number; origen?: string }>(join(c.s.datos, "tablas"), "flujos-motion").list())
+    .filter((f) => f.ownerId === c.v.usuario!.id).sort((a, b) => b.actualizadoEn.localeCompare(a.actualizadoEn));
+  const tipo = (json: string) => { try { return esFlujoSecuencia(cargarFlujo(json)) ? "Secuencia" : "Motion Graphics"; } catch { return "No válido"; } };
+  const plantillas = PLANTILLAS_SECUENCIA.map((p) => `<li><strong>${esc(p.nombre)}</strong> ${insignia(`plantilla v${p.version}`, "info")}<div class="nx-pequeno">${esc(p.descripcion)}</div></li>`).join("");
+  const mios = filas.slice(0, 15).map((f) => `<li><a href="${RUTA_FLUJOS}/flujo/${esc(f.id)}">${esc(f.nombre)}</a> ${insignia(tipo(f.json), "info")} <span class="nx-pequeno">· versión ${f.version ?? 0}${f.origen ? ` · ${esc(f.origen)}` : ""}</span></li>`).join("");
+  return tarjeta("Flujos de nodos (Secuencia y Motion Graphics)", `<p class="nx-pequeno">Los flujos del editor visual no son workflows de ComfyUI (tienen su propio formato de nodos), así que viven en su editor y se enlazan desde aquí: allí se editan, guardan, duplican, exportan e importan como JSON versionado.</p>
+<p><a class="nx-boton" href="${RUTA_FLUJOS}">Abrir el editor de flujos</a></p><h3>Plantillas de Secuencia cinematográfica</h3><ul class="nx-lista">${plantillas}</ul>
+<h3>Mis flujos (${filas.length})</h3>${mios ? `<ul class="nx-lista">${mios}</ul>` : `<p class="nx-pequeno">Aún no tienes flujos guardados.</p>`}`);
+}
+
 async function lista(p: Peticion, c: Ctx): Promise<Respuesta> {
   const actor = actores(c.v.usuario!).workflows;
   const q = p.query;
@@ -106,7 +125,7 @@ ${items.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead
 ${tarjeta("Plantillas para vídeo con IA y GENJUTSU", `<p>«Editar video» (regiones con IA) y GENJUTSU CONTROL ejecutan un workflow <strong>activo y compartido por la administración</strong> (o propio, si tu cuenta es de administración) en formato API con la herramienta indicada. Revísalo antes de compartirlo: se ejecuta tal cual en ComfyUI. En sus entradas escribe marcadores; el laboratorio los rellena al ejecutar.</p>
 <div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Herramienta</th><th>Para</th><th>Marcadores obligatorios</th></tr></thead><tbody>${Object.entries(HERRAMIENTAS_PLANTILLA).map(([h, d]) => `<tr><td><code>${esc(h)}</code></td><td>${esc(d.nombre)}</td><td>${d.obligatorios.map((x) => `<code>{{${x}}}</code>`).join(" ")}</td></tr>`).join("")}</tbody></table></div>
 <p class="nx-pequeno">Otros: <code>{{negativo}}</code>, <code>{{mascara}}</code> (regiones), <code>{{ref1}}</code>…<code>{{ref10}}</code>, <code>{{semilla}}</code>, <code>{{fuerza}}</code> (regiones), <code>{{inicio}}</code>, <code>{{fin}}</code>, <code>{{fps}}</code>. Un marcador que el flujo no puede rellenar detiene el trabajo con un aviso.</p>`)}
-${adminHtml}`;
+${await tarjetaFlujosDeNodos(c)}${adminHtml}`;
   return pagina(c.v, { titulo: "Biblioteca de workflows", activa: "workflows", cuerpo });
 }
 

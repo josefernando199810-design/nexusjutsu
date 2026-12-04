@@ -16,7 +16,8 @@
 // Sin verificar: ComfyUI/GPU reales (las pruebas usan un ComfyUI falso y ffmpeg real); flujos de decenas de minutos con el servidor reiniciado.
 import { ordenTopologico, planificar as planificarFlujo, type Flujo, type NodoFlujo } from "../motion/flujos/grafo.ts";
 import { tipoNodo } from "../motion/flujos/tipos.ts";
-import { esTipoSecuencia } from "../motion/flujos/tipos-secuencia.ts";
+import { esFlujoSecuencia, esTipoSecuencia } from "../motion/flujos/tipos-secuencia.ts";
+export { esFlujoSecuencia };
 import { crear, leer, leerVersion, modificar, rutaArchivo, versionDeEscena } from "./almacen.ts";
 import * as E from "./escenas.ts";
 import { promptGuia } from "./guia.ts";
@@ -393,8 +394,6 @@ async function exportar(h: Ayudas, e: Salida, soloVideo: boolean): Promise<Resul
 // ------------------------------------------------------------------ comprobación previa y ejecución
 /** Tipos de Motion Graphics que SÍ puede ejecutar un flujo de secuencia (los demás se rechazan antes de ejecutar nada). */
 export const TIPOS_COMPARTIDOS = ["idea", "tema", "guion", "musica", "entrada-imagen", "entrada-audio", "exportacion"] as const;
-/** ¿Es un flujo de secuencia? (tiene al menos un nodo de la categoría «Secuencia»). */
-export const esFlujoSecuencia = (f: Pick<Flujo, "nodos">): boolean => f.nodos.some((n) => esTipoSecuencia(n.tipo));
 
 /** Problemas que impiden ejecutar (se comprueban ANTES de tocar nada). Lista vacía = se puede ejecutar. */
 export function problemasFlujoSecuencia(flujo: Flujo, entradas: EjecucionSecuencia["entradas"] = {}): string[] {

@@ -26,7 +26,7 @@ import { correrFfmpeg, motivoSinIA, sonda } from "../ejecutores/video.ts";
 import { ctxEjecutores, listaTrabajos } from "./video.ts";
 import { localPath } from "../../video/ffmpeg.ts";
 import { readFile, rm, mkdir, lstat } from "node:fs/promises";
-import { TOPOLOGIAS, type TopologiaId } from "../../genjutsu/esqueletos.ts";
+import { TOPOLOGIAS, planearTransferencia, type TopologiaId } from "../../genjutsu/esqueletos.ts";
 import { mensajeSinRutas } from "../ejecutores/genjutsu-etapas.ts";
 
 type Modo = "video-referencia" | "intercambio-movimiento";
@@ -114,12 +114,20 @@ function extrasPeticion(f: Flujo): Record<string, unknown> {
   if (o.restaurar) out.restaurar = true;
   return out;
 }
-/** Comprobación previa a encolar: con varios personajes SAM 2 necesita el punto inicial de cada uno (si no, la etapa 2 se bloquearía tarde). */
-function comprobarPuntos(f: Flujo): void {
+/** Personajes con referencia a los que les falta el punto inicial cuando hay varios (SAM 2 los necesita: la etapa 2 queda bloqueada con su motivo, no se inventa uno). */
+function sinPunto(f: Flujo): string[] {
   const asignados = sujetosPunto(f).filter((x) => x.asignado);
-  if (f.modo !== "intercambio-movimiento" || asignados.length < 2) return;
-  const faltan = asignados.filter((x) => !(f.opciones?.puntos?.[x.id]?.length));
-  if (faltan.length) throw new ErrorHttp(400, `Hay ${asignados.length} personajes con referencia: marca el punto inicial de cada uno sobre el primer fotograma (faltan: ${faltan.map((x) => x.etiqueta).join(", ")}).`);
+  if (f.modo !== "intercambio-movimiento" || asignados.length < 2) return [];
+  return asignados.filter((x) => !(f.opciones?.puntos?.[x.id]?.length)).map((x) => x.etiqueta);
+}
+/** La topología del origen debe tener transferencia posible a la anatomía de cada personaje con referencia (p. ej. un origen animal no mueve a un humano). */
+function comprobarTopologia(f: Flujo, topo: TopologiaId | undefined): void {
+  if (!topo) return;
+  for (const sj of sujetosPunto(f).filter((x) => x.asignado)) {
+    const anat = f.modo === "intercambio-movimiento" ? f.anatomias?.[sj.id] ?? "humanoide" : "humanoide";
+    const r = planearTransferencia(topo, anat);
+    if (!r.ok) throw new ErrorHttp(400, `${sj.etiqueta}: ${r.error}`);
+  }
 }
 /** Valida el formulario de opciones de etapas (servidor). Los puntos van en % del fotograma (0 a 100) y se guardan como 0..1. */
 function opcionesDeFormulario(f: Flujo, form: URLSearchParams): OpcionesEtapas {
@@ -136,9 +144,10 @@ function opcionesDeFormulario(f: Flujo, form: URLSearchParams): OpcionesEtapas {
     if (m && !sujetos.some((x) => x.id === m[1])) throw new ErrorHttp(400, "Hay un punto para un personaje que no existe en este flujo.");
   }
   for (const sj of sujetos) {
-    const x = num(form, `pt_${sj.id}_x`), y = num(form, `pt_${sj.id}_y`);
-    if (Number.isNaN(x) && Number.isNaN(y)) continue;
-    if (Number.isNaN(x) || Number.isNaN(y)) throw new ErrorHttp(400, `${sj.etiqueta}: indica la X y la Y del punto (o deja las dos vacías).`);
+    const xs = (form.get(`pt_${sj.id}_x`) ?? "").trim(), ys = (form.get(`pt_${sj.id}_y`) ?? "").trim();
+    if (!xs && !ys) continue;
+    const x = xs ? Number(xs) : NaN, y = ys ? Number(ys) : NaN;
+    if (!xs || !ys) throw new ErrorHttp(400, `${sj.etiqueta}: indica la X y la Y del punto (o deja las dos vacías).`);
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 100 || y < 0 || y > 100) throw new ErrorHttp(400, `${sj.etiqueta}: el punto debe estar dentro del fotograma (valores entre 0 y 100 %).`);
     puntos[sj.id] = [{ x: Math.round(x * 100) / 10000, y: Math.round(y * 100) / 10000 }];
   }
@@ -313,7 +322,9 @@ function tarjetaOpcionesEtapas(c: Ctx, f: Flujo): string {
     return `<li class="nx-fila-punto"><label class="nx-check"><input type="radio" name="gj-sel" value="${esc(sj.id)}"${k === 0 ? " checked" : ""}> ${k + 1}. ${esc(sj.etiqueta)}${sj.asignado ? "" : " (sin referencia: no se usará)"}</label>
 <label>X (%) <input type="number" name="pt_${esc(sj.id)}_x" data-pt-x="${esc(sj.id)}" min="0" max="100" step="0.1" value="${p ? num2(p.x) : ""}"></label><label>Y (%) <input type="number" name="pt_${esc(sj.id)}_y" data-pt-y="${esc(sj.id)}" min="0" max="100" step="0.1" value="${p ? num2(p.y) : ""}"></label></li>`; }).join("");
   const topos = (Object.keys(TOPOLOGIAS) as TopologiaId[]).map((t) => `<option value="${t}"${o.topologiaOrigen === t ? " selected" : ""}>${esc(TOPOLOGIAS[t].nombre)}</option>`).join("");
-  const cuerpo = `<p class="nx-pequeno nx-texto-2">Estos ajustes alimentan las 16 etapas (seguimiento SAM 2, pose, interpolación y restauración). Con un solo personaje y sin punto se usa el centro del encuadre (se avisa); con varios, el punto de cada uno es obligatorio para generar.</p>
+  const faltan = sinPunto(f);
+  const cuerpo = `<p class="nx-pequeno nx-texto-2">Estos ajustes alimentan las 16 etapas (seguimiento SAM 2, pose, interpolación y restauración). Con un solo personaje y sin punto se usa el centro del encuadre (se avisa); con varios, SAM 2 necesita el punto de cada uno.</p>
+${faltan.length ? `<p class="nx-pendiente" role="status" data-faltan-puntos>Hay varios personajes con referencia y falta el punto de: ${esc(faltan.join(", "))}. Puedes generar igualmente, pero la etapa de seguimiento (2) quedará bloqueada hasta que lo marques.</p>` : ""}
 ${formulario(c.v, `/genjutsu-control/${f.id}/opciones`, `<div class="nx-form">
 <label>Anatomía / topología de pose del origen (el vídeo que subiste) <select name="topologia"><option value=""${o.topologiaOrigen ? "" : " selected"}>Automática (persona: DWPose)</option>${topos}</select></label>
 <p class="nx-pequeno nx-texto-2">Si el origen es un animal elige «Cuadrúpedo AP-10K»: se usará AnimalPose y no un esqueleto humano. La anatomía del sustituto se elige arriba, por identidad.</p>
@@ -362,7 +373,7 @@ async function tarjetaEtapas(c: Ctx, t: import("../nucleo/trabajos.ts").TrabajoF
 
 // ---------- acciones ----------
 async function encolarGenjutsu(c: Ctx, f: Flujo, fase: "prueba" | "completo") {
-  comprobarPuntos(f);
+  comprobarTopologia(f, f.opciones?.topologiaOrigen);
   const v = ventanaPrueba(f);
   const t = await c.s.trabajos.encolar(actores(c.v.usuario!).trabajos, {
     tipo: "genjutsu", titulo: `${fase === "prueba" ? "Prueba" : "Render"} · ${f.nombre}`.slice(0, 100),
@@ -561,6 +572,7 @@ export function registrar(r: Rutas) {
     const form = await p.formulario();
     if (!["asignar", "probar", "aprobar"].includes(f.estado)) throw new ErrorHttp(409, "Ahora no se pueden cambiar las opciones de las etapas.");
     const opciones = opcionesDeFormulario(f, form);
+    comprobarTopologia(f, opciones.topologiaOrigen);
     // Cambiar algo invalida la prueba y la aprobación vigentes, igual que «Guardar controles».
     if (f.estado !== "asignar") f = f.modo === "intercambio-movimiento" ? volcar(f, resultado(updatePanel(sesionDe(f), f.panel!))) : mover(f, "asignar", { testClipId: undefined, aprobacion: undefined, plan: undefined });
     await guardar(c, { ...f, opciones });

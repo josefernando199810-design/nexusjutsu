@@ -73,3 +73,5 @@ export const TIPOS_SECUENCIA: TipoNodoDef[] = [
 
 /** Un tipo es de la categoría «Secuencia» si empieza por «sq-». */
 export const esTipoSecuencia = (tipo: string): boolean => tipo.startsWith(PREFIJO_NODO_SECUENCIA);
+/** ¿Es un flujo de secuencia? (tiene al menos un nodo de la categoría «Secuencia»). Estos flujos no se ejecutan como «motion-flujo». */
+export const esFlujoSecuencia = (f: { nodos: { tipo: string }[] }): boolean => f.nodos.some((n) => esTipoSecuencia(n.tipo));

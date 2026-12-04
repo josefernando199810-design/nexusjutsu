@@ -102,7 +102,7 @@ test("REAL: el primer fotograma lo extrae el servidor con ffmpeg y la pantalla o
   } finally { await e.cerrar(); }
 });
 
-test("validación en el servidor: puntos fuera del fotograma, X sin Y, personaje inexistente, topología, fps de interpolación; con varios personajes faltan puntos", async () => {
+test("validación en el servidor: puntos fuera del fotograma, X sin Y, personaje inexistente, topología, fps de interpolación; aviso si con varios personajes falta algún punto", async () => {
   const e = await arrancar();
   try {
     const u = e.ana;
@@ -117,15 +117,20 @@ test("validación en el servidor: puntos fuera del fotograma, X sin Y, personaje
     falla(await u.post(ruta, { interpolar: "1", fps_interp: "" }), /fotogramas por segundo objetivo/, "sin objetivo");
     falla(await u.post(ruta, { interpolar: "1", fps_interp: "10" }), /debe superar los 10 fps/, "el objetivo no supera los fps del vídeo");
     falla(await u.post(ruta, { interpolar: "1", fps_interp: "500" }), /fotogramas por segundo objetivo/, "más de 240");
+    falla(await u.post(ruta, { topologia: "ap10k17" }), /No hay mapa de transferencia/, "un origen animal no mueve a un personaje humanoide");
     assert.equal((await flujos(e))[0].opciones, undefined, "los rechazos no guardan nada");
-    // Un solo punto con dos personajes con referencia → no se encola (la etapa 2 lo necesitaría de cada uno).
+    // Un solo punto con dos personajes con referencia: la pantalla avisa (SAM 2 necesita el de cada uno); no se bloquea ni se inventa el otro.
     assert.equal((await u.post(ruta, { pt_id1_x: "25", pt_id1_y: "45" })).status, 303);
     assert.deepEqual((await flujos(e))[0].opciones.puntos, { id1: [{ x: 0.25, y: 0.45 }] });
-    falla(await u.post(`/genjutsu-control/${f}/probar`, {}), /faltan: Identidad 2/, "falta el punto del segundo personaje");
-    assert.equal((await e.s.almacenes.trabajos.list()).length, 0, "no se encoló nada");
+    const html = await (await u.get(URL_SWAP(f))).text();
+    assert.match(html, /data-faltan-puntos[^>]*>Hay varios personajes con referencia y falta el punto de: Identidad 2.*quedará bloqueada/);
+    await u.post(ruta, { pt_id1_x: "25", pt_id1_y: "45", pt_id2_x: "60", pt_id2_y: "50" });
+    assert.doesNotMatch(await (await u.get(URL_SWAP(f))).text(), /data-faltan-puntos/);
+    await u.post(ruta, { pt_id1_x: "25", pt_id1_y: "45" });
     // Una referencia compartida con otra persona no cambia nada: el aislamiento por dueño lo da el flujo (404 para el admin).
     assert.equal((await e.admin.get(URL_SWAP(f))).status, 404);
-    assert.equal((await e.admin.post(ruta, { pt_id1_x: "1", pt_id1_y: "1" })).status, 404);
+    falla(await e.admin.post(ruta, { pt_id1_x: "1", pt_id1_y: "1" }), /Flujo no encontrado/, "un POST ajeno se rechaza (convención de la app: 303 con aviso)");
+    assert.deepEqual((await flujos(e))[0].opciones.puntos, { id1: [{ x: 0.25, y: 0.45 }] }, "y no cambia nada");
     void ref1;
   } finally { await e.cerrar(); }
 });
@@ -134,9 +139,11 @@ test("la petición del trabajo lleva topologiaOrigen, puntos (0..1), interpolar+
   const e = await arrancar();
   try {
     const u = e.ana;
-    const { f, clip } = await prepararSwap(e);
+    const { f, clip, ref1, ref2 } = await prepararSwap(e);
+    // Origen animal (AP-10K): los sustitutos deben ser cuadrúpedos (si no, la transferencia no existe y se rechaza).
+    await u.post(`/genjutsu-control/${f}/panel`, { ref_id1: ref1, int_id1: "0.6", ref_id2: ref2, int_id2: "0.9", anat_id1: "cuadrupedo", anat_id2: "cuadrupedo", p_ritmo: "1", p_gestos: "1", p_audio: "1", test_ini: "0", test_dur: "3" });
     const ok = await u.post(`/genjutsu-control/${f}/opciones`, { topologia: "ap10k17", pt_id1_x: "25", pt_id1_y: "45.5", pt_id2_x: "75", pt_id2_y: "40", interpolar: "1", fps_interp: "30", restaurar: "1" });
-    assert.equal(ok.status, 303); assert.equal(flash(ok), null, "sin error");
+    assert.equal(ok.status, 303); assert.equal(flash(ok)?.tipo, "ok");
     const pag = await (await u.get(URL_SWAP(f))).text();
     assert.match(pag, /name="pt_id1_x"[^>]*value="25"/); assert.match(pag, /name="pt_id1_y"[^>]*value="45.5"/);
     assert.match(pag, /<option value="ap10k17" selected>/); assert.match(pag, /name="interpolar" value="1" checked/); assert.match(pag, /name="restaurar" value="1" checked/);
@@ -159,8 +166,11 @@ test("la petición del trabajo lleva topologiaOrigen, puntos (0..1), interpolar+
     const html = await (await u.get(URL_SWAP(f))).text();
     assert.match(html, /Etapas de GENJUTSU/);
     const filas = [...html.matchAll(/<tr data-etapa="(\d*)" data-estado-etapa="([\w-]+)">/g)];
-    assert.equal(filas.length, 16, "las 16 etapas");
+    // 16 etapas en total; la 12 (sincronía labial) solo entra si se pidió conservar los labios: aquí no, así que se muestran 15.
+    assert.equal(filas.length, 15, "las etapas del plan de este trabajo (sin sincronía labial)");
     const estados = new Map(filas.map((m) => [m[1], m[2]]));
+    assert.ok(estados.has("14") && estados.has("15"), "interpolación y restauración entran en el plan porque se pidieron en la pantalla");
+    assert.equal(estados.has("12"), false);
     assert.equal(estados.get("1"), "completada", "análisis de escena (ffmpeg real)");
     assert.equal(estados.get("2"), "bloqueada", "seguimiento: sin ComfyUI");
     assert.match(html, /No hay motor disponible/, "motivo de bloqueo legible");
@@ -195,7 +205,7 @@ test("Chromium REAL: el fotograma se muestra, un clic sobre él fija el punto de
     await p.locator('input[name="gj-sel"][value="id2"]').check();
     await p.mouse.click(caja.x + caja.width * 0.75, caja.y + caja.height * 0.6);
     const val = async (n: string) => Number(await p.locator(`input[name="${n}"]`).inputValue());
-    assert.ok(Math.abs((await val("pt_id1_x")) - 25) < 0.6 && Math.abs((await val("pt_id1_y")) - 40) < 0.6, "punto 1 en ≈25/40 %");
+    assert.ok(Math.abs((await val("pt_id1_x")) - 25) < 0.6 && Math.abs((await val("pt_id1_y")) - 40) < 0.6, `punto 1 en ≈25/40 %: ${await val("pt_id1_x")}/${await val("pt_id1_y")} caja ${JSON.stringify(caja)} consola ${consola}`);
     assert.ok(Math.abs((await val("pt_id2_x")) - 75) < 0.6 && Math.abs((await val("pt_id2_y")) - 60) < 0.6, "punto 2 en ≈75/60 %");
     assert.equal(await p.locator("[data-punto-de]:not([hidden])").count(), 2, "dos marcas visibles sobre el fotograma");
     await p.locator("input[name=interpolar]").check();

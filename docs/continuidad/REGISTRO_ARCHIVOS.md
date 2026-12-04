@@ -857,6 +857,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/workflows/convertir.ts` | Conversión de workflows de ComfyUI del formato VISUAL (el que guarda la interfaz: nodes[]/links[]) al formato API ({id: {class_type, inputs}}), que es el que acepta POST /prompt. Qué hace (como graphToPrompt de la interf |
 | `lib/lab/workflows/formato.ts` | Detección de formato y lectura segura de workflows JSON de ComfyUI (Fase 6.8). Qué hace: distingue "visual" (nodes[]/links[]), "api" ({id:{class_type,inputs}}) o "desconocido", y parsea JSON no fiable con límites (bytes, |
 | `lib/lab/workflows/plantillas-imagen.ts` | Bloque I (prioridad 3) — Plantillas de grafo ComfyUI (formato API) por ARQUITECTURA de imagen con cargadores separados. |
+| `lib/lab/workflows/plantillas-video.ts` | Plantilla imagen→vídeo de ComfyUI (formato API) para «Animar escena» y cualquier «Crear video» con imagen inicial. |
 | `lib/lab/workflows/validar.ts` | Validación estructural de workflows contra un esquema con la forma de GET /object_info de ComfyUI (Fase 6.8). Qué hace: nodos desconocidos (dependencia faltante; NO se instala nada), entradas requeridas, enlaces rotos o |
 | `lib/library/generations.ts` | Archivo de ts |
 | `lib/library/projects.ts` | Archivo de ts |
@@ -1103,6 +1104,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/genjutsu-esqueletos.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/esqueletos.ts (puro; sin modelos de pose). |
 | `test/lab/genjutsu-etapas-gpu.test.ts` | Etapas de GENJUTSU con ComfyUI (Bloque G): las 16 etapas de punta a punta contra un ComfyUI FALSO con ffmpeg REAL. |
 | `test/lab/genjutsu-etapas.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/etapas.ts (grafo de 16 etapas, claves e invalidación). No se ejecuta ningún motor. |
+| `test/lab/genjutsu-pantalla-puntos.test.ts` | GENJUTSU CONTROL (bloque U1): puntos iniciales por personaje (clic sobre el primer fotograma), topología de pose del origen, |
 | `test/lab/genjutsu-personajes.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/personajes.ts (sin vídeo ni modelos). |
 | `test/lab/genjutsu-plan-largo.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/plan-largo.ts: aritmética de planificación y estado; no se genera vídeo. |
 | `test/lab/genjutsu-seguimiento.test.ts` | Pruebas SIMULADAS de lib/lab/genjutsu/seguimiento.ts: detecciones sintéticas (no hay detector ni SAM 2 aquí). |
@@ -1178,6 +1180,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/revision-hallazgos-2.test.ts` | Hallazgos de la revisión independiente corregidos por el coordinador (T15): P4 (límite de renders de Automatización |
 | `test/lab/revision-hallazgos.test.ts` | Correcciones de la revisión independiente (M2, B3, B4, P1, P2, P3). M1 está en cola-motor-liberacion.test.ts. |
 | `test/lab/secuencia-almacen.test.ts` | Secuencia cinematográfica — almacén por usuario, operaciones de escena, validación y planificación. REAL: disco temporal. |
+| `test/lab/secuencia-animar.test.ts` | «Animar escena» (bloque U1): «crear-video» con imagen inicial (imagen→vídeo) desde la pantalla de Secuencia cinematográfica. |
 | `test/lab/secuencia-app.test.ts` | Secuencia cinematográfica — pantalla sobre servidor HTTP REAL en 127.0.0.1 con servicios reales en carpeta temporal, y Chromium real. |
 | `test/lab/secuencia-ejecutores.test.ts` | Secuencia cinematográfica — ejecutores de la cola contra un ComfyUI FALSO. SIMULADO: ComfyUI/GPU/modelos (no existen aquí). |
 | `test/lab/secuencia-montaje.test.ts` | Secuencia cinematográfica · Unir imágenes y crear video (bloque S2). |

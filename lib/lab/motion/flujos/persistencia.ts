@@ -17,8 +17,10 @@ export const VERSION_FLUJO = 1 as const;
 const CLAVES_PELIGROSAS = new Set(["__proto__", "constructor", "prototype"]);
 const HERRAMIENTAS = ["historias", "publicidad", "creativa"];
 
-export function guardarFlujo(f: Flujo): string {
-  return JSON.stringify({ formato: FORMATO_FLUJO, version: VERSION_FLUJO, flujo: f }, null, 2);
+/** `revision` (opcional, entero ≥ 1): versión del flujo guardado en el editor en el momento de exportarlo. Es informativa: al importar no se confía en ella. */
+export function guardarFlujo(f: Flujo, o: { revision?: number } = {}): string {
+  const rev = o.revision !== undefined && Number.isInteger(o.revision) && o.revision >= 1 && o.revision <= 1_000_000 ? { revision: o.revision } : {};
+  return JSON.stringify({ formato: FORMATO_FLUJO, version: VERSION_FLUJO, ...rev, flujo: f }, null, 2);
 }
 
 function sinClavesPeligrosas(v: unknown, prof = 0): void {
@@ -51,9 +53,10 @@ export function cargarFlujo(texto: unknown): Flujo {
   try { crudo = JSON.parse(texto); } catch { throw new ErrorFlujo("El archivo no es un JSON válido."); }
   sinClavesPeligrosas(crudo);
   const raiz = objeto(crudo, "El archivo");
-  soloClaves(raiz, ["formato", "version", "flujo"], "Archivo");
+  soloClaves(raiz, ["formato", "version", "revision", "flujo"], "Archivo");
   if (raiz.formato !== FORMATO_FLUJO) throw new ErrorFlujo("El archivo no es un flujo de Nexusjutsu.");
   if (raiz.version !== VERSION_FLUJO) throw new ErrorFlujo(`Versión de flujo no soportada (${String(raiz.version).slice(0, 20)}).`);
+  if (raiz.revision !== undefined && (typeof raiz.revision !== "number" || !Number.isInteger(raiz.revision) || raiz.revision < 1 || raiz.revision > 1_000_000)) throw new ErrorFlujo("La revisión del archivo no es válida.");
   const o = objeto(raiz.flujo, "El flujo");
   soloClaves(o, ["id", "nombre", "herramienta", "plantilla", "creadoEn", "nodos", "conexiones"], "Flujo");
   const id = cadena(o.id, "El identificador del flujo", 60);
@@ -83,6 +86,11 @@ export function cargarFlujo(texto: unknown): Flujo {
     f = agregarConexion(f, { desde: cadena(c.desde, "Origen de conexión", 40), puertoSalida: cadena(c.puertoSalida, "Puerto de salida", 40), hasta: cadena(c.hasta, "Destino de conexión", 40), puertoEntrada: cadena(c.puertoEntrada, "Puerto de entrada", 40) });
   }
   return f;
+}
+
+/** Revisión anotada en un archivo exportado (null si no la trae). Llamar solo con un texto que `cargarFlujo` ya aceptó. */
+export function revisionDeArchivo(texto: string): number | null {
+  try { const r = (JSON.parse(texto) as { revision?: unknown }).revision; return typeof r === "number" && Number.isInteger(r) ? r : null; } catch { return null; }
 }
 
 /** Copia independiente con id y nombre nuevos (los ids de nodo se conservan: son locales al flujo). `plantilla` se pone a `comoPlantilla`. */
