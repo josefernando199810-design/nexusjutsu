@@ -1,0 +1,3 @@
+/* Biblioteca de workflows */
+.wf-informe { max-width: 100%; overflow: auto; padding: 10px; background: var(--nx-s1); border: 1px solid var(--nx-linea); border-radius: 10px; font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+textarea[name="contenido"] { font-family: ui-monospace, Consolas, monospace; font-size: 13px; }

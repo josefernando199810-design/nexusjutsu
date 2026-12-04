@@ -1,0 +1,8 @@
+/* Modelos y LoRA */
+.nx-datos { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr); gap: 8px 16px; margin: 0 0 14px; }
+.nx-datos dt { color: var(--nx-texto-2); font-weight: 600; }
+.nx-datos dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.nx-hash { word-break: break-all; font-size: 12px; }
+[data-hash-panel] progress { width: 100%; height: 10px; }
+[data-hash-panel]:not([data-activo]) progress { display: none; }
+@media (max-width: 600px) { .nx-datos { grid-template-columns: minmax(0, 1fr); gap: 2px; } .nx-datos dd { margin-bottom: 8px; } }

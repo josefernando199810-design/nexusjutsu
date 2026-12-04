@@ -1,0 +1,17 @@
+/* GENJUTSU CONTROL: pasos del flujo, identidades y consentimiento. Sin desbordamiento horizontal. */
+.nx-pasos { list-style: none; display: flex; flex-wrap: wrap; gap: 8px; padding: 0; margin: 12px 0; }
+.nx-paso { padding: 6px 12px; border: 1px solid #2a3552; border-radius: 999px; color: #b9c4e0; }
+.nx-paso--actual { background: #243a78; border-color: #7ae3ff; color: #fff; font-weight: 600; }
+.nx-lista-flujos, .nx-lista-ident, .nx-lista-consent { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.nx-lista-ident li, .nx-lista-consent li { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.nx-identidad { border: 1px solid #2a3552; border-radius: 8px; margin: 10px 0; padding: 10px; }
+.nx-check { display: flex; align-items: center; gap: 8px; margin: 6px 0; }
+.nx-miniatura { object-fit: cover; border-radius: 6px; background: #0b1020; }
+.nx-lienzo-caja { max-width: 100%; overflow: hidden; border: 1px solid #2a3552; border-radius: 8px; background: #0b1020; }
+.nx-lienzo { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+.nx-lienzo:focus-visible { outline: 3px solid #7ae3ff; outline-offset: 2px; }
+.nx-lista-trabajos { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.nx-trabajo .nx-progreso__barra { height: 8px; background: #1b2540; border-radius: 4px; overflow: hidden; }
+.nx-trabajo .nx-progreso__relleno { display: block; height: 100%; background: #4c8dff; }
+.nx-salida video, .nx-medio { max-width: 100%; height: auto; }
+.nx-salida { overflow-wrap: anywhere; }

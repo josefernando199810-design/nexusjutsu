@@ -1,0 +1,70 @@
+# Mapa de trabajo de la nube — sesión 2 (continuación de las fases 5 a 17)
+
+**Rama local:** `lab/nube-fases-5-17` (reconstruida, sin push) · **Base del incremental:** etiqueta local `base-relevo-32`
+**Estado de Codex al empezar:** 614 pruebas originales + 247 del laboratorio, cero fallos; fases 5 y 6 parcialmente integradas; 7 a 17 aisladas.
+
+Leyenda: **Hecho** (con pruebas) · **En curso** · **Pendiente** · **PC** = necesita GPU, Windows, modelos o la base de Codex (se deja preparado para Codex).
+
+| # | Prioridad | Estado | Dónde | Notas |
+|---|---|---|---|---|
+| 1 | Persistencia atómica de la biblioteca de workflows | **Hecho** | `lib/lab/workflows/biblioteca.ts`, `test/lab/workflows-persistencia.test.ts` | Intenciones + `recuperar()`; corte en cada escritura de 4 operaciones; mutaciones detectadas. Ver [pruebas/F6_PERSISTENCIA_WORKFLOWS.md](pruebas/F6_PERSISTENCIA_WORKFLOWS.md). |
+| 2 | Selección automática de modelos, LoRA y workflows | **Hecho** | `lib/lab/seleccion/planificador.ts`, `test/lab/seleccion-planificador.test.ts` | Plan conjunto modelo→LoRA→workflow, explicado; lo probado manda; fijado a mano respetado o bloqueado. 10 pruebas simuladas. |
+| 3 | Asistente conversacional local de prompts | **Hecho** (falta modelo real) | `lib/lab/prompts/asistente.ts`, `test/lab/prompts-asistente.test.ts` | Turno completo con eventos, herramientas de solo lectura, borradores preparados sin encolar. 11 pruebas (una por HTTP real contra servidor SSE de prueba). PC: probar con llama.cpp/Ollama/LM Studio reales. |
+| 4 | Nuevo diseño visual (componentes aislados + demo en navegador) | **Hecho** (aislado) | `lib/lab/diseno/`, `docs/lab/diseno/demo.html` | Verificado en Chromium: 4 anchos, teclado, contraste AA. Ver [pruebas/F8_DISENO.md](pruebas/F8_DISENO.md). PC: montar en las páginas de Codex. |
+| 5 | Crear / Editar imagen | **Hecho** (34 pruebas, 2 con ffmpeg real; calidad con modelo/GPU sin verificar) | `lib/lab/edicion/imagen*.ts` | Planificador de crear/editar imagen sobre los contratos de selección y máscaras. |
+| 6 | Crear / Editar vídeo (regiones, prompts, referencias) | **Hecho** (sin GPU) | `lib/lab/edicion/mascaras.ts`, `regiones.ts` | Máscaras rasterizadas (PNG/PGM) leídas y aplicadas con ffmpeg real; prompt/negativo/fuerza/referencias por región; plan por segmentos. |
+| 7 | GENJUTSU CONTROL | **Hecho** (detección simulada) | `lib/lab/edicion/genjutsu-control.ts` | Panel, anti-mezcla, máquina de estados con clip de prueba aprobado, consentimiento al probar y al renderizar. PC: detección real de identidades. |
+| 8 | Continuidad entre fragmentos | **Hecho** (sin modelos) | `lib/lab/continuidad/` | Medido con ffmpeg real: salto de luma 26,84→3,94 con fundido; PSNR 21,2→42,7 dB al igualar color. PC: con Wan/LTX. |
+| 9 | Tres herramientas de Motion Graphics | **Hecho** (13 pruebas, 4 con render real en CPU; Windows/1080p/TTS sin verificar) | `lib/lab/motion/herramientas/` | Historias animadas, Publicidad animada, Animación creativa. |
+| 10 | Bibliotecas personales y compartidas | **Hecho** (24 pruebas simuladas; `lib/store` real y rutas API en PC) | `lib/lab/compartir/` | Propiedad, permisos y copias entre usuarios. |
+| 11 | Pruebas de seguridad y recuperación | **Hecho** | `test/lab/transversal-*.test.ts` | 60 pruebas adversariales; encontraron **13 fallos reales (1 alto), todos corregidos** con prueba que lo demuestra (mutación detectada). Ver [pruebas/F16_TRANSVERSAL.md](pruebas/F16_TRANSVERSAL.md). |
+| 12 | Nexus Worker | **Hecho** (simulado) | `lib/lab/worker/` | Respuestas firmadas, estado persistente, nonces tras reinicio, rotación/revocación, límites. 42/42. PC: dos equipos reales con Tailscale. |
+
+## Recuentos (2026-12-03, sesión 2)
+- `node --test --experimental-strip-types test/lab/*.test.ts`: **447/447**, 0 todo (247 al empezar la sesión).
+- `npm test`: **388/388** (archivos originales sin tocar).
+- `npx tsc --noEmit`: 0 errores.
+
+## Paquete incremental
+`bash docs/lab/paquete/crear-paquete-incremental.sh` → `.export/nexusjutsu-lab-incremental.tgz` (solo commits posteriores a `base-relevo-32`). Instrucciones: [paquete/LEEME_INCREMENTAL.md](paquete/LEEME_INCREMENTAL.md).
+
+## Etapa 3 — Aplicación de laboratorio completa (2026-12-03)
+Objetivo: una aplicación navegable y funcional que use todo `lib/lab`, separada de los archivos originales (ninguno modificado).
+- **Dónde:** `lib/lab/app/` · arranque: `node --experimental-strip-types lib/lab/app/iniciar.ts --datos <carpeta> --puerto 4600` (solo 127.0.0.1; datos por defecto en `.nexus-lab-datos/`). Primer arranque → /bienvenida crea la cuenta de administración.
+- **Base:** servidor HTTP propio sin dependencias; almacén JSON atómico (temporal+fsync+rename, una instancia por archivo); sesiones persistentes (scrypt, token hasheado, bloqueo); CSRF + origen + CSP; cola persistente que se reanuda tras reiniciar; motor que comprueba ComfyUI, chat local, ffmpeg y nvidia-smi; subidas por firma; `servirArchivo` con Range (saltar en vídeo).
+
+Leyenda: **REAL** = funciona y está probado aquí con disco/ffmpeg/HTTP reales · **SIMULADO** = probado solo contra un servidor falso (ComfyUI, chat) · **PC** = falta probarlo con GPU/modelos/Windows.
+
+| Pantalla | Estado | Qué falta (PC) |
+|---|---|---|
+| Inicio, Configuración, Usuarios, Recursos de procesamiento | REAL | — |
+| Creación de prompts (chat SSE, borradores → cola) | REAL (servidor) · SIMULADO (modelo) | llama.cpp/Ollama/LM Studio reales |
+| Crear imagen (variantes, LoRA, referencias @n con IP-Adapter si está instalado) | SIMULADO (ComfyUI) | GPU, checkpoint, ComfyUI_IPAdapter_plus |
+| Editar imagen (recortar, color, lienzo, difuminar/pixelar con máscara) | REAL (ffmpeg) | — |
+| Editar imagen con IA (inpaint/outpaint) | SIMULADO | GPU |
+| Crear video (fragmentos Wan + continuidad + unión) | SIMULADO | GPU, Wan 2.x |
+| Editar video (cortar, unir con fundido, velocidad, color, regiones sin IA) | REAL (ffmpeg) | — |
+| Editar video con IA (regiones) y GENJUTSU CONTROL | REAL (flujo, máscara, tramo) · SIMULADO (ComfyUI) | workflow de vídeo real (VACE…) como plantilla compartida por la administración, detección real de identidades |
+| Motion Graphics (3 herramientas) | REAL (render CPU) | Windows/1080p/TTS |
+| Mis generaciones, personajes, proyectos (compartir) | REAL | — |
+| Modelos y LoRA | REAL (registro) | inventario real del PC |
+| Biblioteca de workflows (importar, versiones, validar, **convertir visual→API**, plantillas) | REAL · SIMULADO (/object_info) | /object_info real completo |
+| Cola de generación (SSE, cancelar, reintentar, Range) | REAL | — |
+
+- **Nuevo en esta etapa (además de las pantallas):** conversor visual→API (`lib/lab/workflows/convertir.ts`: Reroute, bypass, silenciados, PrimitiveNode, semilla con control); referencias @n aplicadas con IP-Adapter según `/object_info` (`ejecutores/tecnicas.ts`; lo no instalado se explica en `referencias-no-usadas.txt`); **plantillas**: editar-video-ia y GENJUTSU ejecutan el workflow activo compartido por la administración (o propio de una cuenta de administración) rellenando `{{video}}`, `{{prompt}}`, `{{mascara}}`, `{{ref1}}`… (`ejecutores/plantillas.ts`).
+- **Prueba visual:** `test/lab/app-navegador.test.ts` (Chromium: 18 rutas × 1440/820/390 × admin/invitada; desbordamiento, un h1, etiquetas, foco, contraste AA, menú móvil, consola). Capturas reales: `docs/lab/app/capturas/` (58, JPEG; `NX_CAPTURAS=1` las regenera). Corregido gracias a ella: Referrer-Policy (Origin null en Chrome), viñetas del menú móvil, captura con el menú lateral desplazado.
+- **Recuentos:** laboratorio **537/537**, `npm test` **388/388**, `tsc` 0 errores. Commits: ver `commits.txt` de cada paquete.
+
+## Etapa 4 — Nexus AI Engine, LightX2V y recursos (2026-12-04)
+Plan y estado por bloque: [PLAN_MAESTRO_NUBE.md](PLAN_MAESTRO_NUBE.md) · Conexiones: [arquitectura/CONEXIONES.md](arquitectura/CONEXIONES.md) · Relevo: [RELEVO_NUBE.md](RELEVO_NUBE.md#sesión-4--nexus-ai-engine-lightx2v-y-recursos-2026-12-04)
+
+| Área | Estado | Dónde | Pruebas |
+|---|---|---|---|
+| Investigación LightX2V | Investigado | `docs/lab/investigacion/LIGHTX2V.md` | — |
+| Plan de descargas / asistente | Investigado (no verificado en el PC) | `docs/lab/investigacion/PLAN_DESCARGAS.md`, `ASISTENTE_LOCAL.md` | — |
+| Motores (registro, selector, canalización, cliente LightX2V) | Implementado · simulación | `lib/lab/motores/` | 45 |
+| Recursos (hardware, reservas, admisión, árbitro, monitor, recuperación) | Implementado · simulación | `lib/lab/recursos/` | 69 (+17 previas) |
+| Calidad automática + benchmark | Implementado · ffmpeg real (negro/congelado) + simulación | `lib/lab/calidad/`, `lib/lab/benchmark/` | 35 |
+| GENJUTSU multipersonaje, 16 etapas, plan largo | Implementado · simulación | `lib/lab/genjutsu/` | 44 |
+| Clasificador de modelos | En integración | `lib/lab/modelos/` | — |
+| Conexión con la app (cola, calidad, pantalla) | Pendiente (siguiente) | `lib/lab/app/` | — |

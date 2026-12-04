@@ -1,0 +1,428 @@
+// Pantallas GENJUTSU CONTROL: /genjutsu-control (explicación y flujos), /genjutsu-control/video-referencia y
+// /genjutsu-control/intercambio-movimiento (mismo flujo con su modo). Flujo de lib/lab/edicion/genjutsu-control.ts:
+// subir vídeo → detectar → asignar/controles → consentimiento → clip de prueba ("genjutsu", IA) → aprobación → render completo.
+// Honestidad: la detección REAL de identidades necesita un modelo (pendiente): aquí las identidades se asignan A MANO sobre un
+// fotograma; el clip de prueba y el render son trabajos de IA que quedan «pendientes de validación» sin ComfyUI y modelo.
+// Estado propio: tabla «genjutsu-flujos» (persistida; sobrevive a reinicios). Lo ajeno = no encontrado (también para administración).
+import { createHash } from "node:crypto";
+import { join } from "node:path";
+import { binario, esc, ErrorHttp } from "../nucleo/http.ts";
+import { crearAlmacenArchivo, type Almacen } from "../nucleo/almacen.ts";
+import { botonAccion, fecha, formulario, insignia, pagina, pendiente, tarjeta } from "../nucleo/plantilla.ts";
+import { actores, volver, type Ctx, type Rutas } from "../servidor.ts";
+import type { Servicios } from "../servicios.ts";
+import {
+  allowSharedReference, approveTest, assignReference, buildPanel, cancelFlow, completeRender, confirmDetection, DEFAULT_INTENSITY, panelToRequest,
+  registerTestClip, requestTest, setIntensity, startFlow, startRender, TRANSITIONS, updatePanel, validateConsent,
+  type Approval, type ConsentRecord, type ControlPanel, type FlowDeps, type FlowSession, type FlowState,
+} from "../../edicion/genjutsu-control.ts";
+import { planGenjutsu, resolvePreserve, TEST_CLIP_MAX_SECONDS, validateGenjutsu, type GenjutsuPlan, type Identity, type VideoReferenceRequest } from "../../edicion/genjutsu.ts";
+import { correrFfmpeg, motivoSinIA, sonda } from "../ejecutores/video.ts";
+import { ctxEjecutores, listaTrabajos } from "./video.ts";
+import { localPath } from "../../video/ffmpeg.ts";
+import { readFile, rm, mkdir } from "node:fs/promises";
+
+type Modo = "video-referencia" | "intercambio-movimiento";
+const MODOS: Record<Modo, { activa: string; titulo: string; ruta: string; resumen: string }> = {
+  "video-referencia": { activa: "video-referencia", titulo: "Crear video con referencia", ruta: "/genjutsu-control/video-referencia", resumen: "Reinterpreta un vídeo tuyo con un prompt y, si quieres, imágenes de referencia, conservando ritmo, gestos, cámara y audio." },
+  "intercambio-movimiento": { activa: "intercambio-movimiento", titulo: "Intercambio de movimiento", ruta: "/genjutsu-control/intercambio-movimiento", resumen: "Sustituye a personajes o sujetos de un vídeo por otros a partir de referencias, conservando su movimiento. Cada identidad lleva una sola referencia." },
+};
+const esModo = (m: unknown): m is Modo => m === "video-referencia" || m === "intercambio-movimiento";
+
+type Flujo = {
+  id: string; ownerId: string; modo: Modo; nombre: string; videoId: string; duracion: number; fps: number;
+  estado: FlowState; panel: ControlPanel | null;
+  /** Solo «video-referencia». */
+  refVideo: { prompt: string; referencias: string[]; preserve: { ritmo: boolean; gestos: boolean; camara: boolean; audio: boolean }; testClip: { start: number; end: number } } | null;
+  consentimientos: ConsentRecord[];
+  testClipId?: string; aprobacion?: Approval; plan?: GenjutsuPlan; historial: { from: FlowState; to: FlowState }[];
+  pruebaTrabajoId: string | null; renderTrabajoId: string | null; creadoEn: string; actualizadoEn: string;
+};
+const tablas = new WeakMap<Servicios, Almacen<Flujo>>();
+const tabla = (s: Servicios) => { let t = tablas.get(s); if (!t) { t = crearAlmacenArchivo<Flujo>(join(s.datos, "tablas"), "genjutsu-flujos"); tablas.set(s, t); } return t; };
+
+const err400 = (errores: string[]) => new ErrorHttp(400, errores.join(" "));
+const num = (f: URLSearchParams, k: string) => { const v = f.get(k); return v === null || v.trim() === "" ? NaN : Number(v); };
+
+async function propio(c: Ctx, id: string | null | undefined): Promise<Flujo> {
+  const f = id && /^[\w-]{1,64}$/.test(id) ? await tabla(c.s).get(id) : null;
+  if (!f || f.ownerId !== c.v.usuario!.id) throw new ErrorHttp(404, "Flujo no encontrado.");
+  return f;
+}
+async function miVideo(c: Ctx, id: string | null | undefined) {
+  const f = id && /^[\w-]{1,64}$/.test(id) ? await c.s.subidas.obtener(actores(c.v.usuario!).trabajos, id).catch(() => null) : null;
+  if (!f || f.ownerId !== c.v.usuario!.id || f.tipo !== "video") throw new ErrorHttp(404, "Vídeo no encontrado.");
+  return f;
+}
+/** Imágenes del usuario (únicas referencias que puede usar). */
+async function misImagenes(c: Ctx) { return c.s.subidas.listar(c.v.usuario!, "imagen"); }
+async function dependencias(c: Ctx, f: Flujo): Promise<FlowDeps> {
+  const ids = new Set((await misImagenes(c)).map((i) => i.id));
+  return {
+    access: { userId: f.ownerId, canUseReference: (u, id) => u === f.ownerId && ids.has(id) },
+    consent: { find: (u, i, r) => (u === f.ownerId ? f.consentimientos.find((x) => x.identityId === i && x.referenceId === r) : undefined) },
+    now: () => new Date().toISOString(),
+  };
+}
+const sesionDe = (f: Flujo): FlowSession => ({ state: f.estado, panel: f.panel as ControlPanel, userId: f.ownerId, testClipId: f.testClipId, approval: f.aprobacion, plan: f.plan, history: f.historial });
+function volcar(f: Flujo, s: FlowSession): Flujo {
+  return { ...f, estado: s.state, panel: s.panel, testClipId: s.testClipId, aprobacion: s.approval, plan: s.plan, historial: s.history, actualizadoEn: new Date().toISOString() };
+}
+async function guardar(c: Ctx, f: Flujo) { await tabla(c.s).update(f.id, { ...f, actualizadoEn: new Date().toISOString() }); }
+const mover = (f: Flujo, a: FlowState, patch: Partial<Flujo> = {}): Flujo => {
+  if (!TRANSITIONS[f.estado].includes(a)) throw new ErrorHttp(409, `No se puede pasar de «${f.estado}» a «${a}».`);
+  return { ...f, ...patch, estado: a, historial: [...f.historial, { from: f.estado, to: a }] };
+};
+const resultado = <T,>(r: { ok: true; value: T } | { ok: false; errors: string[] }): T => { if (!r.ok) throw err400(r.errors); return r.value; };
+
+/** Petición validable (genjutsu.ts) de un flujo, según su modo. */
+function peticion(f: Flujo) {
+  if (f.modo === "intercambio-movimiento") return panelToRequest(f.panel!);
+  const r = f.refVideo!;
+  return { tool: "video-referencia", videoId: f.videoId, duration: f.duracion, prompt: r.prompt, referenceIds: r.referencias, preserve: r.preserve } as VideoReferenceRequest;
+}
+const paresConsentimiento = (f: Flujo): { identityId: string; referenceId: string }[] =>
+  f.modo === "intercambio-movimiento" ? f.panel!.controls.filter((x) => x.referenceId).map((x) => ({ identityId: x.identityId, referenceId: x.referenceId! })) : f.refVideo!.referencias.map((r) => ({ identityId: "video", referenceId: r }));
+const ventanaPrueba = (f: Flujo) => (f.modo === "intercambio-movimiento" ? f.panel!.testClip : f.refVideo!.testClip);
+
+/** Sincroniza el flujo con sus trabajos (prueba terminada → clip registrado; render terminado → completado). */
+async function sincronizar(c: Ctx, f: Flujo): Promise<Flujo> {
+  const tr = c.s.almacenes.trabajos;
+  const hecho = async (id: string | null) => { const t = id ? await tr.get(id) : null; return t && t.estado === "completado" && t.salidas.some((s) => s.mime === "video/mp4") ? t : null; };
+  if (f.estado === "probar" && !f.testClipId) {
+    const t = await hecho(f.pruebaTrabajoId);
+    if (t) { f = f.modo === "intercambio-movimiento" ? volcar(f, resultado(registerTestClip(sesionDe(f), t.id))) : { ...f, testClipId: t.id }; await guardar(c, f); }
+  } else if (f.estado === "renderizar") {
+    const t = await hecho(f.renderTrabajoId);
+    if (t) { f = f.modo === "intercambio-movimiento" ? volcar(f, resultado(completeRender(sesionDe(f)))) : mover(f, "completado"); await guardar(c, f); }
+  }
+  return f;
+}
+
+const PASOS_SWAP: [FlowState, string][] = [["detectar", "1. Identidades"], ["asignar", "2. Referencias y controles"], ["probar", "3. Clip de prueba"], ["aprobar", "4. Aprobación"], ["renderizar", "5. Render completo"], ["completado", "Listo"]];
+const PASOS_REF = PASOS_SWAP.filter(([e]) => e !== "detectar").map(([e, t], i) => [e, t.replace(/^\d/, String(i + 1))] as [FlowState, string]);
+const ETIQUETA_ESTADO: Record<FlowState, string> = { detectar: "Identidades", asignar: "Controles", probar: "Prueba", aprobar: "Aprobado", renderizar: "Renderizando", completado: "Completado", cancelado: "Cancelado" };
+
+const pasos = (f: Flujo) => `<ol class="nx-pasos" aria-label="Pasos del flujo">${(f.modo === "intercambio-movimiento" ? PASOS_SWAP : PASOS_REF).map(([e, t]) => `<li${e === f.estado ? ` aria-current="step" class="nx-paso nx-paso--actual"` : ` class="nx-paso"`}>${esc(t)}</li>`).join("")}</ol>`;
+
+async function listarFlujos(c: Ctx, modo?: Modo) {
+  return (await tabla(c.s).list()).filter((f) => f.ownerId === c.v.usuario!.id && (!modo || f.modo === modo)).sort((a, b) => b.creadoEn.localeCompare(a.creadoEn));
+}
+const filaFlujo = (f: Flujo) => `<li><a href="${esc(MODOS[f.modo].ruta)}?f=${esc(f.id)}">${esc(f.nombre)}</a> ${insignia(ETIQUETA_ESTADO[f.estado], f.estado === "completado" ? "ok" : f.estado === "cancelado" ? "error" : "info")} <span class="nx-texto-2 nx-pequeno">${esc(MODOS[f.modo].titulo)} · ${esc(fecha(f.creadoEn))}</span></li>`;
+
+// ---------- páginas ----------
+async function paginaPortada(c: Ctx) {
+  const flujos = await listarFlujos(c);
+  const tarj = (m: Modo) => `<section class="nx-tarjeta"><h2>${esc(MODOS[m].titulo)}</h2><p>${esc(MODOS[m].resumen)}</p><p><a class="nx-boton nx-boton--primario" href="${esc(MODOS[m].ruta)}">Abrir</a></p></section>`;
+  return pagina(c.v, {
+    titulo: "GENJUTSU CONTROL", activa: "genjutsu", cuerpo: `<link rel="stylesheet" href="/estatico/genjutsu.css">
+<p>Dos herramientas para transformar vídeos tuyos con control de identidades. Siempre se genera primero un <strong>clip de prueba</strong> (máx. ${TEST_CLIP_MAX_SECONDS} s) y el render completo solo empieza cuando tú lo apruebas. Cada referencia necesita tu <strong>consentimiento</strong> registrado.</p>
+<div class="nx-rejilla nx-rejilla--2">${tarj("video-referencia")}${tarj("intercambio-movimiento")}</div>
+${tarjeta("Tus flujos", flujos.length ? `<ul class="nx-lista-flujos">${flujos.map(filaFlujo).join("")}</ul>` : `<p class="nx-vacio">Aún no has empezado ningún flujo.</p>`)}`,
+  });
+}
+
+async function paginaModo(c: Ctx, modo: Modo, idFlujo: string | null) {
+  const M = MODOS[modo];
+  const motivo = await motivoSinIA(ctxEjecutores(c));
+  let cuerpo = `<link rel="stylesheet" href="/estatico/genjutsu.css"><script src="/estatico/genjutsu.js" defer></script><p>${esc(M.resumen)}</p>${motivo ? pendiente(motivo, "Puedes preparar todo el flujo; la prueba y el render quedarán pendientes de validación hasta que haya motor y modelo.") : ""}`;
+  if (idFlujo) {
+    const f = await sincronizar(c, await propio(c, idFlujo));
+    if (f.modo !== modo) throw new ErrorHttp(404, "Flujo no encontrado.");
+    return pagina(c.v, { titulo: M.titulo, activa: M.activa, cuerpo: cuerpo + `<p><a href="${esc(M.ruta)}">← Todos los flujos de esta herramienta</a></p>` + (await vistaFlujo(c, f)) });
+  }
+  const videos = await c.s.subidas.listar(c.v.usuario!, "video");
+  const flujos = await listarFlujos(c, modo);
+  cuerpo += tarjeta("Nuevo flujo", formulario(c.v, "/genjutsu-control/nuevo", `<input type="hidden" name="modo" value="${modo}">
+<label>Nombre del flujo <input name="nombre" maxlength="80" placeholder="p. ej. Gatos bailando"></label>
+<label>Vídeo de origen <select name="v" id="gj-video" required>${videos.length ? videos.map((v) => `<option value="${esc(v.id)}">${esc(v.nombre)}</option>`).join("") : `<option value="">(sube un vídeo)</option>`}</select></label>
+<label>Subir un vídeo nuevo (MP4, MOV o WebM) <input type="file" id="gj-subir" accept="video/mp4,video/quicktime,video/webm" data-subir="video" data-destino="gj-nuevo"></label><input type="hidden" id="gj-nuevo"><span id="gj-subir-estado" class="nx-pequeno" role="status"></span>
+<button class="nx-boton nx-boton--primario" type="submit">Empezar flujo</button>`, `class="nx-form"`));
+  cuerpo += tarjeta("Tus flujos", flujos.length ? `<ul class="nx-lista-flujos">${flujos.map(filaFlujo).join("")}</ul>` : `<p class="nx-vacio">Aún no hay flujos de esta herramienta.</p>`);
+  return pagina(c.v, { titulo: M.titulo, activa: M.activa, cuerpo });
+}
+
+async function vistaFlujo(c: Ctx, f: Flujo): Promise<string> {
+  const a = (accion: string, texto: string, o: { clase?: string; campos?: Record<string, string>; confirmar?: string } = {}) => botonAccion(c.v, `/genjutsu-control/${f.id}/${accion}`, texto, { clase: o.clase, campos: { ...o.campos }, confirmar: o.confirmar });
+  const imgs = await misImagenes(c);
+  const u = actores(c.v.usuario!).trabajos;
+  const trabajo = async (id: string | null) => (id ? (await c.s.trabajos.obtener(u, id).catch(() => null)) : null);
+  let h = `<h2 class="nx-h2">${esc(f.nombre)}</h2>${pasos(f)}`;
+  h += `<video controls preload="metadata" class="nx-medio" src="/subidas/${esc(f.videoId)}" aria-label="Vídeo de origen"></video><p class="nx-pequeno nx-texto-2">Vídeo de origen · ${f.duracion.toFixed(1)} s</p>`;
+  if (f.estado === "cancelado") return h + `<p>${insignia("Cancelado", "error")} Este flujo se canceló.</p>` + a("eliminar", "Eliminar flujo", { clase: "nx-boton--peligro", confirmar: "¿Eliminar este flujo?" });
+  const swap = f.modo === "intercambio-movimiento";
+  const panel = f.panel;
+
+  // Paso 1: identidades (solo intercambio de movimiento).
+  if (swap && f.estado === "detectar") {
+    h += tarjeta("1. Identidades del vídeo", `${pendiente("La detección automática de identidades necesita un modelo de visión en ComfyUI (pendiente de validación en el PC). Mientras tanto asígnalas a mano: elige un fotograma y dibuja un recuadro alrededor de cada persona o sujeto.")}
+<div class="nx-editor" data-editor-ident data-video="${esc(f.videoId)}" data-duracion="${f.duracion}">
+<div class="nx-lienzo-caja"><canvas id="gj-lienzo" class="nx-lienzo" width="960" height="540" aria-label="Fotograma para dibujar el recuadro de una identidad" tabindex="0"></canvas></div>
+<div class="nx-fila"><label>Instante (s) <input type="number" id="gj-t" min="0" max="${f.duracion}" step="0.1" value="0"></label><button type="button" class="nx-boton" id="gj-cargar">Cargar fotograma</button></div></div>
+${formulario(c.v, `/genjutsu-control/${f.id}/identidad`, `<input type="hidden" name="t" id="gj-f-t" value="0"><div class="nx-rejilla nx-rejilla--2"><label>Izquierda (% del ancho) <input type="number" name="x" id="gj-f-x" min="0" max="100" step="0.1" required></label><label>Arriba (% del alto) <input type="number" name="y" id="gj-f-y" min="0" max="100" step="0.1" required></label><label>Ancho (%) <input type="number" name="w" id="gj-f-w" min="1" max="100" step="0.1" required></label><label>Alto (%) <input type="number" name="h" id="gj-f-h" min="1" max="100" step="0.1" required></label></div><button class="nx-boton nx-boton--primario" type="submit">Añadir identidad</button>`, `class="nx-form"`)}
+${panel!.identities.length ? `<ul class="nx-lista-ident">${panel!.identities.map((i) => `<li><img class="nx-miniatura" src="/genjutsu-control/miniatura/${esc(f.id)}/${esc(i.id)}" alt="Identidad ${i.number}" width="64" height="64"> <strong>Identidad ${i.number}</strong> <span class="nx-texto-2 nx-pequeno">asignada a mano · ${esc(i.id)}</span> ${a("quitar-identidad", "Quitar", { clase: "nx-boton--pequeno", campos: { identidad: i.id } })}</li>`).join("")}</ul>${a("confirmar", "Confirmar identidades y continuar", { clase: "nx-boton--primario" })}` : `<p class="nx-vacio">Aún no has añadido ninguna identidad.</p>`}`);
+  }
+
+  // Paso 2: controles.
+  const editable = f.estado === "asignar" || f.estado === "probar" || f.estado === "aprobar";
+  if (editable) {
+    const opcRef = (sel?: string) => `<option value="">(sin referencia: se conserva)</option>${imgs.map((i) => `<option value="${esc(i.id)}"${i.id === sel ? " selected" : ""}>${esc(i.nombre)}</option>`).join("")}`;
+    const pres = swap ? panel!.preserve : { ...f.refVideo!.preserve, labios: false };
+    const chk = (n: string, t: string, v: boolean) => `<label class="nx-check"><input type="checkbox" name="p_${n}" value="1"${v ? " checked" : ""}> ${t}</label>`;
+    const ven = ventanaPrueba(f);
+    let campos = "";
+    if (swap) {
+      const usos = new Map<string, number>(); for (const x of panel!.controls) if (x.referenceId) usos.set(x.referenceId, (usos.get(x.referenceId) ?? 0) + 1);
+      campos += panel!.controls.map((x) => `<fieldset class="nx-identidad"><legend><img class="nx-miniatura" src="/genjutsu-control/miniatura/${esc(f.id)}/${esc(x.identityId)}" alt="" width="48" height="48"> Identidad ${x.number}</legend>
+<label>Referencia <select name="ref_${esc(x.identityId)}">${opcRef(x.referenceId)}</select></label>
+<label>Intensidad del cambio (0 a 1) <input type="number" name="int_${esc(x.identityId)}" min="0" max="1" step="0.05" value="${x.intensity}"></label>
+${x.referenceId && (usos.get(x.referenceId) ?? 0) > 1 ? `<label class="nx-check"><input type="checkbox" name="compartir" value="${esc(x.referenceId)}"${panel!.allowShared.includes(x.referenceId) ? " checked" : ""}> Permitir que esta referencia se use en varias identidades (a propósito)</label>` : ""}</fieldset>`).join("");
+      campos += `<p class="nx-pequeno">${insignia("Bloqueo anti-mezcla activo", "ok")} Cada identidad lleva una sola referencia y una referencia no se reparte entre identidades salvo que lo permitas.</p>`;
+    } else {
+      campos += `<label>Cómo quieres reinterpretar el vídeo <textarea name="prompt" rows="3" maxlength="2000" required>${esc(f.refVideo!.prompt)}</textarea></label>
+<fieldset><legend>Referencias (opcionales)</legend>${imgs.length ? imgs.map((i) => `<label class="nx-check"><input type="checkbox" name="refs" value="${esc(i.id)}"${f.refVideo!.referencias.includes(i.id) ? " checked" : ""}> <img src="/subidas/${esc(i.id)}" alt="" width="40" height="40" loading="lazy"> ${esc(i.nombre)}</label>`).join("") : `<p class="nx-vacio">Sube imágenes en «Crear video» o «Crear imagen» para usarlas como referencia.</p>`}</fieldset>`;
+    }
+    campos += `<fieldset><legend>Qué se conserva del original</legend>${chk("ritmo", "Ritmo y duración", pres.ritmo)}${chk("gestos", "Movimientos y gestos", pres.gestos)}${chk("camara", "Cámara", pres.camara)}${chk("audio", "Audio", pres.audio)}${swap ? chk("labios", "Labios (sincronía)", panel!.preserve.labios) : ""}</fieldset>
+<div class="nx-fila"><label>Clip de prueba: desde (s) <input type="number" name="test_ini" min="0" max="${f.duracion}" step="0.1" value="${ven.start}"></label><label>Duración (máx. ${TEST_CLIP_MAX_SECONDS} s) <input type="number" name="test_dur" min="0.5" max="${TEST_CLIP_MAX_SECONDS}" step="0.1" value="${Math.round((ven.end - ven.start) * 10) / 10}"></label></div>`;
+    h += tarjeta("2. Controles", `${f.estado !== "asignar" ? `<p class="nx-pequeno nx-aviso">Si cambias algo, la prueba y la aprobación anteriores dejan de valer y se vuelve a este paso.</p>` : ""}${formulario(c.v, `/genjutsu-control/${f.id}/panel`, `${campos}<button class="nx-boton nx-boton--primario" type="submit">Guardar controles</button>`, `class="nx-form"`)}`);
+    // Consentimiento.
+    const pares = paresConsentimiento(f);
+    const nombreImg = (id: string) => imgs.find((i) => i.id === id)?.nombre ?? id;
+    h += tarjeta("Consentimiento", pares.length ? `<p class="nx-pequeno">Para usar la imagen de una persona o una obra ajena necesitas su autorización. Sin este registro no se puede generar la prueba ni el render.</p><ul class="nx-lista-consent">${pares.map((p) => {
+      const reg = f.consentimientos.find((x) => x.identityId === p.identityId && x.referenceId === p.referenceId);
+      const etq = p.identityId === "video" ? `Referencia «${esc(nombreImg(p.referenceId))}»` : `Identidad ${panel!.identities.find((i) => i.id === p.identityId)?.number ?? "?"} ← «${esc(nombreImg(p.referenceId))}»`;
+      return reg ? `<li>${etq}: ${insignia("Consentimiento registrado", "ok")} <span class="nx-pequeno nx-texto-2">por ${esc(reg.grantedBy)} · ${esc(fecha(reg.at))}</span></li>`
+        : `<li>${etq}: ${formulario(c.v, `/genjutsu-control/${f.id}/consentimiento`, `<input type="hidden" name="identidad" value="${esc(p.identityId)}"><input type="hidden" name="referencia" value="${esc(p.referenceId)}"><label class="nx-check"><input type="checkbox" name="acepto" value="1" required> Declaro que tengo autorización de la persona o titular de la imagen para usar esta referencia en este vídeo.</label><button class="nx-boton nx-boton--pequeno" type="submit">Registrar consentimiento</button>`, `class="nx-form"`)}</li>`;
+    }).join("")}</ul>` : `<p class="nx-vacio">${swap ? "Asigna una referencia a alguna identidad" : "Elige referencias"} para registrar el consentimiento.</p>`);
+  }
+
+  // Paso 3-5: prueba, aprobación y render.
+  const tp = await trabajo(f.pruebaTrabajoId), tr = await trabajo(f.renderTrabajoId);
+  if (f.estado === "asignar" || f.estado === "probar") {
+    h += tarjeta("3. Clip de prueba", `${f.estado === "probar" && f.testClipId ? `<p>${insignia("Clip de prueba listo", "ok")} Revísalo y, si te gusta, apruébalo.</p>` : ""}${tp ? listaTrabajos(c, [tp]) : `<p class="nx-pequeno nx-texto-2">Aún no se ha generado ningún clip de prueba.</p>`}
+${f.estado === "probar" && f.testClipId ? botonAccion(c.v, `/genjutsu-control/${f.id}/aprobar`, "Aprobar este clip de prueba", { clase: "nx-boton--primario", campos: { clip: f.testClipId } }) : ""}
+${botonAccion(c.v, `/genjutsu-control/${f.id}/probar`, tp ? "Generar la prueba de nuevo" : "Generar clip de prueba", { clase: f.testClipId ? "" : "nx-boton--primario" })}`);
+  }
+  if (f.estado === "aprobar" || f.estado === "renderizar" || f.estado === "completado") {
+    h += tarjeta("Clip de prueba aprobado", `${tp ? listaTrabajos(c, [tp]) : ""}<p class="nx-pequeno">${f.aprobacion ? `Aprobado por ${esc(f.aprobacion.by)} · ${esc(fecha(f.aprobacion.at))}.` : ""}</p>`);
+  }
+  if (f.estado === "aprobar") h += tarjeta("5. Render completo", `<p>Con la aprobación vigente puedes lanzar el render del vídeo completo.</p>${a("renderizar", "Renderizar el vídeo completo", { clase: "nx-boton--primario" })}`);
+  if (f.estado === "renderizar" || f.estado === "completado") h += tarjeta(f.estado === "completado" ? "Resultado" : "Render completo", tr ? listaTrabajos(c, [tr]) : "");
+  if (f.plan) h += `<details class="nx-plan-detalle"><summary>Plan y restricciones</summary><ul>${f.plan.constraints.map((x) => `<li>${esc(x)}</li>`).join("")}${f.plan.warnings.map((x) => `<li>${esc(x)}</li>`).join("")}</ul></details>`;
+  h += `<div class="nx-acciones">${f.estado === "probar" || f.estado === "aprobar" ? a("reasignar", "Volver a los controles") : ""}${f.estado !== "completado" ? a("cancelar", "Cancelar flujo", { clase: "nx-boton--peligro", confirmar: "¿Cancelar este flujo?" }) : a("eliminar", "Eliminar flujo", { clase: "nx-boton--peligro", confirmar: "¿Eliminar este flujo?" })}</div>`;
+  return h;
+}
+
+// ---------- acciones ----------
+async function encolarGenjutsu(c: Ctx, f: Flujo, fase: "prueba" | "completo") {
+  const v = ventanaPrueba(f);
+  const t = await c.s.trabajos.encolar(actores(c.v.usuario!).trabajos, {
+    tipo: "genjutsu", titulo: `${fase === "prueba" ? "Prueba" : "Render"} · ${f.nombre}`.slice(0, 100),
+    parametros: { flujo: f.id, herramienta: f.modo, fase, entrada: f.videoId, inicio: fase === "prueba" ? v.start : 0, fin: fase === "prueba" ? v.end : f.duracion, peticion: peticion(f) },
+  });
+  return t.id;
+}
+const destino = (f: Flujo) => `${MODOS[f.modo].ruta}?f=${f.id}`;
+
+function panelDeFormulario(f: Flujo, form: URLSearchParams): { panel: ControlPanel | null; refVideo: Flujo["refVideo"] } {
+  const preserve = { ritmo: form.has("p_ritmo"), gestos: form.has("p_gestos"), camara: form.has("p_camara"), audio: form.has("p_audio") };
+  const ini = num(form, "test_ini"), dur = num(form, "test_dur");
+  if (!(ini >= 0 && ini < f.duracion) || !(dur >= 0.5 && dur <= TEST_CLIP_MAX_SECONDS)) throw new ErrorHttp(400, `El clip de prueba debe empezar dentro del vídeo y durar entre 0,5 y ${TEST_CLIP_MAX_SECONDS} s.`);
+  const testClip = { start: ini, end: Math.min(f.duracion, Math.round((ini + dur) * 100) / 100) };
+  if (f.modo === "video-referencia") {
+    const prompt = (form.get("prompt") ?? "").trim();
+    if (!prompt) throw new ErrorHttp(400, "Escribe cómo quieres reinterpretar el vídeo.");
+    if (prompt.length > 2000) throw new ErrorHttp(400, "El prompt es demasiado largo.");
+    const refs = [...new Set(form.getAll("refs"))];
+    if (refs.length > 4) throw new ErrorHttp(400, "Máximo 4 referencias.");
+    return { panel: null, refVideo: { prompt, referencias: refs, preserve, testClip } };
+  }
+  let p = f.panel!;
+  const compartir = new Set(form.getAll("compartir"));
+  for (const x of p.controls) {
+    const ref = form.get(`ref_${x.identityId}`) ?? "";
+    try {
+      p = assignReference(p, x.identityId, ref || undefined);
+      const iv = num(form, `int_${x.identityId}`);
+      p = setIntensity(p, x.identityId, Number.isNaN(iv) ? DEFAULT_INTENSITY : iv);
+    } catch (e) { throw new ErrorHttp(400, (e as Error).message); }
+  }
+  p = { ...p, allowShared: [], preserve: { ...preserve, labios: form.has("p_labios") }, testClip };
+  for (const r of compartir) if (p.controls.some((x) => x.referenceId === r)) p = allowSharedReference(p, r);
+  return { panel: p, refVideo: null };
+}
+
+export function registrar(r: Rutas) {
+  r.get("/genjutsu-control", (_p, c) => paginaPortada(c));
+  r.get("/genjutsu-control/video-referencia", (p, c) => paginaModo(c, "video-referencia", p.query.get("f")));
+  r.get("/genjutsu-control/intercambio-movimiento", (p, c) => paginaModo(c, "intercambio-movimiento", p.query.get("f")));
+
+  r.post("/genjutsu-control/nuevo", async (p, c) => {
+    const form = await p.formulario();
+    const modo = form.get("modo");
+    if (!esModo(modo)) throw new ErrorHttp(400, "Herramienta no válida.");
+    const vid = await miVideo(c, form.get("v"));
+    let info; try { info = await sonda(await c.s.subidas.ruta(actores(c.v.usuario!).trabajos, vid.id)); } catch (e) { throw new ErrorHttp(400, (e as Error).message); }
+    const ahora = new Date().toISOString();
+    const nombre = (form.get("nombre") ?? "").trim().slice(0, 80) || vid.nombre;
+    const duracion = Math.round(info.durationSec * 1000) / 1000;
+    const swap = modo === "intercambio-movimiento";
+    const panel = swap ? buildPanel(vid.id, duracion, []) : null;
+    const ref = swap ? null : { prompt: "", referencias: [], preserve: { ritmo: true, gestos: true, camara: true, audio: true }, testClip: { start: 0, end: Math.min(TEST_CLIP_MAX_SECONDS, duracion) } };
+    const f = await tabla(c.s).insert({
+      ownerId: c.v.usuario!.id, modo, nombre, videoId: vid.id, duracion, fps: info.fps, estado: swap ? "detectar" : "asignar", panel, refVideo: ref, consentimientos: [],
+      historial: [], pruebaTrabajoId: null, renderTrabajoId: null, creadoEn: ahora, actualizadoEn: ahora,
+    });
+    return volver(destino(f), "ok", swap ? "Flujo creado. Primero indica las identidades del vídeo." : "Flujo creado. Escribe el prompt y elige las referencias.");
+  });
+
+  r.post("/genjutsu-control/:id/identidad", async (p, c) => {
+    let f = await propio(c, p.params.id);
+    const form = await p.formulario();
+    if (f.modo !== "intercambio-movimiento" || f.estado !== "detectar") throw new ErrorHttp(409, "Ahora no se pueden añadir identidades.");
+    const pn = f.panel!;
+    if (pn.identities.length >= 8) throw new ErrorHttp(400, "Máximo 8 identidades.");
+    const [x, y, w, h, t] = ["x", "y", "w", "h", "t"].map((k) => num(form, k));
+    if (![x, y, w, h].every(Number.isFinite) || x < 0 || y < 0 || w < 1 || h < 1 || x + w > 100.0001 || y + h > 100.0001) throw new ErrorHttp(400, "El recuadro debe estar dentro del fotograma (valores en %).");
+    const tt = Number.isFinite(t) ? t : 0;
+    if (tt < 0 || tt > f.duracion) throw new ErrorHttp(400, "El instante está fuera del vídeo.");
+    const n = pn.identities.reduce((m, i) => Math.max(m, Number(i.id.replace(/\D/g, "")) || 0), 0) + 1;
+    const ident: Identity & { number: number } = { id: `id${n}`, thumbnail: "manual", frame: Math.round(tt * f.fps), box: { x: x / 100, y: y / 100, w: Math.min(w, 100 - x) / 100, h: Math.min(h, 100 - y) / 100 }, number: pn.identities.length + 1 };
+    f = { ...f, panel: { ...pn, identities: [...pn.identities, ident], controls: [...pn.controls, { identityId: ident.id, number: ident.number, intensity: DEFAULT_INTENSITY }] }, actualizadoEn: new Date().toISOString() };
+    await guardar(c, f);
+    return volver(destino(f), "ok", "Identidad añadida (asignada a mano).");
+  });
+  r.post("/genjutsu-control/:id/quitar-identidad", async (p, c) => {
+    const f = await propio(c, p.params.id);
+    const id = (await p.formulario()).get("identidad");
+    if (f.modo !== "intercambio-movimiento" || f.estado !== "detectar") throw new ErrorHttp(409, "Ahora no se pueden quitar identidades.");
+    const pn = f.panel!;
+    if (!pn.identities.some((i) => i.id === id)) throw new ErrorHttp(404, "Identidad no encontrada.");
+    const ids = pn.identities.filter((i) => i.id !== id).map((i, k) => ({ ...i, number: k + 1 }));
+    const ctl = pn.controls.filter((x) => x.identityId !== id).map((x, k) => ({ ...x, number: k + 1 }));
+    await guardar(c, { ...f, panel: { ...pn, identities: ids, controls: ctl } });
+    return volver(destino(f), "ok", "Identidad quitada.");
+  });
+  r.post("/genjutsu-control/:id/confirmar", async (p, c) => {
+    const f = await propio(c, p.params.id);
+    if (f.modo !== "intercambio-movimiento") throw new ErrorHttp(409, "Este flujo no tiene detección de identidades.");
+    await guardar(c, volcar(f, resultado(confirmDetection(sesionDe(f)))));
+    return volver(destino(f), "ok", "Identidades confirmadas. Ahora asigna referencias.");
+  });
+  r.post("/genjutsu-control/:id/panel", async (p, c) => {
+    let f = await propio(c, p.params.id);
+    const form = await p.formulario();
+    if (!["asignar", "probar", "aprobar"].includes(f.estado)) throw new ErrorHttp(409, "Ahora no se pueden cambiar los controles.");
+    const nuevo = panelDeFormulario(f, form);
+    if (f.modo === "intercambio-movimiento") {
+      const s = resultado(updatePanel(sesionDe(f), nuevo.panel!));
+      f = volcar(f, s);
+    } else {
+      const refresh = ["probar", "aprobar"].includes(f.estado);
+      f = refresh ? mover({ ...f, refVideo: nuevo.refVideo }, "asignar", { testClipId: undefined, aprobacion: undefined, plan: undefined }) : { ...f, refVideo: nuevo.refVideo };
+    }
+    // Los consentimientos de pares que ya no existen se descartan.
+    const vigentes = new Set(paresConsentimiento(f).map((x) => `${x.identityId}|${x.referenceId}`));
+    f = { ...f, consentimientos: f.consentimientos.filter((x) => vigentes.has(`${x.identityId}|${x.referenceId}`)) };
+    await guardar(c, f);
+    return volver(destino(f), "ok", "Controles guardados.");
+  });
+  r.post("/genjutsu-control/:id/consentimiento", async (p, c) => {
+    const f = await propio(c, p.params.id);
+    const form = await p.formulario();
+    if (!["asignar", "probar", "aprobar"].includes(f.estado)) throw new ErrorHttp(409, "Ahora no se puede registrar el consentimiento.");
+    if (!form.has("acepto")) throw new ErrorHttp(400, "Marca la declaración para registrar el consentimiento.");
+    const identityId = form.get("identidad") ?? "", referenceId = form.get("referencia") ?? "";
+    if (!paresConsentimiento(f).some((x) => x.identityId === identityId && x.referenceId === referenceId)) throw new ErrorHttp(400, "Esa referencia no está asignada en este flujo.");
+    const reg: ConsentRecord = { identityId, referenceId, grantedBy: c.v.usuario!.nombre, at: new Date().toISOString(), statement: "Declaro que tengo autorización de la persona o titular de la imagen para usar esta referencia en este vídeo." };
+    await guardar(c, { ...f, consentimientos: [...f.consentimientos.filter((x) => !(x.identityId === identityId && x.referenceId === referenceId)), reg] });
+    return volver(destino(f), "ok", "Consentimiento registrado.");
+  });
+  r.post("/genjutsu-control/:id/probar", async (p, c) => {
+    let f = await sincronizar(c, await propio(c, p.params.id));
+    const d = await dependencias(c, f);
+    if (f.estado !== "asignar" && f.estado !== "probar") throw new ErrorHttp(409, "Ahora no se puede generar la prueba.");
+    if (f.modo === "intercambio-movimiento") {
+      const probe = resultado(requestTest({ ...sesionDe(f), state: "asignar" }, d));
+      if (f.estado === "asignar") f = volcar(f, resultado(requestTest(sesionDe(f), d)));
+      else f = { ...f, plan: probe.plan };
+    } else {
+      const req = peticion(f);
+      const errores = [...validateGenjutsu(req, d.access), ...validateConsent(paresConsentimiento(f).map((x) => ({ identityId: x.identityId, referenceId: x.referenceId })), f.ownerId, d.consent)];
+      if (errores.length) throw err400(errores);
+      const plan = planGenjutsu(req, d.access);
+      if (!plan.ok) throw err400(plan.errors);
+      f = f.estado === "asignar" ? mover({ ...f, plan }, "probar") : { ...f, plan };
+    }
+    const trabajoId = await encolarGenjutsu(c, f, "prueba");
+    f = { ...f, pruebaTrabajoId: trabajoId, testClipId: undefined, aprobacion: undefined };
+    await guardar(c, f);
+    return volver(destino(f), "ok", "Clip de prueba en cola. Si no hay ComfyUI y modelo quedará pendiente de validación.");
+  });
+  r.post("/genjutsu-control/:id/aprobar", async (p, c) => {
+    let f = await sincronizar(c, await propio(c, p.params.id));
+    const clip = (await p.formulario()).get("clip") ?? "";
+    const d = await dependencias(c, f);
+    if (f.modo === "intercambio-movimiento") f = volcar(f, resultado(approveTest(sesionDe(f), clip, d)));
+    else {
+      if (f.estado !== "probar" || !f.testClipId) throw new ErrorHttp(400, "Primero hay que generar el clip de prueba.");
+      if (clip !== f.testClipId) throw new ErrorHttp(400, "La aprobación no corresponde al clip de prueba vigente.");
+      f = mover(f, "aprobar", { aprobacion: { by: f.ownerId, at: d.now(), testClipId: clip } });
+    }
+    await guardar(c, f);
+    return volver(destino(f), "ok", "Clip de prueba aprobado.");
+  });
+  r.post("/genjutsu-control/:id/renderizar", async (p, c) => {
+    let f = await propio(c, p.params.id);
+    const d = await dependencias(c, f);
+    if (f.modo === "intercambio-movimiento") f = volcar(f, resultado(startRender(sesionDe(f), d)));
+    else {
+      if (f.estado !== "aprobar") throw new ErrorHttp(409, "Aprueba antes el clip de prueba.");
+      if (!f.aprobacion || f.aprobacion.testClipId !== f.testClipId) throw new ErrorHttp(400, "El render completo requiere la aprobación explícita del clip de prueba.");
+      const errores = validateConsent(paresConsentimiento(f), f.ownerId, d.consent);
+      if (errores.length) throw err400(errores);
+      f = mover(f, "renderizar");
+    }
+    f = { ...f, renderTrabajoId: await encolarGenjutsu(c, f, "completo") };
+    await guardar(c, f);
+    return volver(destino(f), "ok", "Render completo en cola.");
+  });
+  r.post("/genjutsu-control/:id/reasignar", async (p, c) => {
+    let f = await propio(c, p.params.id);
+    if (!["probar", "aprobar"].includes(f.estado)) throw new ErrorHttp(409, "Ahora no se puede volver a los controles.");
+    f = f.modo === "intercambio-movimiento" ? volcar(f, resultado(updatePanel(sesionDe(f), f.panel!))) : mover(f, "asignar", { testClipId: undefined, aprobacion: undefined, plan: undefined });
+    await guardar(c, f);
+    return volver(destino(f), "aviso", "Vuelves a los controles; la prueba y la aprobación anteriores dejan de valer.");
+  });
+  const cancelarTrabajos = async (c: Ctx, f: Flujo) => { for (const id of [f.pruebaTrabajoId, f.renderTrabajoId]) if (id) await c.s.trabajos.cancelar(actores(c.v.usuario!).trabajos, id).catch(() => {}); };
+  r.post("/genjutsu-control/:id/cancelar", async (p, c) => {
+    let f = await propio(c, p.params.id);
+    f = f.modo === "intercambio-movimiento" ? volcar(f, resultado(cancelFlow(sesionDe(f)))) : mover(f, "cancelado");
+    await cancelarTrabajos(c, f);
+    await guardar(c, f);
+    return volver(destino(f), "aviso", "Flujo cancelado.");
+  });
+  r.post("/genjutsu-control/:id/eliminar", async (p, c) => {
+    const f = await propio(c, p.params.id);
+    if (!["cancelado", "completado"].includes(f.estado)) throw new ErrorHttp(409, "Cancela el flujo antes de eliminarlo.");
+    await tabla(c.s).remove(f.id);
+    return volver(MODOS[f.modo].ruta, "ok", "Flujo eliminado.");
+  });
+
+  // Miniatura de una identidad: recorte del fotograma marcado (ffmpeg real).
+  r.get("/genjutsu-control/miniatura/:id/:identidad", async (p, c) => {
+    const f = await propio(c, p.params.id);
+    const i = f.panel?.identities.find((x) => x.id === p.params.identidad);
+    if (!i) throw new ErrorHttp(404, "Identidad no encontrada.");
+    const ruta = await c.s.subidas.ruta(actores(c.v.usuario!).trabajos, f.videoId);
+    const dir = join(c.s.datos, "tmp");
+    await mkdir(dir, { recursive: true });
+    const sal = join(dir, `mini-${createHash("sha1").update(`${f.id}${i.id}${Math.random()}`).digest("hex").slice(0, 16)}.jpg`);
+    const b = i.box, t = Math.min(Math.max(0, i.frame / f.fps), Math.max(0, f.duracion - 0.05));
+    await correrFfmpeg(["-ss", String(t), "-i", localPath(ruta), "-frames:v", "1", "-vf", `crop=iw*${b.w}:ih*${b.h}:iw*${b.x}:ih*${b.y},scale=128:128:force_original_aspect_ratio=decrease`, "-q:v", "4", localPath(sal)]);
+    const datos = new Uint8Array(await readFile(sal));
+    await rm(sal, { force: true });
+    return binario(datos, "image/jpeg", { "cache-control": "no-store" });
+  });
+}
+void resolvePreserve;

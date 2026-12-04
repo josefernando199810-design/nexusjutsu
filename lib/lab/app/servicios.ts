@@ -1,0 +1,170 @@
+// Aplicación de laboratorio — composición de servicios con persistencia REAL en `<datos>/`.
+// Une los módulos del laboratorio (workflows, bibliotecas compartidas, conversaciones, cola, motor) sobre almacenes en
+// disco, y hace la recuperación al arrancar (workflows a medias, intenciones de compartir, trabajos interrumpidos,
+// mensajes «generando», temporales huérfanos). Las páginas solo hablan con este objeto.
+// Al integrarse en Codex: cada almacén pasa a lib/store; el resto de servicios se conservan tal cual.
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { crearBibliotecaCompartida, type AuditoriaFila, type ColeccionFila, type ElementoFila, type OperacionFila } from "../compartir/biblioteca.ts";
+import { attachmentDir, createConversations, type ChatRecord } from "../prompts/conversaciones.ts";
+import { crearBiblioteca, crearDirectorioArchivos, type VersionFila, type WorkflowFila } from "../workflows/biblioteca.ts";
+import { crearAlmacenArchivo, limpiarTemporales, olvidarAlmacenesAbiertos, type Almacen, type Fila } from "./nucleo/almacen.ts";
+import { crearMotor, URL_LOCAL, type Ajustes } from "./nucleo/motor.ts";
+import { crearSesiones, type SesionFila, type Usuario, type UsuarioFila } from "./nucleo/sesion.ts";
+import { crearTrabajos, type Ejecutor, type TrabajoFila } from "./nucleo/trabajos.ts";
+import { crearGuardianRecursos, type GuardianRecursos } from "./nucleo/recursos.ts";
+import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
+import type { ContextoEjecutores } from "./ejecutores/index.ts";
+import { crearBuscarPlantilla } from "./ejecutores/plantillas.ts";
+
+export type AjustesFila = Ajustes & { id: string; perfil: "automatico" | "economico" | "equilibrado" | "maxima-calidad-segura"; carpetaModelos: string | null; actualizadoEn: string };
+export const AJUSTES_POR_DEFECTO: Omit<AjustesFila, "id" | "actualizadoEn"> = {
+  comfyUrl: "http://127.0.0.1:8188", llmUrl: "http://127.0.0.1:8080", llmModelo: null, perfil: "automatico", carpetaModelos: null,
+};
+
+/** Actores en el formato que espera cada módulo (cada uno nació con su propio tipo). */
+export function actores(u: Usuario) {
+  return {
+    trabajos: { id: u.id, rol: u.rol } as const,
+    compartir: { id: u.id, role: u.rol, disabled: !u.activo } as const,
+    workflows: { id: u.id, role: u.rol === "admin" ? "admin" : "user" } as const,
+    chat: { id: u.id, role: u.rol } as const,
+  };
+}
+
+export type Servicios = Awaited<ReturnType<typeof crearServicios>>;
+export type InformeArranque = { temporales: number; workflows: unknown; compartir: unknown; trabajos: unknown; chats: number };
+
+export async function crearServicios(opciones: { datos: string; ejecutores?: (c: ContextoEjecutores) => Record<string, Ejecutor>; motor?: Partial<Parameters<typeof crearMotor>[0]>;
+  /** Guardián de recursos de la cola (por defecto el real de nucleo/recursos.ts); `false` lo desactiva (solo pruebas). */
+  recursos?: GuardianRecursos | false }) {
+  const datos = resolve(opciones.datos);
+  const dirTablas = join(datos, "tablas");
+  await mkdir(dirTablas, { recursive: true });
+  olvidarAlmacenesAbiertos(datos); // unos servicios nuevos leen el disco de cero (como tras un reinicio real)
+  const tabla = <T extends Fila>(n: string) => crearAlmacenArchivo<T>(dirTablas, n);
+
+  const almacenes = {
+    usuarios: tabla<UsuarioFila>("usuarios"),
+    sesiones: tabla<SesionFila>("sesiones"),
+    ajustes: tabla<AjustesFila>("ajustes"),
+    trabajos: tabla<TrabajoFila>("trabajos"),
+    elementos: tabla<ElementoFila>("elementos"),
+    colecciones: tabla<ColeccionFila>("colecciones"),
+    auditorias: tabla<AuditoriaFila>("auditorias"),
+    operaciones: tabla<OperacionFila>("operaciones"),
+    workflows: tabla<WorkflowFila>("workflows"),
+    versiones: tabla<VersionFila>("versiones"),
+    chats: tabla<ChatRecord & Fila>("chats"),
+    subidas: tabla<SubidaFila>("subidas"),
+  };
+
+  async function ajustes(): Promise<AjustesFila> {
+    const a = await almacenes.ajustes.get("general");
+    return { ...AJUSTES_POR_DEFECTO, id: "general", actualizadoEn: "", ...(a ?? {}) };
+  }
+  async function guardarAjustes(cambios: Partial<Omit<AjustesFila, "id">>): Promise<AjustesFila> {
+    for (const k of ["comfyUrl", "llmUrl"] as const) {
+      if (cambios[k] !== undefined && !URL_LOCAL.test(String(cambios[k]))) throw new Error(`La dirección de ${k === "comfyUrl" ? "ComfyUI" : "chat local"} debe ser local, p. ej. http://127.0.0.1:8188.`);
+    }
+    if (cambios.perfil !== undefined && !["automatico", "economico", "equilibrado", "maxima-calidad-segura"].includes(cambios.perfil)) throw new Error("Perfil no válido.");
+    if (cambios.llmModelo !== undefined && cambios.llmModelo !== null && !/^[\w.:\/-]{1,200}$/.test(cambios.llmModelo)) throw new Error("Nombre de modelo no válido.");
+    const nuevo = { ...(await ajustes()), ...cambios, id: "general", actualizadoEn: new Date().toISOString() };
+    if (await almacenes.ajustes.get("general")) await almacenes.ajustes.update("general", nuevo); else await almacenes.ajustes.insert(nuevo);
+    return nuevo;
+  }
+
+  const sesiones = crearSesiones({ usuarios: almacenes.usuarios, sesiones: almacenes.sesiones });
+  const compartir = crearBibliotecaCompartida({
+    elementos: almacenes.elementos as never, colecciones: almacenes.colecciones as never, auditorias: almacenes.auditorias as never, operaciones: almacenes.operaciones as never,
+    usuariosActivos: () => sesiones.activos(),
+  });
+  // El esquema de nodos sale del último /object_info real de ComfyUI (el motor lo guarda al comprobarlo); sin ComfyUI, la
+  // validación guardada con cada versión es parcial (solo estructura).
+  let motorRef: { esquema(): Record<string, unknown> | undefined } | null = null;
+  const workflows = crearBiblioteca({ workflows: almacenes.workflows as never, versiones: almacenes.versiones as never, archivos: crearDirectorioArchivos(join(datos, "workflows")), esquema: () => motorRef?.esquema() as never });
+  const dirAdjuntos = join(datos, "adjuntos");
+  const conversaciones = createConversations({
+    store: almacenes.chats as unknown as Parameters<typeof createConversations>[0]["store"],
+    files: {
+      async write(rel, data) { const r = join(dirAdjuntos, rel); await mkdir(resolve(r, ".."), { recursive: true }); await writeFile(r, data); },
+      async removeDir(rel) { await rm(join(dirAdjuntos, rel), { recursive: true, force: true }); },
+    },
+  });
+  const motor = crearMotor({ ajustes, ...(opciones.motor ?? {}) });
+  motorRef = motor;
+  /** Plantilla para un ejecutor (política en ejecutores/plantillas.ts: compartidas, o propias de administración). */
+  const buscarPlantilla = crearBuscarPlantilla(workflows as never, async (id) => (await sesiones.obtener(id))?.rol === "admin");
+  const subidas = crearSubidas({ almacen: almacenes.subidas, dir: join(datos, "subidas") });
+  const guardian = opciones.recursos === false ? null : (opciones.recursos ?? crearGuardianRecursos({ dirTemporal: datos, dirSalida: join(datos, "salidas") }));
+  const trabajos = crearTrabajos({
+    almacen: almacenes.trabajos,
+    ...(guardian ? { recursos: guardian } : {}),
+    dirSalidas: join(datos, "salidas"),
+    ejecutores: opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {},
+    // Al completarse, el resultado aparece en «Mis generaciones» (privado del dueño).
+    alCompletar: async (t) => {
+      const el = await compartir.crear({ id: t.ownerId, role: (await sesiones.obtener(t.ownerId))?.rol ?? "guest" }, {
+        tipo: "generacion", nombre: t.titulo, etiquetas: [t.tipo], contenido: { trabajoId: t.id, tipo: t.tipo, salidas: t.salidas, parametros: t.parametros },
+      });
+      return el.id;
+    },
+  });
+
+  /**
+   * Baja completa de un usuario (solo administración): biblioteca compartida (borrar|reasignar lo privado), y además sus
+   * trabajos y salidas, sus archivos subidos y sus conversaciones. «reasignar» pasa trabajos y subidas al admin que ejecuta
+   * (moviendo sus carpetas); las conversaciones son personales y siempre se borran. Por último, la cuenta y sus sesiones.
+   */
+  async function eliminarUsuario(admin: Usuario, id: string, privados: "borrar" | "reasignar") {
+    if (admin.rol !== "admin") throw Object.assign(new Error("Solo la administración puede eliminar usuarios."), { codigo: "prohibido" });
+    if (admin.id === id) throw Object.assign(new Error("No puedes eliminar tu propia cuenta."), { codigo: "invalido" });
+    if (!(await sesiones.obtener(id))) throw Object.assign(new Error("Usuario no encontrado."), { codigo: "no_encontrado" });
+    const informe = await compartir.eliminarUsuario(actores(admin).compartir, id, { privados });
+    const suyos = (await almacenes.trabajos.list()).filter((t) => t.ownerId === id);
+    for (const t of suyos) if (t.estado === "en-cola" || t.estado === "ejecutando") await trabajos.cancelar({ id, rol: "guest" }, t.id).catch(() => {});
+    if (privados === "borrar") {
+      for (const t of suyos) await almacenes.trabajos.remove(t.id);
+      await rm(join(datos, "salidas", id), { recursive: true, force: true });
+      for (const f of await almacenes.subidas.list()) if (f.ownerId === id) await almacenes.subidas.remove(f.id);
+      await rm(join(datos, "subidas", id), { recursive: true, force: true });
+    } else {
+      for (const [sub, tabla] of [["salidas", almacenes.trabajos], ["subidas", almacenes.subidas]] as const) {
+        const de = join(datos, sub, id), a = join(datos, sub, admin.id);
+        await mkdir(a, { recursive: true });
+        for (const f of await (tabla as Almacen<{ id: string; ownerId: string }>).list()) {
+          if (f.ownerId !== id) continue;
+          // Salidas: una carpeta por trabajo; subidas: un archivo por id (con extensión).
+          const nombre = sub === "salidas" ? f.id : `${f.id}.${(f as unknown as { ext: string }).ext}`;
+          await rename(join(de, nombre), join(a, nombre)).catch(() => {});
+          await (tabla as Almacen<{ id: string; ownerId: string }>).update(f.id, { ownerId: admin.id });
+        }
+        await rm(de, { recursive: true, force: true });
+      }
+    }
+    let chats = 0;
+    for (const c of await almacenes.chats.list()) if (c.ownerId === id) { await conversaciones.remove(actores(admin).chat, c.id).catch(() => {}); chats++; }
+    await sesiones.eliminarUsuario(id);
+    return { ...informe, trabajos: suyos.length, chats };
+  }
+
+  let ultimoArranque: { en: string; informe: InformeArranque } | null = null;
+  /** Recuperación al arrancar. Idempotente: se puede llamar tras cada reinicio. */
+  async function arrancar(): Promise<InformeArranque> {
+    const temporales = (await limpiarTemporales(dirTablas)) + (await limpiarTemporales(join(datos, "workflows")));
+    const informe: InformeArranque = {
+      temporales,
+      workflows: await workflows.recuperar(),
+      compartir: await compartir.recuperar(),
+      trabajos: await trabajos.recuperar(),
+      chats: await conversaciones.recoverInterrupted(),
+    };
+    await sesiones.purgarCaducadas();
+    void trabajos.iniciar();
+    ultimoArranque = { en: new Date().toISOString(), informe };
+    return informe;
+  }
+
+  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos, subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, ultimoArranque: () => ultimoArranque };
+}
+export type { Almacen, Usuario };

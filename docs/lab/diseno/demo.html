@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Nexusjutsu · nuevo diseño (demo de laboratorio)</title><style>body{margin:0;background:#05070f}/* Nuevo diseño de Nexusjutsu (laboratorio, aislado). Prefijo nx- para no chocar con app/globals.css.
+   Usa sus tokens; cada var() lleva un valor de reserva para que la demo funcione sin globals.css. */
+.nx-raiz {
+  --nx-bg: var(--bg, #05070f);
+  --nx-s1: var(--surface-1, #0c1020);
+  --nx-s2: var(--surface-2, #11162b);
+  --nx-s3: var(--surface-3, #181f3a);
+  --nx-linea: var(--line-2, rgb(148 163 255 / 0.16));
+  --nx-texto: var(--text, #f4f6ff);
+  --nx-texto-2: var(--text-2, #b9c0dc);
+  --nx-texto-3: var(--text-3, #8d95b5);
+  --nx-azul: var(--blue-2, #4c8dff);
+  --nx-violeta: var(--violet-2, #a56dff);
+  --nx-marca: var(--brand, linear-gradient(120deg, #1e5bff 0%, #4f46e5 52%, #8b3dff 100%));
+  --nx-ok: var(--ok, #3ddc97);
+  --nx-aviso: var(--warn, #ffb547);
+  --nx-aviso-bg: var(--warn-bg, rgb(255 181 71 / 0.12));
+  --nx-peligro: var(--danger, #ff6b85);
+  --nx-peligro-bg: var(--danger-bg, rgb(255 92 122 / 0.12));
+  --nx-r: var(--r-md, 14px);
+  --nx-r-sm: var(--r-sm, 10px);
+  --nx-t: var(--t-fast, 140ms);
+  color: var(--nx-texto);
+  background: var(--nx-bg);
+  font: 15px/1.5 "Segoe UI", system-ui, sans-serif;
+}
+.nx-raiz *, .nx-raiz *::before, .nx-raiz *::after { box-sizing: border-box; }
+.nx-visualmente-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.nx-raiz :focus-visible { outline: 2px solid var(--nx-azul); outline-offset: 2px; border-radius: 6px; }
+.nx-etiqueta { font-size: 13px; font-weight: 600; color: var(--nx-texto-2); letter-spacing: 0.02em; padding: 0; margin-bottom: 8px; }
+.nx-vacio { color: var(--nx-texto-3); font-size: 14px; margin: 0; }
+.nx-insignia { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--nx-s3); color: var(--nx-texto-2); white-space: nowrap; }
+.nx-insignia--pendiente { background: var(--nx-aviso-bg); color: var(--nx-aviso); }
+.nx-insignia--aviso { background: var(--nx-aviso-bg); color: var(--nx-aviso); margin-left: 8px; }
+.nx-aviso { margin: 8px 0 0; padding: 8px 10px; border-radius: var(--nx-r-sm); background: var(--nx-aviso-bg); color: var(--nx-aviso); font-size: 13.5px; }
+.nx-errores, .nx-avisos { margin: 8px 0 0; padding: 8px 10px 8px 28px; border-radius: var(--nx-r-sm); font-size: 13.5px; }
+.nx-errores { background: var(--nx-peligro-bg); color: var(--nx-peligro); }
+.nx-avisos { background: var(--nx-aviso-bg); color: var(--nx-aviso); }
+.nx-boton { appearance: none; border: 1px solid var(--nx-linea); background: var(--nx-s2); color: var(--nx-texto); border-radius: var(--nx-r-sm); min-height: 44px; padding: 0 16px; font: inherit; font-weight: 600; cursor: pointer; transition: transform var(--nx-t), background var(--nx-t); }
+.nx-boton:hover:not(:disabled) { background: var(--nx-s3); }
+.nx-boton:disabled { opacity: 0.55; cursor: not-allowed; }
+.nx-boton--primario { border: 0; background: var(--nx-marca); color: #fff; box-shadow: 0 10px 40px -12px rgb(67 87 255 / 0.65); }
+.nx-boton--icono { min-height: 32px; min-width: 32px; padding: 0; font-size: 18px; line-height: 1; }
+
+/* Menú */
+.nx-menu { width: 268px; max-width: 100%; padding: 20px 14px; background: var(--nx-s1); border-right: 1px solid var(--nx-linea); display: flex; flex-direction: column; gap: 18px; }
+.nx-marca { display: flex; align-items: center; gap: 10px; padding: 0 8px; font-weight: 700; font-size: 18px; }
+.nx-marca__logo { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; background: var(--nx-marca); color: #fff; }
+.nx-menu__titulo { margin: 0 0 6px; padding: 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--nx-texto-3); }
+.nx-menu__lista, .nx-menu__hijos { list-style: none; margin: 0; padding: 0; }
+.nx-menu__hijos { padding-left: 18px; border-left: 1px solid var(--nx-linea); margin-left: 16px; }
+.nx-menu__enlace { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border-radius: var(--nx-r-sm); color: var(--nx-texto-2); text-decoration: none; }
+a.nx-menu__enlace:hover { background: var(--nx-s2); color: var(--nx-texto); }
+.nx-menu__item.is-activa > .nx-menu__enlace { background: var(--nx-s3); color: var(--nx-texto); box-shadow: inset 3px 0 0 var(--nx-azul); }
+.nx-menu__item.is-pendiente > .nx-menu__enlace { color: var(--nx-texto-3); cursor: not-allowed; }
+.nx-menu__punto { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.7; flex: none; }
+.nx-menu__texto { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; }
+.nx-menu__motivo { margin: 0 10px 6px 26px; font-size: 12.5px; color: var(--nx-texto-3); }
+.nx-menu.is-plegado { width: 80px; }
+.nx-menu.is-plegado .nx-menu__texto, .nx-menu.is-plegado .nx-menu__titulo, .nx-menu.is-plegado .nx-insignia, .nx-menu.is-plegado .nx-menu__motivo, .nx-menu.is-plegado .nx-marca__nombre { display: none; }
+
+/* Selector */
+.nx-selector { border: 0; margin: 0; padding: 0; min-width: 0; }
+.nx-selector__opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; }
+.nx-selector__opcion { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; min-height: 44px; border-radius: var(--nx-r-sm); border: 1px solid var(--nx-linea); background: var(--nx-s2); cursor: pointer; transition: border-color var(--nx-t), background var(--nx-t); }
+.nx-selector__opcion input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: inherit; }
+.nx-selector__opcion:has(input:focus-visible) { outline: 2px solid var(--nx-azul); outline-offset: 2px; }
+.nx-selector__opcion.is-elegida { border-color: var(--nx-azul); background: rgb(76 141 255 / 0.14); }
+.nx-selector__opcion.is-desactivada { opacity: 0.5; cursor: not-allowed; }
+.nx-selector__texto { font-weight: 600; }
+.nx-selector__detalle { font-size: 12.5px; color: var(--nx-texto-3); }
+
+/* Referencias */
+.nx-refs { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.nx-ref { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 999px; background: var(--nx-s2); border: 1px solid var(--nx-linea); max-width: 100%; }
+.nx-ref__num { font-weight: 700; color: var(--nx-azul); }
+.nx-ref__mini { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; flex: none; }
+.nx-ref__mini--vacia { background: var(--nx-s3); }
+.nx-ref__datos { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.nx-ref__nombre { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nx-ref__papel { font-size: 12px; color: var(--nx-texto-3); }
+
+/* Regiones */
+.nx-regiones { display: grid; gap: 12px; }
+.nx-linea { position: relative; height: 40px; border-radius: var(--nx-r-sm); background: var(--nx-s2); border: 1px solid var(--nx-linea); overflow: hidden; }
+.nx-linea__tramo { position: absolute; height: 25%; border-radius: 4px; opacity: 0.85; }
+.nx-regiones__lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.nx-region { padding: 10px 12px; border-radius: var(--nx-r-sm); background: var(--nx-s1); border: 1px solid; border-left-width: 4px; }
+.nx-region.is-seleccionada { background: var(--nx-s2); }
+.nx-region__cabecera { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13px; color: var(--nx-texto-2); }
+.nx-region__num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; color: #05070f; font-weight: 700; }
+.nx-region__tipo { font-weight: 600; color: var(--nx-texto); text-transform: capitalize; }
+.nx-region__prompt { margin: 6px 0 0; overflow-wrap: anywhere; }
+.nx-region__negativo { margin: 4px 0 0; font-size: 13px; color: var(--nx-texto-3); }
+
+/* Progreso */
+.nx-progreso { display: grid; gap: 6px; }
+.nx-progreso__fila { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
+.nx-progreso__eta { color: var(--nx-texto-2); font-variant-numeric: tabular-nums; }
+.nx-progreso__barra { height: 8px; border-radius: 999px; background: var(--nx-s3); overflow: hidden; }
+.nx-progreso__relleno { display: block; height: 100%; background: var(--nx-marca); transition: width var(--nx-t); }
+.nx-progreso__barra.is-indeterminada .nx-progreso__relleno { width: 30%; animation: nx-ir 1.4s ease-in-out infinite; }
+.nx-progreso__etapa { margin: 0; font-size: 13px; color: var(--nx-texto-3); }
+@keyframes nx-ir { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .nx-progreso__barra.is-indeterminada .nx-progreso__relleno { animation: none; width: 100%; opacity: 0.35; } .nx-raiz * { transition: none !important; } }
+
+/* Asistente */
+.nx-mensaje { max-width: 72ch; padding: 12px 14px; border-radius: var(--nx-r); background: var(--nx-s2); }
+.nx-mensaje--user { margin-left: auto; background: rgb(76 141 255 / 0.16); }
+.nx-mensaje__texto { white-space: pre-wrap; overflow-wrap: anywhere; }
+.nx-mensaje.is-generando .nx-mensaje__texto::after { content: "▍"; animation: nx-cursor 1s steps(2) infinite; color: var(--nx-azul); }
+@keyframes nx-cursor { 50% { opacity: 0; } }
+.nx-consultas { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; padding: 0; }
+.nx-consulta { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--nx-s3); color: var(--nx-texto-2); }
+.nx-consulta.is-fallo { background: var(--nx-peligro-bg); color: var(--nx-peligro); }
+.nx-borrador { border-radius: var(--nx-r); padding: 14px; background: var(--nx-s1); border: 1px solid var(--nx-azul); display: grid; gap: 8px; max-width: 72ch; }
+.nx-borrador.is-invalido { border-color: var(--nx-peligro); }
+.nx-borrador__cabecera { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--nx-texto-2); }
+.nx-borrador__prompt { margin: 0; overflow-wrap: anywhere; }
+.nx-borrador__pie { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.nx-borrador__coste { font-size: 13px; color: var(--nx-texto-2); }
+
+/* Plan */
+.nx-plan { border-radius: var(--nx-r); padding: 14px; background: var(--nx-s1); border: 1px solid var(--nx-linea); }
+.nx-plan.is-bloqueado { border-color: var(--nx-peligro); }
+.nx-plan__datos { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; }
+.nx-plan__datos dt { color: var(--nx-texto-3); font-size: 13px; }
+.nx-plan__datos dd { margin: 0; overflow-wrap: anywhere; }
+.nx-plan__registro { margin-top: 10px; font-size: 13.5px; color: var(--nx-texto-2); }
+.nx-plan__registro summary { cursor: pointer; min-height: 32px; display: flex; align-items: center; color: var(--nx-texto); }
+
+/* Demo */
+.nx-demo { display: grid; grid-template-columns: auto 1fr; min-height: 100vh; }
+.nx-demo__principal { padding: clamp(16px, 3vw, 40px); display: grid; gap: 24px; align-content: start; min-width: 0; }
+.nx-demo__tarjeta { background: var(--nx-s1); border: 1px solid var(--nx-linea); border-radius: var(--nx-r); padding: 16px; display: grid; gap: 14px; min-width: 0; }
+.nx-demo__turno { display: grid; gap: 10px; }
+.nx-demo__tarjeta > h2 { margin: 0; font-size: 17px; }
+@media (max-width: 760px) {
+  .nx-demo { grid-template-columns: 1fr; }
+  .nx-menu { width: 100%; border-right: 0; border-bottom: 1px solid var(--nx-linea); }
+}
+</style></head><body><div class="nx-raiz nx-demo"><nav class="nx-menu" aria-label="Navegación principal"><div class="nx-marca"><span class="nx-marca__logo" aria-hidden="true">N</span><span class="nx-marca__nombre">Nexusjutsu</span></div><section class="nx-menu__seccion" aria-labelledby="nx-sec-creacion"><h2 id="nx-sec-creacion" class="nx-menu__titulo">Creación</h2><ul class="nx-menu__lista"><li class="nx-menu__item"><a class="nx-menu__enlace" href="/"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Inicio</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/creacion-prompts"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Creación de prompts</span></a></li><li class="nx-menu__item is-activa"><a class="nx-menu__enlace" href="/crear-imagen" aria-current="page"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Crear imagen</span></a></li><li class="nx-menu__item is-pendiente"><span class="nx-menu__enlace" aria-disabled="true" title="Falta un modelo de vídeo instalado." tabindex="0"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Crear video</span><span class="nx-insignia nx-insignia--pendiente">Pendiente</span></span><p class="nx-menu__motivo">Falta un modelo de vídeo instalado.</p></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/editar-imagen"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Editar imagen</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/editar-video"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Editar video</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/genjutsu-control"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">GENJUTSU CONTROL</span></a><ul class="nx-menu__hijos"><li class="nx-menu__item"><a class="nx-menu__enlace" href="/genjutsu-control/video-referencia"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Crear video con referencia</span></a></li><li class="nx-menu__item is-pendiente"><span class="nx-menu__enlace" aria-disabled="true" title="Pendiente de implementar o de verificar." tabindex="0"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Intercambio de movimiento</span><span class="nx-insignia nx-insignia--pendiente">Pendiente</span></span><p class="nx-menu__motivo">Pendiente de implementar o de verificar.</p></li></ul></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/motion-graphics"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Motion Graphics</span></a><ul class="nx-menu__hijos"><li class="nx-menu__item"><a class="nx-menu__enlace" href="/motion-graphics/historias"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Historias animadas</span></a></li><li class="nx-menu__item is-pendiente"><span class="nx-menu__enlace" aria-disabled="true" title="Pendiente de implementar o de verificar." tabindex="0"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Publicidad animada</span><span class="nx-insignia nx-insignia--pendiente">Pendiente</span></span><p class="nx-menu__motivo">Pendiente de implementar o de verificar.</p></li><li class="nx-menu__item is-pendiente"><span class="nx-menu__enlace" aria-disabled="true" title="Pendiente de implementar o de verificar." tabindex="0"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Animación creativa</span><span class="nx-insignia nx-insignia--pendiente">Pendiente</span></span><p class="nx-menu__motivo">Pendiente de implementar o de verificar.</p></li></ul></li></ul></section><section class="nx-menu__seccion" aria-labelledby="nx-sec-biblioteca"><h2 id="nx-sec-biblioteca" class="nx-menu__titulo">Biblioteca</h2><ul class="nx-menu__lista"><li class="nx-menu__item"><a class="nx-menu__enlace" href="/biblioteca"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Mis generaciones</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/personajes"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Mis personajes</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/proyectos"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Mis proyectos</span></a></li></ul></section><section class="nx-menu__seccion" aria-labelledby="nx-sec-sistema"><h2 id="nx-sec-sistema" class="nx-menu__titulo">Sistema</h2><ul class="nx-menu__lista"><li class="nx-menu__item"><a class="nx-menu__enlace" href="/modelos"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Modelos y LoRA</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/workflows"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Biblioteca de workflows</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/cola"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Cola de generación</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/recursos"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Recursos de procesamiento</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/usuarios"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Usuarios</span></a></li><li class="nx-menu__item"><a class="nx-menu__enlace" href="/configuracion"><span class="nx-menu__punto" aria-hidden="true"></span><span class="nx-menu__texto">Configuración</span></a></li></ul></section></nav><main class="nx-demo__principal" id="principal"><h1 style="margin:0;font-size:clamp(26px, 3vw, 36px)">Crear imagen</h1><section class="nx-demo__tarjeta"><h2>Estilo y calidad</h2><fieldset class="nx-selector"><legend class="nx-etiqueta">Estilo</legend><div class="nx-selector__opciones" role="radiogroup" aria-label="Estilo"><label for="nx-estilo-auto" class="nx-selector__opcion"><input id="nx-estilo-auto" type="radio" readOnly="" name="estilo" value="Auto"/><span class="nx-selector__texto">Auto</span></label><label for="nx-estilo-live-action" class="nx-selector__opcion is-elegida"><input id="nx-estilo-live-action" type="radio" readOnly="" name="estilo" checked="" value="Live Action"/><span class="nx-selector__texto">Live Action</span></label><label for="nx-estilo-anime-2-5d" class="nx-selector__opcion"><input id="nx-estilo-anime-2-5d" type="radio" readOnly="" name="estilo" value="Anime 2.5D"/><span class="nx-selector__texto">Anime 2.5D</span></label><label for="nx-estilo-animaci-n-3d" class="nx-selector__opcion"><input id="nx-estilo-animaci-n-3d" type="radio" readOnly="" name="estilo" value="Animación 3D"/><span class="nx-selector__texto">Animación 3D</span></label></div></fieldset><fieldset class="nx-selector"><legend class="nx-etiqueta">Calidad</legend><div class="nx-selector__opciones" role="radiogroup" aria-label="Calidad"><label for="nx-calidad-normal" class="nx-selector__opcion"><input id="nx-calidad-normal" type="radio" readOnly="" name="calidad" value="Normal"/><span class="nx-selector__texto">Normal</span><span class="nx-selector__detalle">Rápida</span></label><label for="nx-calidad-medio" class="nx-selector__opcion is-elegida"><input id="nx-calidad-medio" type="radio" readOnly="" name="calidad" checked="" value="Medio"/><span class="nx-selector__texto">Medio</span><span class="nx-selector__detalle">Equilibrada</span></label><label for="nx-calidad-ultra" class="nx-selector__opcion is-desactivada" title="Tu GPU tiene 16 GB"><input id="nx-calidad-ultra" type="radio" disabled="" readOnly="" name="calidad" value="Ultra"/><span class="nx-selector__texto">Ultra</span><span class="nx-selector__detalle">Necesita 20 GB</span><span class="nx-visualmente-oculto"> (no disponible: Tu GPU tiene 16 GB)</span></label></div></fieldset></section><section class="nx-demo__tarjeta"><h2>Referencias</h2><ol class="nx-refs" aria-label="Referencias"><li class="nx-ref"><span class="nx-ref__num">@1</span><span class="nx-ref__mini nx-ref__mini--vacia" aria-hidden="true"></span><span class="nx-ref__datos"><span class="nx-ref__nombre">Lucía</span><span class="nx-ref__papel">persona principal</span></span></li><li class="nx-ref"><span class="nx-ref__num">@2</span><span class="nx-ref__mini nx-ref__mini--vacia" aria-hidden="true"></span><span class="nx-ref__datos"><span class="nx-ref__nombre">atardecer.jpg</span><span class="nx-ref__papel">estilo de luz</span></span></li></ol><p class="nx-vacio">Sin referencias. Añade imágenes o personajes y menciónalos en el prompt como @1, @2…</p></section><section class="nx-demo__tarjeta"><h2>Plan de generación</h2><section class="nx-plan" aria-label="Plan de generación"><dl class="nx-plan__datos"><dt>Modelo</dt><dd>RealVis XL 5</dd><dt>LoRA</dt><dd>Piel natural (0.8)</dd><dt>Workflow</dt><dd>Nuevo (se construye y valida)</dd></dl><details class="nx-plan__registro"><summary>Por qué se eligió esto</summary><ol><li>Modelo Flux Dev (22 GB) descartado: necesita 22000 MB y solo hay 14500 MB de VRAM y el perfil no permite descarga parcial.</li><li>Modelo RealVis XL 5: elegido (1 de 1 capacidades pedidas, 0 pruebas bien valoradas; cabe en VRAM (6800 de 14500 MB)).</li><li>Se usó Piel natural porque aporta piel-realista (peso 0.8 por defecto (sin evidencia suficiente: 0/3)); está instalado, activo y es compatible.</li><li>Workflow: No hay ningún workflow privado probado o similar ni externo validado para este objetivo. Se construye un grafo nuevo y se valida antes de usarlo.</li></ol></details></section></section><section class="nx-demo__tarjeta"><h2>Progreso</h2><div class="nx-progreso"><div class="nx-progreso__fila"><span class="nx-progreso__etiqueta">Etapa base</span><span class="nx-progreso__eta">≈ 2 min</span></div><div class="nx-progreso__barra" role="progressbar" aria-label="Etapa base" aria-valuemin="0" aria-valuemax="100" aria-valuenow="42" aria-valuetext="42 %"><span class="nx-progreso__relleno" style="width:42%"></span></div><p class="nx-progreso__etapa">Etapa 1 de 3 · RealVis XL 5</p></div><div class="nx-progreso"><div class="nx-progreso__fila"><span class="nx-progreso__etiqueta">Ampliación</span><span class="nx-progreso__eta">Calculando…</span></div><div class="nx-progreso__barra is-indeterminada" role="progressbar" aria-label="Ampliación" aria-valuemin="0" aria-valuemax="100" aria-valuetext="Calculando"><span class="nx-progreso__relleno"></span></div></div></section><section class="nx-demo__tarjeta"><h2>Creación de prompts</h2><div class="nx-demo__turno"><article class="nx-mensaje nx-mensaje--user is-completo"><p class="nx-visualmente-oculto">Tú dijiste:</p><div class="nx-mensaje__texto">Quiero un retrato de @1 en la playa al atardecer</div></article></div><div class="nx-demo__turno"><article class="nx-mensaje nx-mensaje--assistant is-completo"><p class="nx-visualmente-oculto">El asistente dijo:</p><ul class="nx-consultas" aria-label="Consultas internas"><li class="nx-consulta">Consultó consultarCatalogo</li></ul><div class="nx-mensaje__texto">Tienes RealVis XL 5 y el LoRA «Piel natural». Te propongo este borrador:</div></article><div><section class="nx-borrador" aria-label="Borrador propuesto por el asistente"><header class="nx-borrador__cabecera"><span class="nx-insignia">crear-imagen</span><span>Live Action · Medio · 1 ref.</span></header><p class="nx-borrador__prompt">@1 en la orilla al atardecer, luz dorada, piel natural, 85 mm</p><footer class="nx-borrador__pie"><span class="nx-borrador__coste">Coste estimado: 3 unidades (aproximado)</span><button type="button" class="nx-boton nx-boton--primario">Revisar y confirmar</button></footer></section></div><div><section class="nx-borrador is-invalido" aria-label="Borrador propuesto por el asistente"><header class="nx-borrador__cabecera"><span class="nx-insignia">crear-video</span><span>Auto · Ultra · 0 ref.</span></header><p class="nx-borrador__prompt">@2 baila</p><ul class="nx-errores" role="alert"><li>El destino «crear-video» no está disponible en este equipo.</li><li>El prompt menciona @2, que no existe.</li></ul><footer class="nx-borrador__pie"><button type="button" class="nx-boton nx-boton--primario" disabled="">Corrige el borrador</button></footer></section></div></div><div class="nx-demo__turno"><article class="nx-mensaje nx-mensaje--user is-completo"><p class="nx-visualmente-oculto">Tú dijiste:</p><div class="nx-mensaje__texto">¿Y en vídeo?</div></article></div><div class="nx-demo__turno"><article class="nx-mensaje nx-mensaje--assistant is-incompleto"><p class="nx-visualmente-oculto">El asistente dijo:</p><div class="nx-mensaje__texto">Para vídeo necesitarías</div><p class="nx-aviso" role="note">Respuesta interrumpida. Lo escrito se conservó.</p></article></div></section><section class="nx-demo__tarjeta"><h2>Editar vídeo · regiones</h2><div class="nx-regiones"><div class="nx-linea" role="img" aria-label="Línea de tiempo de 0:12 con 3 regiones"><span class="nx-linea__tramo" style="left:0%;width:50%;background:#4c8dff;top:0%"></span><span class="nx-linea__tramo" style="left:25%;width:75%;background:#a56dff;top:25%"></span><span class="nx-linea__tramo" style="left:66.66666666666666%;width:16.666666666666664%;background:#3ddc97;top:50%"></span></div><ol class="nx-regiones__lista"><li class="nx-region is-seleccionada" style="border-color:#4c8dff"><header class="nx-region__cabecera"><span class="nx-region__num" style="background:#4c8dff">1</span><span class="nx-region__tipo">persona</span><span class="nx-region__tiempo">0:00–0:06</span><span class="nx-region__fuerza">Fuerza 70 %</span></header><p class="nx-region__prompt">chaqueta de cuero roja</p><p class="nx-region__negativo">Evitar: logotipos</p></li><li class="nx-region" style="border-color:#a56dff"><header class="nx-region__cabecera"><span class="nx-region__num" style="background:#a56dff">2</span><span class="nx-region__tipo">fondo</span><span class="nx-region__tiempo">0:03–0:12</span><span class="nx-region__fuerza">Fuerza 50 %</span></header><p class="nx-region__prompt">atardecer con nubes violetas</p><p class="nx-aviso" role="note">Se solapa con la región 1 entre 0:03 y 0:06: gana la 1 (prioridad).</p></li><li class="nx-region" style="border-color:#3ddc97"><header class="nx-region__cabecera"><span class="nx-region__num" style="background:#3ddc97">3</span><span class="nx-region__tipo">objeto</span><span class="nx-region__tiempo">0:08–0:10</span><span class="nx-region__fuerza">Fuerza 40 %</span></header><p class="nx-region__prompt"><em>Sin prompt: esta región no se procesará</em></p></li></ol></div></section></main></div></body></html>

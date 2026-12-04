@@ -1,0 +1,15 @@
+/* «Crear video» y «Editar video»: lienzo del editor de regiones, listas y trabajos. Sin desbordamiento horizontal. */
+.nx-lienzo-caja { max-width: 100%; overflow: hidden; border: 1px solid var(--nx-borde, #2a3552); border-radius: 8px; background: #0b1020; }
+.nx-lienzo { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+.nx-lienzo:focus-visible { outline: 3px solid #7ae3ff; outline-offset: 2px; }
+.nx-herramientas { border: 0; padding: 0; margin: 0; display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+.nx-ref-check { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+.nx-ref-check img { object-fit: cover; border-radius: 4px; }
+.nx-lista-trabajos, .nx-lista-videos, .nx-acciones-regiones { list-style: none; padding: 0; margin: 0; display: grid; gap: 10px; }
+.nx-acciones-regiones { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); margin: 10px 0; }
+.nx-trabajo .nx-progreso__barra { height: 8px; background: #1b2540; border-radius: 4px; overflow: hidden; }
+.nx-trabajo .nx-progreso__relleno { display: block; height: 100%; background: #4c8dff; transition: width .3s; }
+.nx-salida { margin-top: 8px; overflow-wrap: anywhere; }
+.nx-salida video, #vid-reproductor { max-width: 100%; height: auto; }
+.nx-editor .nx-form { margin-top: 12px; }
+.nx-editor textarea, .nx-editor input, .nx-editor select, [data-vc] textarea { max-width: 100%; }

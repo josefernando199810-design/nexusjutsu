@@ -81,3 +81,10 @@ Distingue siempre: **verificado aquí** / **verificado en CI** / **simulado** / 
 
 ## Skills relacionadas
 `arquitectura-software`, `diseno-ui-ux`, `comfyui`, `ia-local`, `optimizacion-gpu`, `modelos-lora`, `pruebas-automatizadas`, `auditoria-seguridad`, `motion-graphics`, `windows-electron`, `documentacion-relevo`, `git-recuperacion`.
+
+## 7. Regla permanente de continuidad (del usuario, 2026-12-04)
+- Documentar y hacer commit **después de cada tarea**, no al final: `MAPA_PROYECTO.md`, `docs/lab/MAPA_TRABAJO_NUBE.md`, `docs/lab/RELEVO_NUBE.md`, `docs/lab/PLAN_MAESTRO_NUBE.md` y la documentación técnica del área. Detalle de qué registrar: `docs/lab/REGLAS_LAB.md` (reglas 11–15).
+- Nada aislado: lo que no pueda integrarse se anota en `docs/lab/arquitectura/CONEXIONES.md` (dónde está, cómo funciona, qué necesita, cómo se conectará).
+- Paquete/respaldo completo al cerrar cada bloque grande (`docs/lab/paquete/crear-respaldo-completo.sh`).
+- **Ojo con los worktrees de subagentes**: parten de `main`, no de la rama de trabajo. Indica en el encargo que lean la rama con `git show <rama>:<ruta>` y verifica tú en la rama tras copiar.
+- Nunca push a GitHub sin autorización explícita (el origin es público).

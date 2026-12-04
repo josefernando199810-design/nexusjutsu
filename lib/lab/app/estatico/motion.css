@@ -1,0 +1,20 @@
+/* Motion Graphics — estilos propios (se suman a nexus-app.css). Sin desbordamiento horizontal a 390 px. */
+.mg-form { max-width: 920px; }
+.mg-form textarea { min-height: 90px; resize: vertical; }
+.mg-casilla { display: flex !important; grid-template-columns: none; align-items: center; gap: 10px; font-weight: 500; }
+.mg-casilla input { width: auto; flex: none; }
+.mg-muestra { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 24px; border-radius: 6px; font-weight: 700; border: 1px solid rgb(255 255 255 / .25); vertical-align: middle; }
+tr.mg-elegida td { background: rgb(30 91 255 / .16); }
+tr.mg-elegida td:first-child { box-shadow: inset 3px 0 0 var(--nx-azul, #4f7bff); }
+.mg-plan { display: grid; grid-template-columns: minmax(0, 1fr) minmax(120px, 200px); gap: 16px; align-items: start; margin-bottom: 16px; }
+.mg-marco { position: relative; width: 100%; max-height: 260px; background: #0b0f1f; border: 1px solid var(--nx-linea); border-radius: 10px; }
+.mg-seguro { position: absolute; border: 2px dashed #7aa7ff; border-radius: 4px; display: grid; place-items: center; color: #cddbff; font-size: 12px; }
+.mg-trabajo { padding: 12px 0; border-bottom: 1px solid var(--nx-linea); }
+.mg-trabajo:last-child { border-bottom: 0; }
+.mg-trabajo header { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.mg-barra { height: 8px; border-radius: 99px; background: var(--nx-s2, #1a2140); overflow: hidden; margin: 8px 0; }
+.mg-barra > div { height: 100%; background: linear-gradient(90deg, #4f7bff, #8b3dff); transition: width .3s; }
+.mg-resultado { margin: 8px 0; max-width: 420px; }
+.mg-resultado video { width: 100%; max-height: 360px; }
+@media (max-width: 768px) { .mg-plan { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .mg-barra > div { transition: none; } }

@@ -1,0 +1,16 @@
+/* Creación de prompts: conversación, adjuntos y borradores. Sin desbordamiento horizontal. */
+.pr-mensajes { display: grid; gap: 12px; margin-bottom: 14px; min-width: 0; }
+.pr-msg { min-width: 0; display: grid; gap: 6px; }
+.pr-msg .nx-mensaje { max-width: min(72ch, 100%); }
+.pr-adjuntos { display: flex; flex-wrap: wrap; gap: 8px; }
+.pr-adjunto { display: grid; gap: 2px; max-width: 120px; overflow-wrap: anywhere; }
+.pr-adjunto img { max-width: 100%; height: auto; }
+.pr-borradores { display: grid; gap: 12px; margin-bottom: 14px; min-width: 0; }
+.pr-borrador { min-width: 0; display: grid; gap: 6px; }
+.pr-borrador .nx-borrador { max-width: 100%; }
+.pr-prompt { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pr-enviados { padding-left: 18px; overflow-wrap: anywhere; }
+#pr-form textarea { width: 100%; max-width: 100%; min-height: 96px; resize: vertical; font: inherit; }
+#pr-form[aria-busy="true"] textarea { opacity: .7; }
+.nx-tarjeta dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+.nx-tarjeta code { overflow-wrap: anywhere; }

@@ -1,0 +1,26 @@
+/* Bibliotecas (generaciones, personajes, proyectos, colecciones): sin desbordamiento horizontal de 390 a 1440 px. */
+.bib-elemento { min-width: 0; overflow-wrap: anywhere; }
+.bib-medio { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; }
+.bib-sin-medio { display: grid; place-items: center; aspect-ratio: 16 / 10; border-radius: 12px; border: 1px dashed var(--nx-linea, #2a3350); color: var(--nx-texto-2, #aab3cc); font-size: 14px; }
+.bib-nombre { font-size: 16px; margin: 8px 0 4px; }
+.bib-etiquetas { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+.bib-etiqueta { display: inline-block; padding: 2px 10px; border-radius: 999px; border: 1px solid var(--nx-linea, #2a3350); font-size: 12px; color: var(--nx-texto, #e8ecf8); text-decoration: none; overflow-wrap: anywhere; }
+a.bib-etiqueta:hover { background: var(--nx-s2, #1b2238); }
+.bib-barra { margin: 12px 0; }
+.bib-detalle { margin-top: 12px; }
+.bib-principal, .bib-lateral { min-width: 0; }
+.bib-lateral { display: grid; gap: 14px; }
+.bib-medios video, .bib-medios img { max-height: 70vh; margin-bottom: 10px; }
+.bib-galeria { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 160px), 1fr)); }
+.bib-ref { width: 100%; aspect-ratio: 1; object-fit: cover; }
+.bib-mini { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; vertical-align: middle; }
+.bib-grupo { border: 1px solid var(--nx-linea, #2a3350); border-radius: 10px; padding: 8px 12px; margin: 10px 0; min-width: 0; }
+.bib-casilla, .bib-conservar { display: flex; align-items: center; gap: 8px; padding: 4px 0; overflow-wrap: anywhere; }
+.bib-subida { display: grid; gap: 4px; margin: 8px 0; }
+.bib-pre { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 100%; overflow: auto; }
+.bib-datos dt { font-weight: 600; margin-top: 8px; }
+.bib-datos dd { margin: 0; overflow-wrap: anywhere; }
+.bib-nuevo summary { cursor: pointer; font-weight: 600; }
+.bib-oculto { position: absolute; left: -9999px; }
+.bib-oferta { border-color: #8b5cf6; }
+.bib-elemento a:focus-visible, .bib-nuevo summary:focus-visible, .bib-etiqueta:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }

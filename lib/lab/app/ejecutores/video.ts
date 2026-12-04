@@ -1,0 +1,475 @@
+// Aplicación de laboratorio — ejecutores de vídeo de la cola: "editar-video" (ffmpeg REAL: cortar, unir con fundido, velocidad,
+// color, igualar color, extraer/quitar audio, redimensionar y efectos por región SIN IA), y los de IA ("crear-video",
+// "editar-video-ia", "genjutsu") que dependen de ComfyUI + un modelo de vídeo registrado en la tabla «recursos».
+// Honestidad: los de IA devuelven un motivo en disponible() si falta ComfyUI o el modelo (la cola los deja «pendiente de
+// validación»); nunca se simula un resultado. El grafo de «crear-video» NO está probado contra un ComfyUI real.
+// "editar-video-ia" y "genjutsu" ejecutan un workflow ACTIVO de la Biblioteca como plantilla (plantillas.ts: marcadores
+//   {{video}}, {{prompt}}, {{mascara}}, {{ref1}}…); sin plantilla fallan con un mensaje que explica cómo añadirla.
+// Depende de: lib/lab/{video,continuidad,largos,edicion}. Todo con rutas generadas por el servidor (nunca del cliente).
+import { execFile } from "node:child_process";
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
+import type { ArchivoSalida, Ejecutor, TrabajoFila } from "../nucleo/trabajos.ts";
+import type { ContextoEjecutores } from "./index.ts";
+import { clienteComfy } from "./comfy.ts";
+import { informeCalidadVideo } from "./calidad.ts";
+import { rellenarPlantilla, sinPlantilla, type HerramientaPlantilla, type Valores } from "./plantillas.ts";
+import { masksAtTime } from "../../edicion/regiones.ts";
+import { union } from "../../edicion/mascaras.ts";
+import { buildUnionArgs, type PartePlan } from "../../continuidad/union.ts";
+import { planColorChain } from "../../continuidad/color.ts";
+import { planContinuidad } from "../../continuidad/plan.ts";
+import { QUALITY_LADDER, sizeForQuality } from "../../largos/calidades.ts";
+import { planLongVideo } from "../../largos/escenas.ts";
+import { extractFrameArgs, localPath, nodeExec, probeVideo, type ProbeInfo } from "../../video/ffmpeg.ts";
+import { validateRegions, type RegionSpec } from "../../edicion/regiones.ts";
+import { encodePNG, rasterShape, shapeAt } from "../../edicion/mascaras.ts";
+
+const BASE = ["-hide_banner", "-loglevel", "error", "-y"];
+const VIDEO_ENC = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-pix_fmt", "yuv420p"];
+const ID = /^[\w-]{1,64}$/;
+export const SIN_COMFY = "Necesita ComfyUI en marcha con un modelo de vídeo registrado en «Recursos» (pendiente de validación en el PC con GPU).";
+
+export type Efecto = "ia" | "difuminar" | "pixelar" | "color";
+export const EFECTOS: Efecto[] = ["ia", "difuminar", "pixelar", "color"];
+/** Región del editor: RegionSpec + el efecto con el que se aplica (IA o ffmpeg local). */
+export type RegionGuardada = RegionSpec & { efecto: Efecto; intensidad: number };
+
+// ---------- utilidades ----------
+const num = (v: unknown, nombre: string, min: number, max: number): number => {
+  if (typeof v !== "number" || !Number.isFinite(v) || v < min || v > max) throw new Error(`${nombre} debe ser un número entre ${min} y ${max}.`);
+  return v;
+};
+const id = (v: unknown, nombre = "El vídeo"): string => {
+  if (typeof v !== "string" || !ID.test(v)) throw new Error(`${nombre} no es válido.`);
+  return v;
+};
+const obj = (v: unknown): Record<string, unknown> => {
+  if (typeof v !== "object" || v === null || Array.isArray(v)) throw new Error("Los parámetros no son válidos.");
+  return v as Record<string, unknown>;
+};
+
+/** Ejecuta ffmpeg (sin shell) con cancelación. */
+export function correrFfmpeg(args: string[], senal?: AbortSignal): Promise<void> {
+  return new Promise((ok, mal) => {
+    execFile("ffmpeg", [...BASE, ...args], { maxBuffer: 64 * 1024 * 1024, signal: senal }, (e, _o, err) => {
+      if (!e) return ok();
+      if (senal?.aborted) return mal(new Error("cancelado"));
+      mal(new Error(`ffmpeg falló: ${String(err).trim().split("\n").slice(-2).join(" ").slice(0, 400) || "sin detalle"}`));
+    });
+  });
+}
+export async function sonda(ruta: string): Promise<ProbeInfo> {
+  try { return await probeVideo(nodeExec, ruta); } catch { throw new Error("No se pudo leer el vídeo (¿está dañado o no es un vídeo?)."); }
+}
+/** Fotograma JPEG del instante t (s) para el editor de regiones. */
+export async function fotogramaJpeg(ruta: string, t: number, dirTmp: string): Promise<Uint8Array> {
+  await mkdir(dirTmp, { recursive: true });
+  const salida = join(dirTmp, `fot-${process.pid}-${Date.now()}-${Math.floor(Math.random() * 1e6)}.jpg`);
+  await correrFfmpeg(["-ss", String(Math.max(0, t)), "-i", localPath(ruta), "-frames:v", "1", "-vf", "scale='min(960,iw)':-2", "-q:v", "3", localPath(salida)]);
+  const datos = new Uint8Array(await readFile(salida));
+  await import("node:fs/promises").then((f) => f.rm(salida, { force: true }));
+  return datos;
+}
+async function resumenSalida(dir: string, nombre: string, mime: string): Promise<ArchivoSalida> {
+  return { nombre, mime, bytes: (await stat(join(dir, nombre))).size };
+}
+
+// ---------- recursos (tabla «recursos» que escribe la pantalla de modelos) ----------
+type FilaRecurso = { name?: string; kind?: string; inventory?: string; usage?: string; physicalPath?: string | null; architecture?: string | null; memory?: { estimatedMB?: number | null; measuredMB?: number | null } };
+export async function leerRecursos(datos: string): Promise<FilaRecurso[]> {
+  try { const a = JSON.parse(await readFile(join(datos, "tablas", "recursos.json"), "utf8")); return Array.isArray(a) ? a : []; } catch { return []; }
+}
+const usable = (r: FilaRecurso) => (r.inventory === "instalado" || r.inventory === "verificado") && r.usage !== "desactivado" && r.usage !== "incompatible";
+const nombreArchivo = (r: FilaRecurso) => (r.physicalPath ? basename(String(r.physicalPath).replace(/\\/g, "/")) : String(r.name ?? ""));
+export async function recursosDeVideo(datos: string) {
+  const todos = (await leerRecursos(datos)).filter(usable);
+  const de = (k: string) => todos.find((r) => r.kind === k);
+  return { modelo: de("diffusion-video"), codificador: de("text-encoder"), vae: de("vae") };
+}
+/** null si hay ComfyUI y un modelo de vídeo instalado; si no, el motivo. */
+export async function motivoSinIA(c: ContextoEjecutores): Promise<string | null> {
+  const e = await c.motor().estado();
+  if (!e.comfy.ok) return `${SIN_COMFY} (${e.comfy.motivo})`;
+  const r = await recursosDeVideo(c.datos);
+  if (!r.modelo) return `No hay ningún modelo de vídeo instalado en «Recursos». ${SIN_COMFY}`;
+  if (!r.codificador || !r.vae) return "Faltan el codificador de texto o el VAE del modelo de vídeo en «Recursos» (pendiente de validación en el PC).";
+  return null;
+}
+async function motivoSinFfmpeg(c: ContextoEjecutores): Promise<string | null> {
+  const e = await c.motor().estado();
+  return e.ffmpeg.ok ? null : e.ffmpeg.motivo;
+}
+
+// ---------- editar-video (ffmpeg real) ----------
+export type OpEditar = "cortar" | "unir" | "igualar-color" | "velocidad" | "color" | "extraer-audio" | "quitar-audio" | "redimensionar" | "region-sin-ia";
+export const OPS_EDITAR: OpEditar[] = ["cortar", "unir", "igualar-color", "velocidad", "color", "extraer-audio", "quitar-audio", "redimensionar", "region-sin-ia"];
+export type ParamsEditar = { op: OpEditar; entradas: string[]; [k: string]: unknown };
+
+export function validarRegionesGuardadas(v: unknown): RegionGuardada[] {
+  if (!Array.isArray(v) || v.length > 8) throw new Error("Las regiones deben ser una lista de como máximo 8.");
+  return v.map((x) => {
+    const o = obj(x) as Record<string, unknown>;
+    if (!EFECTOS.includes(o.efecto as Efecto)) throw new Error("Efecto de región no válido.");
+    return { ...(o as unknown as RegionSpec), efecto: o.efecto as Efecto, intensidad: num(o.intensidad ?? 0.5, "La intensidad", 0, 1) };
+  });
+}
+
+export function validarEditar(raw: unknown): ParamsEditar {
+  const p = obj(raw);
+  const op = p.op as OpEditar;
+  if (!OPS_EDITAR.includes(op)) throw new Error("Operación de edición no válida.");
+  const lista = Array.isArray(p.entradas) ? p.entradas : p.entrada !== undefined ? [p.entrada] : [];
+  const entradas = lista.map((x) => id(x));
+  const varias = op === "unir" || op === "igualar-color";
+  if (varias ? entradas.length < 2 || entradas.length > 8 : entradas.length !== 1) throw new Error(varias ? "Elige entre 2 y 8 vídeos." : "Elige un vídeo.");
+  const r: ParamsEditar = { op, entradas };
+  switch (op) {
+    case "cortar": r.inicio = num(p.inicio, "El inicio", 0, 86400); r.fin = num(p.fin, "El final", 0, 86400); if ((r.fin as number) <= (r.inicio as number)) throw new Error("El final debe ser posterior al inicio."); break;
+    case "unir": case "igualar-color": r.fundido = Math.round(num(p.fundido ?? 0, "El fundido", 0, 60)); break;
+    case "velocidad": r.factor = num(p.factor, "El factor de velocidad", 0.25, 4); break;
+    case "color": r.brillo = num(p.brillo ?? 0, "El brillo", -1, 1); r.contraste = num(p.contraste ?? 1, "El contraste", 0, 3); r.saturacion = num(p.saturacion ?? 1, "La saturación", 0, 3); r.gamma = num(p.gamma ?? 1, "El gamma", 0.1, 4); break;
+    case "redimensionar": r.calidad = num(p.calidad, "La calidad", 360, 2160); if (!(QUALITY_LADDER as readonly number[]).includes(r.calidad as number)) throw new Error("Calidad no admitida."); break;
+    case "region-sin-ia": {
+      const regs = validarRegionesGuardadas(p.regiones);
+      if (!regs.length) throw new Error("No hay regiones que aplicar.");
+      if (regs.some((x) => x.efecto === "ia")) throw new Error("Esta operación solo aplica efectos sin IA.");
+      r.regiones = regs; break;
+    }
+    default: break;
+  }
+  return r;
+}
+
+const atempo = (f: number): string => {
+  const c: string[] = [];
+  while (f > 2) { c.push("atempo=2"); f /= 2; }
+  while (f < 0.5) { c.push("atempo=0.5"); f /= 0.5; }
+  c.push(`atempo=${f.toFixed(6)}`);
+  return c.join(",");
+};
+const audio = (i: ProbeInfo) => (i.hasAudio ? ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"] : ["-an"]);
+
+/** Filtro de efecto para una región (resolución W×H del vídeo). */
+export function filtroEfecto(e: Efecto, intensidad: number, w: number, h: number): string {
+  if (e === "difuminar") return `gblur=sigma=${(2 + intensidad * 38).toFixed(2)}`;
+  if (e === "pixelar") { const n = 4 + Math.round(intensidad * 60); return `scale=${Math.max(2, Math.floor(w / n))}:${Math.max(2, Math.floor(h / n))}:flags=area,scale=${w}:${h}:flags=neighbor`; }
+  if (e === "color") return `eq=saturation=${(1 - intensidad).toFixed(3)}:brightness=${(-0.3 * intensidad).toFixed(3)}`;
+  throw new Error("Efecto no aplicable sin IA.");
+}
+
+async function regionesSinIa(entrada: string, salida: string, regiones: RegionGuardada[], info: ProbeInfo, dir: string, senal: AbortSignal) {
+  const v = validateRegions(regiones, info.durationSec, { userId: "x", canUseReference: () => false });
+  if (v.errors.length) throw new Error(v.errors.join(" "));
+  const W = info.width, H = info.height;
+  const ordenadas = [...regiones].sort((a, b) => a.priority - b.priority || a.id - b.id);
+  const args: string[] = ["-i", localPath(entrada)];
+  const cadena: string[] = ["[0:v]format=yuv420p[v0]"];
+  let k = 0;
+  for (const r of ordenadas) {
+    if (r.keyframes.length > 1 && JSON.stringify(r.keyframes.map((x) => x.shape)) !== JSON.stringify(r.keyframes.map(() => r.keyframes[0].shape)))
+      throw new Error(`Región ${r.id}: el efecto sin IA usa una forma fija; deja un solo fotograma clave.`);
+    const mascara = join(dir, `mascara-${r.id}.png`);
+    await writeFile(mascara, encodePNG(rasterShape(W, H, shapeAt(r.keyframes, r.start))));
+    k++;
+    args.push("-loop", "1", "-framerate", String(info.fps), "-t", info.durationSec.toFixed(3), "-i", localPath(mascara));
+    const s = r.start.toFixed(3), e = r.end.toFixed(3);
+    cadena.push(
+      `[v${k - 1}]split[b${k}][o${k}]`,
+      `[o${k}]${filtroEfecto(r.efecto, r.intensidad, W, H)},format=yuv420p[e${k}]`,
+      `[${k}:v]format=gray[g${k}]`,
+      `[e${k}][g${k}]alphamerge[a${k}]`,
+      `[b${k}][a${k}]overlay=format=auto:enable='between(t,${s},${e})',format=yuv420p[v${k}]`,
+    );
+  }
+  const fin = W % 2 || H % 2 ? `;[v${k}]scale=trunc(iw/2)*2:trunc(ih/2)*2[fin]` : "";
+  args.push("-filter_complex", cadena.join(";") + fin, "-map", fin ? "[fin]" : `[v${k}]`, ...(info.hasAudio ? ["-map", "0:a:0", "-c:a", "aac", "-b:a", "160k"] : ["-an"]), "-t", info.durationSec.toFixed(3), ...VIDEO_ENC, localPath(salida));
+  await correrFfmpeg(args, senal);
+}
+
+/** Une varios vídeos (normalizados a la resolución/fps del primero), con fundido y, si se pide, igualando el color. */
+async function unirVideos(rutas: string[], dir: string, salida: string, fundido: number, igualar: boolean, senal: AbortSignal, progreso: (f: number | null, e?: string) => void) {
+  const primero = await sonda(rutas[0]);
+  const W = primero.width - (primero.width % 2), H = primero.height - (primero.height % 2);
+  const fps = Math.round(primero.fps * 1000) / 1000;
+  const norm: string[] = [];
+  const frames: number[] = [];
+  for (let i = 0; i < rutas.length; i++) {
+    progreso(0.1 + (0.5 * i) / rutas.length, `Preparando vídeo ${i + 1} de ${rutas.length}`);
+    const o = join(dir, `norm-${i}.mp4`);
+    await correrFfmpeg(["-i", localPath(rutas[i]), "-vf", `scale=${W}:${H}:force_original_aspect_ratio=decrease,pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${fps},format=yuv420p`, "-an", ...VIDEO_ENC, localPath(o)], senal);
+    norm.push(o);
+    frames.push((await sonda(o)).frames);
+  }
+  if (fundido > 0 && frames.some((n) => n <= fundido)) throw new Error(`El fundido (${fundido} fotogramas) debe ser menor que cada vídeo (el más corto tiene ${Math.min(...frames)}).`);
+  let registros: unknown = null;
+  let filtros: (string | null)[] = norm.map(() => null);
+  if (igualar) {
+    progreso(0.65, "Midiendo el color de cada vídeo");
+    const reg = await planColorChain(nodeExec, norm.map((f, i) => ({ id: `v${i + 1}`, file: f, frames: frames[i], overlapFrames: fundido, continuesScene: true })));
+    registros = reg;
+    filtros = reg.map((x) => x?.filtro ?? null);
+  }
+  const partes: PartePlan[] = norm.map((f, i) => ({ path: f, frames: frames[i], overlapFrames: i === 0 ? 0 : fundido, transicion: i > 0 && fundido > 0 ? "fundido" : "corte", colorFilter: filtros[i] }));
+  progreso(0.75, "Uniendo");
+  await correrFfmpeg(buildUnionArgs(partes, salida, fps).args.slice(BASE.length), senal);
+  return registros;
+}
+
+async function ejecutarEditar(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores): Promise<ArchivoSalida[]> {
+  const p = validarEditar(t.parametros);
+  const rutas = await Promise.all(p.entradas.map((x) => c.rutaSubida(t.ownerId, x)));
+  const entrada = rutas[0];
+  const mp4 = join(dir, "salida.mp4");
+  const salidas: ArchivoSalida[] = [];
+  progreso(0.05, "Leyendo el vídeo");
+  if (p.op === "unir" || p.op === "igualar-color") {
+    const reg = await unirVideos(rutas, dir, mp4, p.fundido as number, p.op === "igualar-color", senal, progreso);
+    salidas.push(await resumenSalida(dir, "salida.mp4", "video/mp4"));
+    if (reg) { await writeFile(join(dir, "informe-color.json"), JSON.stringify(reg, null, 1)); salidas.push(await resumenSalida(dir, "informe-color.json", "application/json")); }
+    return salidas;
+  }
+  const info = await sonda(entrada);
+  progreso(0.2, "Procesando con ffmpeg");
+  const ent = ["-i", localPath(entrada)];
+  switch (p.op) {
+    case "cortar": {
+      const ini = p.inicio as number, fin = p.fin as number;
+      if (ini >= info.durationSec) throw new Error(`El inicio (${ini} s) está fuera del vídeo (${info.durationSec.toFixed(2)} s).`);
+      await correrFfmpeg([...ent, "-ss", String(ini), "-t", String(Math.min(fin, info.durationSec) - ini), "-map", "0:v:0", ...audio(info), ...VIDEO_ENC, localPath(mp4)], senal); break;
+    }
+    case "velocidad": {
+      const f = p.factor as number;
+      await correrFfmpeg([...ent, "-map", "0:v:0", "-filter:v", `setpts=PTS/${f}`, ...(info.hasAudio ? ["-map", "0:a:0", "-filter:a", atempo(f), "-c:a", "aac"] : ["-an"]), ...VIDEO_ENC, localPath(mp4)], senal); break;
+    }
+    case "color":
+      await correrFfmpeg([...ent, "-map", "0:v:0", "-vf", `eq=brightness=${p.brillo}:contrast=${p.contraste}:saturation=${p.saturacion}:gamma=${p.gamma}`, ...audio(info), ...VIDEO_ENC, localPath(mp4)], senal); break;
+    case "redimensionar": {
+      const s = sizeForQuality(info, p.calidad as number);
+      await correrFfmpeg([...ent, "-map", "0:v:0", "-vf", `scale=${s.width}:${s.height}:flags=lanczos`, ...audio(info), ...VIDEO_ENC, localPath(mp4)], senal); break;
+    }
+    case "quitar-audio":
+      await correrFfmpeg([...ent, "-map", "0:v:0", "-an", ...VIDEO_ENC, localPath(mp4)], senal); break;
+    case "extraer-audio": {
+      if (!info.hasAudio) throw new Error("Este vídeo no tiene pista de audio.");
+      await correrFfmpeg([...ent, "-vn", "-map", "0:a:0", "-c:a", "aac", "-b:a", "192k", localPath(join(dir, "audio.m4a"))], senal);
+      return [await resumenSalida(dir, "audio.m4a", "audio/mp4")];
+    }
+    case "region-sin-ia":
+      await regionesSinIa(entrada, mp4, p.regiones as RegionGuardada[], info, dir, senal); break;
+    default: throw new Error("Operación no válida.");
+  }
+  return [await resumenSalida(dir, "salida.mp4", "video/mp4")];
+}
+
+// ---------- crear-video (IA) ----------
+export const ESTILOS = ["Auto", "Live Action", "Anime 2.5D", "Animación 3D"] as const;
+export const CALIDADES_CREAR = [360, 480, 720, 1080] as const;
+export type ParamsCrear = {
+  prompt: string; negativo: string; estilo: (typeof ESTILOS)[number]; calidad: number; duracion: number; fps: number;
+  escenas: string[]; referencias: string[]; memoria: "bajo" | "medio" | "alto"; semilla: number | null;
+};
+export function validarCrear(raw: unknown): ParamsCrear {
+  const p = obj(raw);
+  const texto = (v: unknown, n: string, max: number, oblig: boolean) => {
+    const s = typeof v === "string" ? v.trim() : "";
+    if (oblig && !s) throw new Error(`Escribe ${n}.`);
+    if (s.length > max) throw new Error(`${n[0].toUpperCase() + n.slice(1)} es demasiado largo (máx. ${max} caracteres).`);
+    return s;
+  };
+  const prompt = texto(p.prompt, "el prompt", 2000, true);
+  const estilo = (p.estilo ?? "Auto") as ParamsCrear["estilo"];
+  if (!ESTILOS.includes(estilo)) throw new Error("Estilo no válido.");
+  const calidad = num(p.calidad ?? 720, "La calidad", 360, 1080);
+  if (!(CALIDADES_CREAR as readonly number[]).includes(calidad)) throw new Error("Calidad no válida (360, 480, 720 o 1080).");
+  const duracion = num(p.duracion ?? 5, "La duración", 1, 300);
+  const fps = Math.round(num(p.fps ?? 24, "Los fotogramas por segundo", 8, 30));
+  const escenas = (Array.isArray(p.escenas) ? p.escenas : []).map((e) => texto(e, "la escena", 500, false)).filter(Boolean);
+  if (escenas.length > 12) throw new Error("Máximo 12 escenas.");
+  const referencias = (Array.isArray(p.referencias) ? p.referencias : []).map((x) => id(x, "Una referencia"));
+  if (referencias.length > 4) throw new Error("Máximo 4 referencias.");
+  const memoria = (p.memoria ?? "medio") as ParamsCrear["memoria"];
+  if (!["bajo", "medio", "alto"].includes(memoria)) throw new Error("Perfil de memoria no válido.");
+  const semilla = p.semilla === null || p.semilla === undefined || p.semilla === "" ? null : Math.round(num(p.semilla, "La semilla", 0, 2 ** 31));
+  return { prompt, negativo: texto(p.negativo, "el prompt negativo", 1000, false), estilo, calidad, duracion, fps, escenas, referencias, memoria, semilla };
+}
+/** Plan por fragmentos + contrato de continuidad (puro). Las escenas dividen la duración a partes iguales. */
+export function planCrear(p: ParamsCrear, modelo: { nombre: string; maxFrames?: number }) {
+  const cuts = Array.from({ length: Math.max(0, p.escenas.length - 1) }, (_, i) => ((i + 1) * p.duracion) / p.escenas.length);
+  const plan = planLongVideo({ duration: p.duracion, fps: p.fps, cuts, modelLimits: { model: modelo.nombre, version: "1", maxFrames: modelo.maxFrames ?? 81 }, memoryProfile: p.memoria, baseSeed: p.semilla ?? undefined, references: p.referencias });
+  const porFragmento: Record<string, string> = {};
+  if (p.escenas.length) for (const f of plan.fragments) porFragmento[f.id] = `${p.prompt}. ${p.escenas[Math.min(f.sceneIndex, p.escenas.length - 1)]}`;
+  const contratos = planContinuidad(plan.fragments, { prompt: p.prompt, promptsPorFragmento: porFragmento, sufijoContinuidad: "Continúa la misma escena sin cambios bruscos de personajes, color ni iluminación." });
+  return { plan, contratos };
+}
+
+const redondea16 = (n: number) => Math.max(16, Math.round(n / 16) * 16);
+/** Grafo API de ComfyUI para un fragmento (Wan 2.x con nodos del núcleo). NO PROBADO contra ComfyUI real. */
+export function grafoFragmento(o: { unet: string; clip: string; vae: string; prompt: string; negativo: string; ancho: number; alto: number; frames: number; fps: number; semilla: number; imagenInicial?: string }): Record<string, unknown> {
+  const g: Record<string, unknown> = {
+    "1": { class_type: "UNETLoader", inputs: { unet_name: o.unet, weight_dtype: "default" } },
+    "2": { class_type: "CLIPLoader", inputs: { clip_name: o.clip, type: "wan" } },
+    "3": { class_type: "VAELoader", inputs: { vae_name: o.vae } },
+    "4": { class_type: "CLIPTextEncode", inputs: { text: o.prompt, clip: ["2", 0] } },
+    "5": { class_type: "CLIPTextEncode", inputs: { text: o.negativo, clip: ["2", 0] } },
+  };
+  if (o.imagenInicial) {
+    g["6"] = { class_type: "LoadImage", inputs: { image: o.imagenInicial } };
+    g["7"] = { class_type: "WanImageToVideo", inputs: { positive: ["4", 0], negative: ["5", 0], vae: ["3", 0], width: o.ancho, height: o.alto, length: o.frames, batch_size: 1, start_image: ["6", 0] } };
+  } else g["7"] = { class_type: "EmptyHunyuanLatentVideo", inputs: { width: o.ancho, height: o.alto, length: o.frames, batch_size: 1 } };
+  const pos = o.imagenInicial ? ["7", 0] : ["4", 0], neg = o.imagenInicial ? ["7", 1] : ["5", 0], lat = o.imagenInicial ? ["7", 2] : ["7", 0];
+  g["8"] = { class_type: "KSampler", inputs: { model: ["1", 0], positive: pos, negative: neg, latent_image: lat, seed: o.semilla, steps: 20, cfg: 5, sampler_name: "uni_pc", scheduler: "simple", denoise: 1 } };
+  g["9"] = { class_type: "VAEDecode", inputs: { samples: ["8", 0], vae: ["3", 0] } };
+  g["10"] = { class_type: "CreateVideo", inputs: { images: ["9", 0], fps: o.fps } };
+  g["11"] = { class_type: "SaveVideo", inputs: { video: ["10", 0], filename_prefix: "nexus-lab/frag", format: "mp4", codec: "h264" } };
+  return g;
+}
+
+async function ejecutarCrear(t: TrabajoFila, dir: string, senal: AbortSignal, progreso: (f: number | null, e?: string) => void, c: ContextoEjecutores): Promise<ArchivoSalida[]> {
+  const p = validarCrear(t.parametros);
+  const r = await recursosDeVideo(c.datos);
+  if (!r.modelo || !r.codificador || !r.vae) throw new Error("Faltan recursos de vídeo en «Recursos».");
+  const { plan, contratos } = planCrear(p, { nombre: String(r.modelo.name ?? "modelo") });
+  const url = (await c.ajustes()).comfyUrl;
+  const cli = clienteComfy(url);
+  const tam = sizeForQuality({ width: 16, height: 9 }, p.calidad);
+  const ancho = redondea16(tam.width), alto = redondea16(tam.height);
+  const archivos: string[] = [];
+  for (const [i, f] of plan.fragments.entries()) {
+    const k = contratos[i];
+    const base = i / plan.fragments.length, parte = 1 / plan.fragments.length;
+    progreso(base, `Fragmento ${i + 1} de ${plan.fragments.length}`);
+    let entradas: { nombre: string; ruta: string }[] | undefined, imagenInicial: string | undefined;
+    if (k.modo === "continuar" && k.referencias[0]) {
+      const ref = k.referencias[0];
+      const previo = archivos[plan.fragments.findIndex((x) => x.id === ref.deFragmentoId)];
+      const png = join(dir, ref.archivo);
+      await correrFfmpeg(extractFrameArgs(previo, png, ref.indiceLocal).slice(BASE.length), senal);
+      imagenInicial = `${t.id}_${ref.archivo}`;
+      entradas = [{ nombre: imagenInicial, ruta: png }];
+    }
+    const grafo = grafoFragmento({ unet: nombreArchivo(r.modelo), clip: nombreArchivo(r.codificador), vae: nombreArchivo(r.vae), prompt: `${p.estilo !== "Auto" ? `${p.estilo}. ` : ""}${k.prompt}`, negativo: p.negativo, ancho, alto, frames: f.frames, fps: p.fps, semilla: k.semilla ?? Math.floor(Math.random() * 2 ** 31), imagenInicial });
+    const sal = await cli.ejecutar(grafo, { senal, entradas, progreso: (fr, e) => progreso(fr === null ? null : base + parte * fr, e ?? `Fragmento ${i + 1}`) });
+    const video = sal.find((s) => s.mime.startsWith("video/"));
+    if (!video) throw new Error("ComfyUI no devolvió un vídeo para el fragmento " + (i + 1) + ".");
+    const ruta = join(dir, `${f.id}.mp4`);
+    await writeFile(ruta, video.datos);
+    archivos.push(ruta);
+  }
+  progreso(0.95, "Uniendo fragmentos");
+  const infos = await Promise.all(archivos.map(sonda));
+  let filtros: (string | null)[] = archivos.map(() => null);
+  if (contratos.some((k) => k.igualarColor)) {
+    const reg = await planColorChain(nodeExec, plan.fragments.map((f, i) => ({ id: f.id, file: archivos[i], frames: infos[i].frames, overlapFrames: f.overlapFrames, continuesScene: contratos[i].modo === "continuar" })));
+    filtros = reg.map((x) => x?.filtro ?? null);
+  }
+  const partes: PartePlan[] = plan.fragments.map((f, i) => ({ path: archivos[i], frames: infos[i].frames, usefulFrames: Math.min(f.usefulFrames, infos[i].frames), overlapFrames: f.overlapFrames, transicion: contratos[i].transicion === "fundido" ? "fundido" : "corte", colorFilter: filtros[i] }));
+  await correrFfmpeg(buildUnionArgs(partes, join(dir, "salida.mp4"), p.fps).args.slice(BASE.length), senal);
+  await writeFile(join(dir, "plan.json"), JSON.stringify({ plan, contratos }, null, 1));
+  // Las uniones entre fragmentos son cortes legítimos para el detector de escenas.
+  const cortes: number[] = [];
+  let acumulado = 0;
+  for (const parte of partes.slice(0, -1)) { acumulado += parte.usefulFrames ?? parte.frames; cortes.push(acumulado / p.fps); }
+  progreso(0.98, "Comprobando la calidad");
+  const calidad = await informeCalidadVideo(dir, "salida.mp4", { cortesEsperados: cortes });
+  return [await resumenSalida(dir, "salida.mp4", "video/mp4"), await resumenSalida(dir, "plan.json", "application/json"), calidad.salida];
+}
+
+// ---------- plantillas de la Biblioteca (editar-video-ia, genjutsu) ----------
+/** Semilla estable por flujo (GENJUTSU: el render completo repite la del clip de prueba aprobado) o por trabajo (reintentos). */
+function semillaEstable(clave: string): number {
+  let h = 2166136261;
+  for (const ch of clave) { h ^= ch.codePointAt(0)!; h = Math.imul(h, 16777619) >>> 0; }
+  return h & 0x7fffffff;
+}
+async function ejecutarPlantilla(t: TrabajoFila, x: { dir: string; senal: AbortSignal; progreso: (f: number | null, e?: string) => void }, c: ContextoEjecutores,
+  herramienta: HerramientaPlantilla, preparar: (entrada: string, info: ProbeInfo) => Promise<{ valores: Valores; entradas: { nombre: string; ruta: string }[] }>): Promise<ArchivoSalida[]> {
+  const pl = c.plantilla ? await c.plantilla(t.ownerId, herramienta) : null;
+  if (!pl) throw new Error(sinPlantilla(herramienta));
+  const p = obj(t.parametros);
+  const origen = await c.rutaSubida(t.ownerId, id(p.entrada));
+  const info = await sonda(origen);
+  // Solo el tramo pedido (el clip de prueba de GENJUTSU o el vídeo entero), recodificado para que ComfyUI lo lea siempre.
+  const ini = typeof p.inicio === "number" ? p.inicio : 0, fin = typeof p.fin === "number" && p.fin > ini ? Math.min(p.fin, info.durationSec) : info.durationSec;
+  if (ini >= info.durationSec) throw new Error(`El inicio (${ini} s) está fuera del vídeo.`);
+  x.progreso(0.05, "Preparando el tramo de vídeo");
+  const tramo = join(x.dir, "entrada.mp4");
+  await correrFfmpeg(["-i", localPath(origen), "-ss", String(ini), "-t", String(fin - ini), "-map", "0:v:0", ...audio(info), ...VIDEO_ENC, localPath(tramo)], x.senal);
+  const { valores, entradas } = await preparar(tramo, info);
+  const nombreVideo = `${t.id}_entrada.mp4`;
+  const grafo = rellenarPlantilla(pl, herramienta, { video: nombreVideo, inicio: ini, fin, fps: info.fps, semilla: semillaEstable(String(p.flujo ?? t.id)), ...valores });
+  x.progreso(0.1, `Ejecutando «${pl.nombre}» (v${pl.version})`);
+  const sal = await clienteComfy((await c.ajustes()).comfyUrl).ejecutar(grafo, { senal: x.senal, entradas: [{ nombre: nombreVideo, ruta: tramo }, ...entradas], progreso: (f, e) => x.progreso(f === null ? null : 0.1 + f * 0.85, e) });
+  const video = sal.find((s) => s.mime.startsWith("video/"));
+  if (!video) throw new Error(`El workflow «${pl.nombre}» no devolvió ningún vídeo.`);
+  await writeFile(join(x.dir, "salida.mp4"), video.datos);
+  await writeFile(join(x.dir, "plantilla.json"), JSON.stringify({ workflow: pl.id, nombre: pl.nombre, version: pl.version, herramienta, tramo: { inicio: ini, fin } }, null, 1));
+  x.progreso(1, "Terminado");
+  x.progreso(0.98, "Comprobando la calidad");
+  const calidad = await informeCalidadVideo(x.dir, "salida.mp4");
+  return [await resumenSalida(x.dir, "salida.mp4", video.mime), await resumenSalida(x.dir, "plantilla.json", "application/json"), calidad.salida];
+}
+
+/** Referencias (imágenes subidas) de una petición GENJUTSU → {{ref1}}… */
+async function referenciasGenjutsu(t: TrabajoFila, c: ContextoEjecutores, peticion: unknown): Promise<{ valores: Valores; entradas: { nombre: string; ruta: string }[] }> {
+  const q = obj(peticion);
+  const ids = Array.isArray(q.referenceIds) ? q.referenceIds.map(String) : Array.isArray(q.assignments) ? q.assignments.map((a) => String(obj(a).referenceId)) : [];
+  const valores: Valores = {}, entradas: { nombre: string; ruta: string }[] = [];
+  for (const [i, rid] of [...new Set(ids)].slice(0, 10).entries()) {
+    const ruta = await c.rutaSubida(t.ownerId, id(rid, "La referencia"));
+    const ext = /\.(png|jpg|webp)$/.exec(ruta)?.[1];
+    if (!ext) throw new Error(`La referencia ${i + 1} no es una imagen.`);
+    const nombre = `${t.id}_ref${i + 1}.${ext}`;
+    valores[`ref${i + 1}`] = nombre; entradas.push({ nombre, ruta });
+  }
+  if (typeof q.prompt === "string") valores.prompt = q.prompt;
+  return { valores, entradas };
+}
+
+// ---------- registro ----------
+export function ejecutoresVideo(c: ContextoEjecutores): Record<string, Ejecutor> {
+  return {
+    "editar-video": {
+      disponible: () => motivoSinFfmpeg(c),
+      validar: validarEditar,
+      ejecutar: (t, x) => ejecutarEditar(t, x.dir, x.senal, x.progreso, c),
+    },
+    "crear-video": {
+      disponible: () => motivoSinIA(c),
+      validar: validarCrear,
+      ejecutar: (t, x) => ejecutarCrear(t, x.dir, x.senal, x.progreso, c),
+    },
+    "editar-video-ia": {
+      disponible: () => motivoSinIA(c),
+      validar: (raw) => {
+        const p = obj(raw);
+        const regs = validarRegionesGuardadas(p.regiones);
+        if (!regs.length || regs.some((r) => r.efecto !== "ia")) throw new Error("Se necesitan regiones con efecto de IA.");
+        return { entrada: id(p.entrada), regiones: regs };
+      },
+      ejecutar: (t, x) => ejecutarPlantilla(t, x, c, "editar-video-ia", async (_tramo, info) => {
+        const regs = validarRegionesGuardadas(obj(t.parametros).regiones);
+        // Máscara estática: unión de las regiones en su primer instante, al tamaño del vídeo (las animadas: pendiente en el PC).
+        let m: ReturnType<typeof union> | null = null;
+        for (const r of regs) for (const k of masksAtTime([r as never], r.start, info.width, info.height).values()) m = m ? union(m, k) : k;
+        if (!m) throw new Error("Las regiones no tienen forma en su primer instante.");
+        const mascara = join(x.dir, "mascara.png");
+        await writeFile(mascara, encodePNG(m));
+        const prompt = regs.map((r) => r.prompt).filter(Boolean).join(". ");
+        const negativo = regs.map((r) => r.negativePrompt ?? "").filter(Boolean).join(", ");
+        const fuerza = Math.max(...regs.map((r) => r.strength ?? r.intensidad));
+        return { valores: { prompt, negativo, fuerza, mascara: `${t.id}_mascara.png` }, entradas: [{ nombre: `${t.id}_mascara.png`, ruta: mascara }] };
+      }),
+    },
+    genjutsu: {
+      disponible: () => motivoSinIA(c),
+      validar: (raw) => {
+        const p = obj(raw);
+        if (!["video-referencia", "intercambio-movimiento"].includes(String(p.herramienta))) throw new Error("Herramienta Genjutsu no válida.");
+        if (!["prueba", "completo"].includes(String(p.fase))) throw new Error("Fase no válida.");
+        return { flujo: id(p.flujo, "El flujo"), herramienta: p.herramienta, fase: p.fase, entrada: id(p.entrada), inicio: num(p.inicio ?? 0, "El inicio", 0, 86400), fin: num(p.fin, "El final", 0, 86400), peticion: p.peticion ?? null };
+      },
+      ejecutar: (t, x) => ejecutarPlantilla(t, x, c, obj(t.parametros).herramienta === "intercambio-movimiento" ? "genjutsu-intercambio-movimiento" : "genjutsu-video-referencia", () => referenciasGenjutsu(t, c, obj(t.parametros).peticion)),
+    },
+  };
+}

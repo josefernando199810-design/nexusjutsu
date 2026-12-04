@@ -30,3 +30,6 @@ Leer RELEVO → MAPA → plan activo, en ese orden, y solo las secciones necesar
 Antes del último mensaje: actualizar RELEVO con el estado exacto, commit y push (skill `git-recuperacion`). Mejor un relevo breve y correcto que ninguno.
 
 Tareas de redacción largas y mecánicas se pueden delegar al agente `documentador` (modelo económico); el coordinador revisa que lo escrito sea cierto.
+
+## Regla permanente (2026-12-04)
+Actualizar los documentos de relevo tras **cada** tarea (no solo al final), registrando: investigado, implementado, rutas exactas, funciones, conexiones, dependencias, decisiones, pruebas, errores y soluciones, pendientes, parciales, limitaciones, último commit y siguiente paso exacto. Ver `docs/lab/REGLAS_LAB.md` (11–15).

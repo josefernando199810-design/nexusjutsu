@@ -1,0 +1,121 @@
+# RELEVO DE LA NUBE — fases 5 a 17 (modo aislado)
+
+**Actualizado:** 2026-12-04 · **Rama local:** `lab/nube-fases-5-17` (sin push: el origin es público) · **Base:** `f3896ce` (388 pruebas)
+
+## Situación
+- La base actual de Codex está en el PC (`D:`, rama `integracion/claude-cloud-fase5-20261203`, commit `72deb3b`, 613 pruebas). **No está en esta sesión.** No se pueden leer aquí PLAN_MAESTRO.md, AGENTS.md, CLAUDE.md, docs/REGLAS_AGENTES.md, docs/PLAN_IMPLEMENTACION.md ni docs/arquitectura/NEXUS_AI_ENGINE.md.
+- Por eso todo lo de esta rama son **contratos y componentes aislados** en `lib/lab/`, `test/lab/` y `docs/lab/`. **Ninguna fase está integrada.** Reglas: [REGLAS_LAB.md](REGLAS_LAB.md).
+- Recuperación: el contenedor es efímero. Cada punto de recuperación se exporta como paquete (`git bundle` + parches + documentación) y se envía al usuario.
+
+## Cómo integrar en la versión de Codex (en el PC)
+```
+git fetch <ruta>/nexusjutsu-lab.bundle lab/nube-fases-5-17:lab/nube-fases-5-17
+git log --oneline integracion/claude-cloud-fase5-20261203..lab/nube-fases-5-17
+```
+Todos los archivos son nuevos (salvo `.claude/`, que ya existe igual en la versión de Codex): `git cherry-pick` de los commits del laboratorio no debería dar conflictos. Después, conectar cada módulo según su cabecera ("Integración").
+
+## Estado por fase
+Leyenda: **C** = componente aislado con pruebas · **S** = pruebas simuladas · **R** = prueba real local (CPU) · **P** = pendiente · **B** = bloqueado (GPU, Windows, Tailscale, modelos o base de Codex).
+
+### Fase 5 — Optimización y recuperación
+| Sub | Estado | Dónde | Notas |
+|---|---|---|---|
+| 5.1 Detección y memoria | C, S | `lib/lab/recursos/snapshot.ts` | RAM física/utilizable/disponible vs. VRAM; clase nominal (31,1→32 GB); cambio 32→64 GB. B: medir en el PC. |
+| 5.2 Mecanismos ComfyUI | Investigado | `docs/lab/investigacion/F5_MEMORIA_COMFYUI.md` | Leído en el código de v0.47.0 (extractos y SHA-256 en `evidencia-comfyui-v0.47.0.txt`): DynamicVRAM por defecto, `--lowvram` inerte, `/free` seguro entre prompts. Pinokio sin verificar. |
+| 5.3 Perfiles y márgenes | C, S | `lib/lab/recursos/perfiles.ts` | automático/económico/equilibrado/máxima calidad segura. Cifras ESTIMADAS. B: calibrar en RTX 5070 Ti. |
+| 5.4 Etapas e intermedios | C, S | `lib/lab/etapas/` | Manifiesto atómico con SHA-256, reanudación sin repetir válidos, reconciliación con ComfyUI, prompts auxiliares sin duplicados, orden de cola. P: conectar con el plan común de Nexus AI Engine (solo en la base de Codex). |
+| 5.5 Falta de memoria | C, S | `lib/lab/recursos/oom.ts` | Máx. 2 reintentos, sin bucles, solo dentro de los niveles del perfil elegido; bajar la precisión fuera del perfil pregunta al usuario (corregido tras la revisión independiente). |
+| 5.6 Fragmentación de vídeo | C, S, **R** | `lib/lab/video/` | Unión verificada con ffmpeg/ffprobe reales en CPU (6 s, 144 fotogramas exactos, audio reinsertado). B: clips en GPU. |
+| 5.7 Progreso y ETA | C, S | `lib/lab/progreso/eta.ts` | "Calculando…" sin evidencia; historial por herramienta/modelo/resolución/hardware. |
+| 5.8 Pruebas | Parcial | `test/lab/` | Sin GPU: nada de Normal/Medio/Ultra real ni edición encadenada. |
+
+### Fase 6 — Modelos, LoRA y biblioteca de workflows
+| Sub | Estado | Dónde | Notas |
+|---|---|---|---|
+| 6.1–6.3 Identificación e importador | C, S | `lib/lab/importador/` | Solo cabeceras safetensors/GGUF; pickle nunca se abre; ComfyUI/Pinokio; dedupe SHA-256; compartir/copiar/mover autorizado. |
+| 6.2/6.4/6.5/6.7 Biblioteca, estados, selección LoRA, versiones | C, S | `lib/lab/biblioteca/` | Instalado ≠ verificado (exige hash). Remedios sin prometer conversiones. Rollback sin borrar versiones. |
+| 6.6 Explorador de recursos | **B** | — | Hugging Face, Civitai y ComfyUI Registry bloqueados por la red de esta sesión. |
+| 6.8/6.9 Workflows y aprendizaje | C, S | `lib/lab/workflows/` | Capa de biblioteca para el inspector por lote de Codex (no otro inspector). |
+| 6.10 UI y navegador | P | — | Sobre la base de Codex. |
+
+### Fase 7 — Creación de prompts
+| Núcleo del asistente | C, S | `lib/lab/prompts/` | Solo servidores locales; sin modelo → estado `sin-modelo`, sin simular. Investigación de modelos: `docs/lab/investigacion/F7_MODELOS_LOCALES.md` (a verificar). B: chat real en el PC. |
+|---|---|---|---|
+
+### Fase 8 — Interfaz definitiva
+| Contrato del menú | C, S | `lib/lab/interfaz/menu.ts` | Menú exacto del plan; lo no verificado sale "pendiente". P: rediseño visual sobre la base de Codex. |
+|---|---|---|---|
+
+### Fases 9 a 13
+| Fase | Estado | Dónde | Notas |
+|---|---|---|---|
+| 9 Imágenes | C, S | `lib/lab/edicion/imagen.ts` | Refinado secuencial; resolución ≠ detalle. B: GPU e investigación de modelos (red bloqueada). |
+| 10 Vídeos | C, S | `lib/lab/edicion/video.ts` | Regiones numeradas, solo segmentos necesarios, marcas de agua solo con autorización. |
+| 11 GENJUTSU | C, S | `lib/lab/edicion/genjutsu.ts` | Dos herramientas, identidades sin mezcla, clip de prueba primero. |
+| 12 Vídeos largos | C, S, **R** | `lib/lab/largos/` | Cortes de escena reales con ffmpeg. 5 min sin verificar. |
+| 13 Motion Graphics | C, S, **R** | `lib/lab/motion/` | Render programado real con ffmpeg (títulos + ASS). Voces sin conectar. |
+
+### Fase 14 — Bibliotecas personales y compartidas
+| Permisos y filtros | C, S | `lib/lab/compartir/permisos.ts` | privado/compartido/todos; chats y adjuntos siempre privados (la administración solo puede borrarlos). |
+|---|---|---|---|
+
+### Fase 15 — Windows, instalador y acceso remoto
+| Licencias por país y Tailscale | C, S | `lib/lab/acceso/` | País manual, autorizaciones verificables; Tailscale solo lectura, alerta de Funnel. B: instalador/Actions (push prohibido), firma, PWA, QR. |
+|---|---|---|---|
+
+### Fase 17 — Nexus Worker
+| Piloto | C, S | `lib/lab/worker/` | HMAC, una GPU por etapa (no suma VRAM), idempotencia, worker SIMULADO por HTTP local. B: dos equipos reales. |
+|---|---|---|---|
+
+## Sesión 2 (2026-12-03, continuación)
+- Contenedor nuevo sin la rama: se **reconstruyó** reproduciendo el historial de la sesión 1 (mismo contenido, 247/247; otros identificadores de commit). Detalle y diferencias: [paquete/LEEME_INCREMENTAL.md](paquete/LEEME_INCREMENTAL.md).
+- Etiqueta local `base-relevo-32` = lo que Codex ya tiene. Todo lo nuevo va en el **paquete incremental** (parches).
+- Mapa y estado por prioridad: [MAPA_TRABAJO_NUBE.md](MAPA_TRABAJO_NUBE.md). **Las 12 prioridades tienen implementación con pruebas** (lo que necesita GPU/Windows/modelos queda indicado como «PC»).
+- Nuevo en la sesión 2: persistencia atómica de workflows (P1), planificador de selección (P2), asistente de prompts (P3), diseño aislado verificado en Chromium (P4), Crear/Editar imagen (P5), máscaras/regiones de vídeo (P6), GENJUTSU CONTROL (P7), continuidad (P8), 3 herramientas de Motion (P9), servicio de bibliotecas compartidas (P10), batería transversal con 13 fallos reales corregidos (P11), robustez del worker (P12).
+- Recuentos al cierre: laboratorio **447/447** (0 todo), `npm test` 388/388, `tsc` 0 errores. Ningún archivo original modificado.
+- Siguiente en el PC: aplicar el paquete incremental (`paquete/LEEME_INCREMENTAL.md`), correr las suites sobre la base de Codex y hacer las pruebas «PC» de cada informe (modelo de chat real, GPU para imagen/vídeo, Windows para rutas y fuentes, dos equipos con Tailscale para el worker).
+
+## Sesión 3 — Aplicación de laboratorio (2026-12-03)
+- Nueva etapa: aplicación completa en `lib/lab/app/` (ver «Etapa 3» en [MAPA_TRABAJO_NUBE.md](MAPA_TRABAJO_NUBE.md)). Se arranca con `node --experimental-strip-types lib/lab/app/iniciar.ts`; primer arranque → crear la cuenta de administración en /bienvenida.
+- Para Codex: cada almacén JSON de `lib/lab/app/nucleo/almacen.ts` tiene la forma de `lib/store`; sesiones ↔ `lib/auth`; cola ↔ `lib/queue`; motor ↔ `lib/engine` + `lib/system/hardware.ts`. Probar en el PC: ComfyUI real con GPU (ejecutores IA), chat local real, Windows (rutas, fuentes, rename atómico).
+- Corrección encontrada con Chromium real: `Referrer-Policy: no-referrer` hace que Chrome envíe `Origin: null` en formularios → se usa `same-origin`.
+- Estado al cierre de la etapa: las 17 pantallas pedidas existen, navegan y usan servicios reales; tabla REAL/SIMULADO/PC en [MAPA_TRABAJO_NUBE.md](MAPA_TRABAJO_NUBE.md#etapa-3--aplicación-de-laboratorio-completa-2026-12-03). Capturas en `docs/lab/app/capturas/`.
+- Cerrado en la nube (antes era contrato o prototipo): conversor visual→API, referencias @n con IP-Adapter detectado, editar-video-ia y GENJUTSU con plantillas de la Biblioteca, Range en la base.
+- Para Codex (lo único que queda): 1) integrar `lib/lab/app` en la aplicación definitiva (almacén ↔ `lib/store`, sesiones ↔ `lib/auth`, cola ↔ `lib/queue`, motor ↔ `lib/engine`); 2) en el PC con GPU: ComfyUI real (crear imagen/vídeo, IP-Adapter, una plantilla de vídeo con marcadores), chat local real; 3) Windows (rutas, rename atómico, fuentes); 4) Tailscale y dos equipos para el worker.
+- Cancelación intermitente de pruebas en la suite completa (≈1 de cada 6): eran **dos carreras reales de la cola**, ya corregidas con prueba de regresión: (1) un `reintentar`/`encolar` durante la última vuelta del bucle se perdía y el trabajo quedaba «en cola» sin procesar; (2) un aborto (cancelar/detener) justo antes de llamar al ejecutor se perdía y el ejecutor esperaba para siempre. Además, un trabajo cancelado mientras se comprobaba su disponibilidad ya no pasa a «ejecutando». La medición de rendimiento de `transversal-recursos` usa el mínimo de 3. Verificado: 8 ejecuciones seguidas de la suite completa sin fallos.
+- Revisión independiente de la etapa (1 alto, 4 medios, 6 bajos), **todo corregido con prueba**: una invitada ya no puede hacer que ComfyUI ejecute un grafo suyo (solo plantillas compartidas por la administración o de cuentas de administración); archivos servidos en flujo (sin cargar vídeos enteros en memoria) y Range mal formado → 200; IP-Adapter solo si hay modelos CLIP Vision e ipadapter; semilla estable entre clip de prueba y render de GENJUTSU; referencias no usadas no se abren; marcadores mal escritos rechazados; bypass del conversor igual que ComfyUI.
+- Recuentos: laboratorio 537/537, `npm test` 388/388, `tsc` 0 errores.
+
+## Sesión 4 — Nexus AI Engine, LightX2V y recursos (2026-12-04)
+- **Investigado:** código de LightX2V (commit 0e5e721, Apache-2.0) → [investigacion/LIGHTX2V.md](investigacion/LIGHTX2V.md) (endpoints exactos, claves de offload/cuantización, Blackwell, Windows, riesgos del servidor); plan de descargas por fases para 32/64 GB → [investigacion/PLAN_DESCARGAS.md](investigacion/PLAN_DESCARGAS.md); asistente local → [investigacion/ASISTENTE_LOCAL.md](investigacion/ASISTENTE_LOCAL.md). Hugging Face/Civitai/ollama.com no accesibles desde aquí: tamaños citados de buscadores, marcados.
+- **Implementado** (todo nuevo, sin tocar archivos originales; funciones en [arquitectura/CONEXIONES.md](arquitectura/CONEXIONES.md)):
+  - `lib/lab/motores/` — `declaracion.ts` (`validarDeclaracion`, niveles de validación), `catalogo.ts` (`catalogoDeSerie`: comfyui, lightx2v, ffmpeg, rife, film, seedvr2), `selector.ts` (`elegirMotor`: estabilidad > validación > calidad > velocidad; experimental nunca desplaza a validado; menor calidad solo como propuesta), `canalizacion.ts` (`planificarCanalizacion`, `ejecutarCanalizacion`: descarga entre motores pesados, pasos opcionales, reintento solo del paso fallido), `lightx2v-cliente.ts` (`crearClienteLightX2V`, `argumentosServidor`, `revisarRuta`), `historial.ts`. 45 pruebas.
+  - `lib/lab/recursos/` — `hardware.ts` (`construirInventario`, parsers nvidia-smi, procesos externos), `reservas.ts` (`RESERVAS_POR_DEFECTO`, `calibrarReservas`), `admision.ts` (`admitir`), `arbitro.ts` (`Arbitro`: 1 pesado, sin inanición, caducidad), `monitor.ts` (`MonitorRecursos`), `recuperacion.ts` (`ejecutarConRecuperacion`). 69 pruebas nuevas (86 con las anteriores).
+  - `lib/lab/calidad/` — `metricas-ffmpeg.ts` (`medirVideo`), `evaluar.ts` (`evaluarVideo`; detectores que requieren modelo = «no-evaluado»), `reintentos.ts` (`decidirReintento`, `mejorIntento`). `lib/lab/benchmark/` — `esquema.ts`, `comparar.ts` (`recomendar`: sin datos medidos no recomienda), `plan.ts` (`generarPlan`), `almacen.ts`. 35 pruebas (1 con ffmpeg real).
+  - `lib/lab/genjutsu/` — `personajes.ts`, `esqueletos.ts` (`planearTransferencia`: exacta/adaptada, nunca humano forzado en cuadrúpedo), `seguimiento.ts` (húngaro + oclusiones), `etapas.ts` (16 etapas, `construirPlan`, `clavesDePlan`, `invalidacion`), `plan-largo.ts` (`planificarLargo` ≤5 min). 44 pruebas.
+  - `lib/lab/modelos/` — clasificador de cabeceras por familia/cuantización, hash, inventario «registrar en sitio», carpetas conocidas de Windows (en integración: se pidió reutilizar `lib/lab/importador/`).
+- **Decisiones:** LightX2V escucha por defecto en 0.0.0.0 sin autenticación y acepta `save_result_path` absoluto → el cliente fuerza `--host 127.0.0.1`, cola 1, y rechaza rutas con «..» o absolutas fuera de raíces permitidas. `DELETE` de LightX2V no detiene la GPU (según el código): cancelar de verdad = parar el proceso. GGUF en LightX2V no admite offload por bloque. Con 32 GB de RAM: GGUF Q4/Q5 para Wan 14B y Qwen-Image-Edit; fp8/INT8 a 64 GB.
+- **Errores y soluciones:** los worktrees de los agentes partían de `main` (sin `lib/lab`): verificaron en copias y el coordinador integró y volvió a probar en la rama. Prueba del cliente que usaba una ruta absoluta sin raíz → ahora declara su raíz.
+- **Limitaciones:** todo lo de GPU/Windows/modelos es simulado; cifras de VRAM/RAM, umbrales de calidad y penalizaciones de formato del selector son estimaciones sin medir.
+- **Integrado en la app después (sesión 4, continuación):** la cola consulta al guardián de recursos antes de cargar nada (`lib/lab/app/nucleo/recursos.ts`, `crearGuardianRecursos`; `nucleo/trabajos.ts` dep `recursos`); `informe-calidad.json` tras cada vídeo de IA (`app/ejecutores/calidad.ts`, `informeCalidadVideo`); pantalla Recursos con reservas, procesos externos, última admisión y catálogo de motores (`paginas/sistema.ts`); ficha de modelo con «Análisis detallado» (`paginas/modelos.ts`, `analisisDetallado`). Clasificador `lib/lab/modelos/` integrado (42 pruebas). Error real encontrado por prueba con ffmpeg: doble prefijo `file:` → corregido.
+- **Dónde quedó (2026-12-04):** último commit estable de `lab/nube-fases-5-17` = ver `git log -1` (respaldo: `ESTADO.txt`). Rama `wip/genjutsu-anatomia` con 1 commit incompleto (falta `lib/lab/app/ejecutores/genjutsu-etapas.ts`). La revisión de seguridad independiente de los módulos nuevos se cortó por límite de uso: **pendiente**. Recuentos: laboratorio 779+ (ver ESTADO.txt), `npm test` 388/388, `tsc` 0.
+- **Pendiente exacto (en orden):** 1) revisión de seguridad independiente de `lib/lab/{motores,modelos,recursos,calidad,benchmark,genjutsu}` y de los cambios de `lib/lab/app` (cliente LightX2V primero); 2) terminar `wip/genjutsu-anatomia`; 3) árbitro entre motores y recuperación OOM en la cola (`recursos/arbitro.ts`, `recursos/recuperacion.ts`); 4) reintento selectivo por calidad (`calidad/reintentos.ts`) cuando haya GPU; 5) canalización multimotor con ejecutores reales (`motores/canalizacion.ts`); 6) regenerar capturas (`NX_CAPTURAS=1`); 7) subir a un repositorio PRIVADO cuando el usuario lo autorice.
+- **Siguiente paso exacto (antiguo):** integrar el clasificador de modelos; conectar admisión + árbitro en la cola de la app, evaluación de calidad tras cada vídeo y pantalla «Motores y recursos» (ver CONEXIONES.md «Cómo conectar lo pendiente»); revisión de seguridad independiente; paquete acumulado.
+
+## Recuentos (2026-12-03, cierre de la sesión 1)
+- `npm test`: 388/388 (sin cambios; `test/lab/` va aparte).
+- `node --test --experimental-strip-types test/lab/*.test.ts`: **247/247**.
+- `npx tsc --noEmit`: 0 errores.
+- Dos revisiones independientes: 30 hallazgos (4 altos), **todos corregidos**. Auditoría: [pruebas/FASE_16.md](pruebas/FASE_16.md).
+
+## Limitaciones del entorno
+- Red: Hugging Face, Civitai, ComfyUI Registry y docs.comfy.org **bloqueados**; `raw.githubusercontent.com` y PyPI accesibles.
+- Sin GPU, sin Windows, sin Tailscale, sin modelos.
+- Un commit con las 13 skills (`.claude/`) se subió a `origin/claude/ecstatic-mendel-dfpbrm` **antes** de recibir la orden de no publicar. No contiene código de la aplicación. No se ha borrado (borrar no está autorizado): decide el dueño.
+
+## Siguiente acción concreta (en el PC, con Codex detenido)
+1. Descargar el paquete `nexusjutsu-lab-paquete.tgz` y seguir `LEEME.txt`: traer la rama `lab/nube-fases-5-17` desde el bundle y hacer cherry-pick sobre `integracion/claude-cloud-fase5-20261203` en una rama nueva (`integracion/lab-nube`). Todos los archivos son nuevos salvo `.claude/`.
+2. Ejecutar `node --test --experimental-strip-types test/lab/*.test.ts` y `npx tsc --noEmit` sobre la base de Codex.
+3. Integrar por orden de valor, leyendo la cabecera «Integración» de cada módulo: 5.4 etapas (con el plan común de Nexus AI Engine) → 5.1/5.3/5.5 recursos → 6 importador y biblioteca (con el inspector por lote) → 7 asistente → 14 permisos → resto.
+4. Pruebas en GPU: calibrar perfiles en la RTX 5070 Ti, OOM real, fragmentos con un modelo de vídeo, chat local real (FASE_7.md).
+5. Decidir qué hacer con el commit de skills subido a `origin/claude/ecstatic-mendel-dfpbrm` antes de la orden de no publicar.

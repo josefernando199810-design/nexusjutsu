@@ -1,0 +1,12 @@
+/* Cola de generación: tarjetas de trabajo con barra de progreso adaptable (sin desbordamiento horizontal). */
+.cola-lista { display: grid; gap: 14px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.cola-trabajo { min-width: 0; overflow-wrap: anywhere; }
+.cola-trabajo__cab { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.cola-trabajo__cab h2 { margin: 0; font-size: 17px; min-width: 0; }
+.cola-barra { height: 10px; border-radius: 999px; background: var(--nx-s2, #1b2238); border: 1px solid var(--nx-linea, #2a3350); overflow: hidden; margin: 8px 0; }
+.cola-barra > span { display: block; height: 100%; width: 0; background: var(--nx-marca, linear-gradient(90deg, #3b82f6, #8b5cf6)); transition: width .3s ease; }
+.cola-mensaje:empty, [data-etapa]:empty { display: none; }
+.cola-salidas { margin: 6px 0; line-height: 1.8; }
+.cola-motor summary { cursor: pointer; }
+.cola-trabajo a:focus-visible, .cola-motor summary:focus-visible { outline: 2px solid #8ab4ff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .cola-barra > span { transition: none; } }
