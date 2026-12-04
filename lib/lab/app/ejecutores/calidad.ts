@@ -21,6 +21,8 @@ export const ARCHIVO_INFORME = "informe-calidad.json";
  */
 export async function informeCalidadVideo(dir: string, nombre: string, opciones: { cortesEsperados?: number[]; exec?: Exec } = {}): Promise<{ salida: ArchivoSalida; informe: InformeCalidad | null }> {
   const exec = opciones.exec ?? nodeExec;
+  // Solo un nombre simple dentro de la carpeta del trabajo (nunca «..», barras ni algo que ffmpeg lea como opción).
+  if (!/^[\w][\w.-]{0,99}$/.test(nombre) || nombre.includes("..")) throw new Error("Nombre de archivo de vídeo no válido para el informe de calidad.");
   const ruta = join(dir, nombre);
   let informe: InformeCalidad | null = null;
   let error: string | null = null;
@@ -28,7 +30,9 @@ export async function informeCalidadVideo(dir: string, nombre: string, opciones:
     const info = await probeVideo(exec, ruta);
     informe = await evaluarVideo(exec, nombre, ruta, { fps: info.fps, fotogramas: info.frames, cortesEsperados: opciones.cortesEsperados ?? [] });
   } catch (e) {
-    error = `No se pudo medir la calidad: ${(e as Error).message}`;
+    // El informe lo descarga el usuario: sin rutas internas del servidor (ffprobe las repite en stderr) y con tamaño acotado.
+    const detalle = String((e as Error)?.message ?? e).split(ruta).join(nombre).split(dir).join("…").slice(0, 500);
+    error = `No se pudo medir la calidad: ${detalle}`;
   }
   const contenido = JSON.stringify({ archivo: nombre, generadoEn: new Date().toISOString(), informe, error,
     nota: "Medición automática con ffmpeg (umbrales iniciales sin calibrar). Caras, extremidades, identidad y labios requieren modelos y no se evaluaron." }, null, 1);

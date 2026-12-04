@@ -6,8 +6,8 @@
  * Integración: independiente; el catálogo/almacén de Codex debería llamar a `leerCabeceraSafetensors`.
  * Sin verificar: archivos reales de varios GB (las pruebas usan archivos sintéticos pequeños).
  */
-import { open } from "node:fs/promises";
 import { ImportadorError } from "./errores.ts";
+import { abrirArchivoRegular } from "./rutas.ts";
 
 export const MAX_CABECERA_SAFETENSORS = 100 * 1024 * 1024;
 
@@ -34,7 +34,7 @@ export async function leerCabeceraSafetensors(
   opciones: OpcionesSafetensors = {},
 ): Promise<CabeceraSafetensors> {
   const maxCabecera = opciones.maxCabecera ?? MAX_CABECERA_SAFETENSORS;
-  const fh = await open(ruta, "r");
+  const fh = await abrirArchivoRegular(ruta);
   try {
     const { size } = await fh.stat();
     if (size < 8) {
@@ -86,7 +86,15 @@ export async function leerCabeceraSafetensors(
       if (nombre === "__metadata__") {
         if (valor && typeof valor === "object" && !Array.isArray(valor)) {
           for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
-            metadatos[k] = typeof v === "string" ? v : JSON.stringify(v);
+            if (k === "__proto__") continue;
+            // El formato exige cadenas; un valor anidado a gran profundidad haría desbordar la pila de JSON.stringify.
+            let texto: string;
+            try {
+              texto = typeof v === "string" ? v : JSON.stringify(v);
+            } catch {
+              throw new ImportadorError("cabecera_invalida", "Cabecera safetensors malformada: un metadato no es una cadena válida.");
+            }
+            metadatos[k] = texto;
           }
         } else if (valor !== null && valor !== undefined) {
           throw new ImportadorError("cabecera_invalida", "Cabecera safetensors malformada: __metadata__ no es un objeto.");
@@ -99,10 +107,10 @@ export async function leerCabeceraSafetensors(
         typeof t !== "object" ||
         typeof t.dtype !== "string" ||
         !Array.isArray(t.shape) ||
-        !t.shape.every((d) => Number.isInteger(d) && d >= 0) ||
+        !t.shape.every((d) => Number.isSafeInteger(d) && d >= 0) ||
         !Array.isArray(t.data_offsets) ||
         t.data_offsets.length !== 2 ||
-        !t.data_offsets.every((d) => Number.isInteger(d) && d >= 0) ||
+        !t.data_offsets.every((d) => Number.isSafeInteger(d) && d >= 0) ||
         t.data_offsets[0] > t.data_offsets[1]
       ) {
         throw new ImportadorError("cabecera_invalida", `Cabecera safetensors malformada: el tensor «${nombre}» tiene una entrada inválida.`);

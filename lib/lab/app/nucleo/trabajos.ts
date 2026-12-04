@@ -84,25 +84,37 @@ export function crearTrabajos(deps: {
         const { queued } = restoreQueueOrder((await deps.almacen.list()).map((t) => ({ ...t, status: t.estado === "en-cola" ? "queued" : t.estado })));
         const siguiente = queued[0] as unknown as TrabajoFila | undefined;
         if (!siguiente) { if (otraVuelta) continue; return; }
-        await ejecutarUno(siguiente.id);
+        try {
+          await ejecutarUno(siguiente.id);
+        } catch (e) {
+          // Un fallo inesperado (almacén, ejecutor mal hecho) no debe tumbar el servidor con un rechazo sin capturar ni
+          // dejar la cola girando sobre el mismo trabajo: se marca fallido; si ni eso se puede, se para el bucle.
+          const ok = await actualizar(siguiente.id, { estado: "fallido", terminadoEn: ahora(), mensaje: `Error interno de la cola: ${(e as Error)?.message ?? e}`.slice(0, 2000), progreso: null }).then(() => true, () => false);
+          if (!ok) return;
+        }
       }
     } finally {
       corriendo = false;
     }
   }
 
+  /** Arranca el bucle; su promesa nunca queda como rechazo sin capturar (detener() la espera igualmente). */
+  function lanzarBucle() { enCurso = bucle(); enCurso.catch(() => undefined); return enCurso; }
+
   async function ejecutarUno(id: string) {
     let t = await deps.almacen.get(id);
     if (!t || t.estado !== "en-cola") return;
     const ej = deps.ejecutores[t.tipo];
-    const motivo = ej ? await ej.disponible() : `Tipo de trabajo desconocido: ${t.tipo}.`;
+    const motivo = ej ? await ej.disponible().catch((e) => `No se pudo comprobar si el motor está disponible: ${(e as Error)?.message ?? e}`) : `Tipo de trabajo desconocido: ${t.tipo}.`;
     if (motivo) { await actualizar(id, { estado: "pendiente-validacion", mensaje: motivo, progreso: null }); return; }
     if (detenido) return; // se pidió parar mientras se comprobaba la disponibilidad: sigue «en-cola» para el próximo arranque
     const control = new AbortController();
     controles.set(id, control); // desde aquí, cancelar() aborta este control en vez de escribir en disco
     // Mientras se comprobaba la disponibilidad pudo cancelarse o eliminarse: no se resucita.
     if ((await deps.almacen.get(id))?.estado !== "en-cola") { controles.delete(id); return; }
-    t = (await actualizar(id, { estado: "ejecutando", iniciadoEn: ahora(), intentos: t.intentos + 1, progreso: 0, etapa: "Preparando", mensaje: null }))!;
+    const marcado = await actualizar(id, { estado: "ejecutando", iniciadoEn: ahora(), intentos: t.intentos + 1, progreso: 0, etapa: "Preparando", mensaje: null });
+    if (!marcado) { controles.delete(id); return; } // se eliminó justo ahora
+    t = marcado;
     const dir = dirDe(t);
     let ultimo = 0;
     try {
@@ -110,7 +122,7 @@ export function crearTrabajos(deps: {
       await mkdir(dir, { recursive: true });
       // Admisión de recursos ANTES de cargar nada: espera cancelable (etapa visible) o rechazo sin bajar la calidad.
       if (deps.recursos) {
-        const rechazo = await deps.recursos.antes(t.tipo, control.signal, (etapa) => void actualizar(id, { etapa, progreso: null }));
+        const rechazo = await deps.recursos.antes(t.tipo, control.signal, (etapa) => void actualizar(id, { etapa, progreso: null }).catch(() => undefined));
         if (control.signal.aborted) throw new Error("cancelado");
         if (rechazo) {
           await actualizar(id, { estado: "pendiente-validacion", mensaje: rechazo, progreso: null, etapa: null, intentos: Math.max(0, t.intentos - 1) });
@@ -127,7 +139,7 @@ export function crearTrabajos(deps: {
           const ahoraMs = Date.now();
           if (ahoraMs - ultimo < 250 && f !== 1) return; // limita escrituras a disco
           ultimo = ahoraMs;
-          void actualizar(id, { progreso: f === null ? null : Math.max(0, Math.min(1, f)), ...(etapa ? { etapa } : {}) });
+          void actualizar(id, { progreso: f === null ? null : Math.max(0, Math.min(1, f)), ...(etapa ? { etapa } : {}) }).catch(() => undefined);
         },
       });
       if (control.signal.aborted) throw new Error("cancelado");
@@ -155,7 +167,7 @@ export function crearTrabajos(deps: {
       }
       return { reanudados, fallidos };
     },
-    iniciar() { detenido = false; enCurso = bucle(); return enCurso; },
+    iniciar() { detenido = false; return lanzarBucle(); },
     /** Para el bucle (para pruebas de reinicio y cierre limpio). Lo que esté ejecutando sigue «ejecutando» en disco. */
     async detener() { detenido = true; for (const c of controles.values()) c.abort(); await enCurso.catch(() => {}); },
     async encolar(actor: Actor, datos: { tipo: string; titulo: string; parametros: unknown }): Promise<TrabajoFila> {
@@ -166,7 +178,7 @@ export function crearTrabajos(deps: {
       try { parametros = ej.validar(datos.parametros); } catch (e) { throw new ErrorTrabajo("invalido", (e as Error).message); }
       const t = await deps.almacen.insert({ ownerId: actor.id, tipo: datos.tipo, titulo, parametros, estado: "en-cola", progreso: null, etapa: null, mensaje: null, salidas: [], intentos: 0, queuedAt: ahora(), iniciadoEn: null, terminadoEn: null, elementoId: null });
       publicar(t);
-      enCurso = bucle();
+      lanzarBucle();
       return t;
     },
     async listar(actor: Actor, opciones: { todos?: boolean } = {}): Promise<TrabajoFila[]> {
@@ -186,7 +198,7 @@ export function crearTrabajos(deps: {
       const t = await propio(actor, id);
       if (!["fallido", "cancelado", "pendiente-validacion"].includes(t.estado)) throw new ErrorTrabajo("estado", "Solo se pueden reintentar trabajos fallidos, cancelados o pendientes.");
       await actualizar(id, { estado: "en-cola", intentos: 0, mensaje: null, progreso: null, etapa: null, queuedAt: ahora() });
-      enCurso = bucle();
+      lanzarBucle();
     },
     async eliminar(actor: Actor, id: string) {
       const t = await propio(actor, id);

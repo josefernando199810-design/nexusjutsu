@@ -9,7 +9,9 @@
  * Integración: debería sustituir/complementar la validación de rutas existente en Codex.
  * Sin verificar: comportamiento real en Windows (realpath, mayúsculas/minúsculas, uniones NTFS).
  */
-import { realpath as fsRealpath } from "node:fs/promises";
+import { constants as fsConstants } from "node:fs";
+import { open, realpath as fsRealpath } from "node:fs/promises";
+import type { FileHandle } from "node:fs/promises";
 import path from "node:path";
 import { ImportadorError } from "./errores.ts";
 
@@ -113,4 +115,22 @@ export async function validarRutaServidor(ruta: string, opciones: OpcionesRutas)
     throw new ImportadorError("fuera_de_raices", "La ruta (o el enlace simbólico al que apunta) queda fuera de las carpetas permitidas.");
   }
   return real;
+}
+
+/**
+ * Abre SOLO archivos regulares para lectura. Con O_NONBLOCK (POSIX; en Windows no existe y vale 0) abrir una tubería (FIFO)
+ * no se queda colgado, y se comprueba el tipo sobre el descriptor ya abierto (sin carrera entre comprobar y leer): tuberías,
+ * dispositivos y carpetas se rechazan. Un enlace simbólico se sigue: quien llama valida antes que su destino es permitido.
+ */
+export async function abrirArchivoRegular(ruta: string): Promise<FileHandle> {
+  const fh = await open(ruta, fsConstants.O_RDONLY | (fsConstants.O_NONBLOCK ?? 0));
+  try {
+    if (!(await fh.stat()).isFile()) {
+      throw new ImportadorError("ruta_invalida", "Solo se leen archivos regulares (no tuberías, dispositivos ni carpetas).");
+    }
+    return fh;
+  } catch (e) {
+    await fh.close().catch(() => undefined);
+    throw e;
+  }
 }

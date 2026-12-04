@@ -50,7 +50,12 @@ export function crearGuardianRecursos(o: {
   const necesidades = o.necesidades ?? NECESIDADES_POR_TIPO;
   const esperaMs = o.esperaMs ?? 15_000;
   const maxEsperaMs = o.maxEsperaMs ?? 60 * 60_000;
-  const dormir = o.dormir ?? ((ms, senal) => new Promise<void>((res) => { const t = setTimeout(res, ms); senal.addEventListener("abort", () => { clearTimeout(t); res(); }, { once: true }); }));
+  // El oyente de «abort» se quita al vencer el temporizador: si no, una espera larga acumula un oyente por vuelta.
+  const dormir = o.dormir ?? ((ms, senal) => new Promise<void>((res) => {
+    const alAbortar = () => { clearTimeout(t); res(); };
+    const t = setTimeout(() => { senal.removeEventListener("abort", alAbortar); res(); }, ms);
+    senal.addEventListener("abort", alAbortar, { once: true });
+  }));
   let inventario: InventarioHardware | null = null;
   let ultima: ReturnType<GuardianRecursos["estado"]>["ultima"] = null;
 

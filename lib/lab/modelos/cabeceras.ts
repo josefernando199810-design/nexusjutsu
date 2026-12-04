@@ -8,8 +8,8 @@
 // resultados. El importador no valida que offsets/shape cuadren con el dtype (aquí tampoco: no se pierde nada respecto a él).
 // Integración: requiere ../importador/{safetensors,gguf,errores}.ts de la rama lab/nube-fases-5-17 (en el worktree de
 // pruebas se copiaron temporalmente). Por verificar: archivos reales grandes en Windows.
-import { open } from "node:fs/promises";
 import type { FileHandle } from "node:fs/promises";
+import { abrirArchivoRegular } from "../importador/rutas.ts";
 import { leerCabeceraGguf } from "../importador/gguf.ts";
 import type { ValorGguf } from "../importador/gguf.ts";
 import { leerCabeceraSafetensors } from "../importador/safetensors.ts";
@@ -83,7 +83,7 @@ export async function leerCabecera(ruta: string, opciones: { limiteSafetensors?:
   let size = 0;
   let ini: Buffer;
   try {
-    fh = await open(ruta, "r");
+    fh = await abrirArchivoRegular(ruta); // tuberías/dispositivos se rechazan sin bloquear
     size = (await fh.stat()).size;
     if (size === 0) return { formato: "invalido", tamanoArchivo: 0, error: "El archivo está vacío." };
     ini = Buffer.alloc(Math.min(16, size));
