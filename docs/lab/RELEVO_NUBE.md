@@ -487,3 +487,14 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (servidor HTTP y disco reales en Linux).
 - **Commit:** ver `git log --grep "T27"`.
 - **Siguiente tarea exacta:** ninguna en la nube; en el PC, pasos 8 y 12 de `docs/lab/cierre/GUIA_DEFINITIVA_CODEX.md`.
+
+### T28 · 2026-12-04 · Buscador de recursos y modelos en internet (funciones pendientes, punto 7)
+- **Objetivo:** buscar en Hugging Face, Civitai y el Registro de ComfyUI (extensible) respetando licencias, privacidad y autorización de descargas.
+- **Archivos creados:** `lib/lab/buscador/{tipos,licencia,base,analizadores,cliente,servicio,index}.ts`, `lib/lab/app/estatico/buscador.{js,css}`, `test/lab/buscador-{analizadores,servicio,http}.test.ts` (36). **Modificado:** `lib/lab/app/paginas/buscador.ts` (pantalla `/buscar-recursos`, solo administración).
+- **Funciones:** `crearBuscador(deps)` → `listarProveedores`, `configurarProveedor`, `buscar`, `prepararSolicitud`, `confirmarSolicitud`; `clasificarLicencia`, `interpretarBase`, analizadores por proveedor, `validarConsulta`.
+- **Decisiones técnicas:** proveedores apagados por defecto; activar exige aceptar «mis búsquedas se envían a X»; solo se envían consulta y filtros (y el token solo si la administración lo configuró, guardado con modo 0600 y nunca mostrado); consultas con rutas del equipo rechazadas; solo https a hosts fijos, `redirect:"error"`, 10 s, 2 MB, caché 10 min, 10 peticiones/min; licencias permisiva/no comercial/restringida/desconocida (nunca se supone permisiva) con exclusión por país (`acceso/licencias.ts`); pickle nunca se solicita; búsqueda por POST; la solicitud se toma de resultados guardados en el servidor (no de URLs del cliente), un solo uso, caduca a los 15 min; casilla obligatoria para licencias restringidas/desconocidas y nodos (código ejecutable).
+- **Pruebas:** coordinador: `buscador-*` + `controles-conectados` 40/40.
+- **Limitaciones:** formatos de las tres API SUPUESTOS (sin llamadas reales); Hugging Face sin tamaño/hash en el listado; la tabla de exclusiones regionales sin verificar contra textos oficiales; conexión a `servicios.ts`, al gestor de descargas y al menú pendiente de la integración del bloque.
+- **Estado real:** verificado mediante simulación; búsqueda real en internet sin validación real.
+- **Commit:** ver `git log --grep "T28"`.
+- **Siguiente tarea exacta:** conectar con el gestor de descargas y el menú; en el PC, ajustar los analizadores con respuestas reales.

@@ -411,6 +411,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/ejecutores/video.ts` | Aplicación de laboratorio — ejecutores de vídeo de la cola: "editar-video" (ffmpeg REAL: cortar, unir con fundido, velocidad, color, igualar color, extraer/quitar audio, redimensionar y efectos por región SIN IA), y los |
 | `lib/lab/app/estatico/biblioteca.css` | Bibliotecas (generaciones, personajes, proyectos, colecciones): sin desbordamiento horizontal de 390 a 1440 px. |
 | `lib/lab/app/estatico/biblioteca.js` | Bibliotecas: al subir una imagen de referencia, avisa con un texto accesible (cliente.js hace la subida real). |
+| `lib/lab/app/estatico/buscador.css` | Buscar recursos |
+| `lib/lab/app/estatico/buscador.js` | Buscar recursos: la casilla de licencia habilita el botón de confirmar (el servidor la exige igualmente). |
 | `lib/lab/app/estatico/cliente.js` | Nexusjutsu · laboratorio — JavaScript común (mejora progresiva: sin JS todo funciona con formularios). Expone window.Nx: csrf, api() (fetch JSON con token CSRF), subirArchivo(), escuchar() (SSE) y vivo() (progreso de tra |
 | `lib/lab/app/estatico/cola.css` | Cola de generación: tarjetas de trabajo con barra de progreso adaptable (sin desbordamiento horizontal). |
 | `lib/lab/app/estatico/cola.js` | Cola: mantiene accesible (aria-valuenow) la barra que cliente.js mueve con los eventos en vivo. |
@@ -469,6 +471,13 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/biblioteca/recurso.ts` | Modelo de datos de la biblioteca central de recursos (Fase 6.2): tipos, metadatos, rutas físicas e inventario. Integración: sustituiría/ampliaría el catálogo y el almacén de modelos existentes (lib/contracts.ts: ModelEnt |
 | `lib/lab/biblioteca/seleccion.ts` | Selección automática de LoRA por objetivo, estilo y etapa, con registro explicativo en español (Fase 6.5). Integración: el planificador de workflows pasaría aquí los candidatos de la biblioteca y aplicaría los pesos devu |
 | `lib/lab/biblioteca/versiones.ts` | Actualizaciones de recursos: registro de versiones, plan de actualización, promoción y vuelta atrás (Fase 6.7). Integración: el historial se guardaría con lib/store; la evaluación aislada la ejecutaría la cola (no se hac |
+| `lib/lab/buscador/analizadores.ts` | Analizadores aislados por proveedor (JSON ya decodificado → resultados crudos). Defensivos: todo campo puede faltar o venir con |
+| `lib/lab/buscador/base.ts` | Base compatible de un resultado: interpreta el texto del proveedor («SDXL 1.0», «Flux.1 D», «Wan Video 2.2 I2V-A14B»…) y lo |
+| `lib/lab/buscador/cliente.ts` | Cliente HTTP del buscador: `fetch` inyectado con tiempo máximo, tope de tamaño de respuesta (se corta la lectura al pasarse), |
+| `lib/lab/buscador/index.ts` | Buscador de recursos y modelos en internet (Hugging Face, Civitai, Registro de ComfyUI; extensible con `Proveedor`). |
+| `lib/lab/buscador/licencia.ts` | Clasificación de licencias de los resultados del buscador. Reconoce identificadores SPDX/Hugging Face habituales y nombres |
+| `lib/lab/buscador/servicio.ts` | Servicio del buscador de recursos y modelos en internet. Factoría `crearBuscador(deps)`; todo lo externo se inyecta (fetch, |
+| `lib/lab/buscador/tipos.ts` | Buscador de recursos y modelos en internet — tipos comunes. Sin E/S. El buscador NUNCA descarga: solo prepara un pedido que, |
 | `lib/lab/calidad/decision.ts` | Decisión de calidad y plan de reintento selectivo. PURO y determinista (sin E/S, sin reloj, sin azar). |
 | `lib/lab/calidad/evaluar.ts` | Evaluación automática de calidad de un fragmento de vídeo: combina las métricas de ffmpeg (metricas-ffmpeg.ts) en un InformeCalidad con defectos tipados, severidad, intervalo temporal y una puntuación comparable (0-100) |
 | `lib/lab/calidad/metricas-ffmpeg.ts` | Métricas de calidad de vídeo con ffmpeg/ffprobe: constructores de argumentos (siempre arrays) y parsers PUROS de la salida de los filtros (blackdetect, freezedetect, select scene + showinfo, signalstats, idet, ssim/psnr) |
@@ -746,6 +755,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |
 | `test/lab/biblioteca.test.ts` | Pruebas simuladas (datos en memoria, sin GPU ni disco real) de la biblioteca central de recursos. |
+| `test/lab/buscador-analizadores.test.ts` | Analizadores del buscador, clasificación de licencias y base compatible. Las respuestas de ejemplo son «FORMATO SUPUESTO» |
+| `test/lab/buscador-http.test.ts` | Pantalla /buscar-recursos por HTTP real en 127.0.0.1 con `fetch` simulado hacia los proveedores (ninguna llamada a internet). |
+| `test/lab/buscador-servicio.test.ts` | Servicio del buscador con `fetch` simulado (ninguna llamada real a internet): privacidad, proveedores apagados, límites, |
 | `test/lab/cableado-estrategia.test.ts` | Cableado final de la estrategia de memoria (Prioridad 4): ejecutores de vídeo e imagen -> clienteComfy -> estrategia-memoria.json. |
 | `test/lab/cableado-etapas.test.ts` | Cableado final de las etapas de GENJUTSU y de la carpeta del trabajo (Prioridad 4): ejecutores/video.ts -> ejecutarEtapasGenjutsu, |
 | `test/lab/calidad-evaluar.test.ts` | Pruebas SIMULADAS: métricas construidas a mano; umbrales iniciales sin calibrar. |
