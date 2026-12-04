@@ -74,3 +74,38 @@
 
 ## Errores conocidos
 Ver [docs/LIMITACIONES.md](docs/LIMITACIONES.md).
+
+## Punto de recuperación de auditoría Windows — 2026-12-04
+
+- Se verificó la rama publicada `ccr-121d3786-khqmzu` en
+  `6611aaaca705e80a5634f8b0e62403c8b4c53ec9`. El trabajo local se conservó en
+  un checkout separado. Comparación de historias: 83 commits exclusivos de nube,
+  16 exclusivos del PC y 55 mensajes de conflicto. Sin fusión.
+- Se corrigieron tres incompatibilidades: variables NSIS limitadas al
+  desinstalador, comparación de carpetas de Electron respetando la opción de
+  mayúsculas, y lectura de la lista de filtros FFmpeg con dos o tres marcas.
+  Las pruebas específicas y el empaquetado se registran por separado.
+- Next y el empaquetado NSIS/portable compilaron. Windows rechazó el inicio
+  del instalador y del ejecutable Electron sin firma. Instalación definitiva,
+  acceso directo, actualización y arranque de Electron quedan sin validar.
+- ComfyUI v0.47.0 verificado por SHA-256, arrancado en loopback y detectó la
+  RTX 5070 Ti con CUDA. Generación en GPU aún sin salida certificada en esta
+  revisión. Los modelos se registraron por ruta sin copiar ni consolidar.
+- PowerShell fases 1–4 ejecutadas y restantes iniciadas con estado persistente.
+  El primer resumen registró 6 casos correctos, 1 fallo, 6 pendientes y 1
+  bloqueado. Se corrigió el falso fallo de xfade. Siguen librsvg ausente,
+  dependencias del asistente y verificación de motores. npm test registró
+  406/409 aprobadas, 2 fallidas y 1 omitida antes del último ajuste de rutas.
+- Chrome local: 32 rutas, 128 observaciones en cuatro vistas emuladas.
+  Recursos desborda en tablet y teléfono. Doodle falló por librsvg. Cuento
+  quedó esperando recursos e imagen Normal en cola, sin resultado verificado.
+  Medio y Ultra, dispositivos físicos y proyectos restantes siguen pendientes.
+- Se pidió pausa entre casos a las dos ejecuciones del auditor. Conservar
+  logs, JSONL, estados y el Excel parcial local. El documento privado
+  `CONTINUIDAD_PARA_CLAUDE.md` en la carpeta local de evidencia contiene las
+  rutas, el estado de procesos, las correcciones y los pasos para retomar.
+  No publicar esa carpeta, credenciales, medios, modelos ni binarios.
+- Próximo bloque tras autorización del dueño: conciliar ramas preservando
+  los módulos originales y los finales, compilar con firma aprobada,
+  diagnosticar reservas y retomar solo lo no validado. Cámara por referencia,
+  InfiniteTalk, LatentSync real y los proyectos audiovisuales siguen abiertos.

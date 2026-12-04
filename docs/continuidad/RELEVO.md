@@ -7,6 +7,8 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 ## 1. Estado actual
 
+- **Punto de recuperación Windows del 2026-12-04:** la auditoría de escritorio está en pausa entre casos. Consultar el [relevo local saneado](../../RELEVO.md#punto-de-recuperación-de-auditoría-windows--2026-12-04) y, en el PC, `CONTINUIDAD_PARA_CLAUDE.md` junto a las evidencias. Hay tres correcciones locales de compatibilidad. El binario sin firmar fue bloqueado por Windows. ComfyUI responde con CUDA y la generación de la nueva instalación sigue pendiente de validación.
+
 - **Encargo «Cierre definitivo del desarrollo, secuencia cinematográfica y preparación de auditoría local»: COMPLETADO en
   la nube (T51–T63).** Puntos principales:
   - GENJUTSU con las 16 etapas con manejador, puntos por personaje y estado de etapas en pantalla (T56, T58).

@@ -11,9 +11,10 @@
 !define NX_MARCADOR ".nexusjutsu-data"
 Var NxDataDir
 ; Desinstalador: "1" solo si el usuario confirmó dos veces el borrado de cada categoría (por defecto "0": no se borra nada).
-Var NxBorroPersonales
-Var NxBorroModelos
-!ifndef BUILD_UNINSTALLER
+!ifdef BUILD_UNINSTALLER
+  Var NxBorroPersonales
+  Var NxBorroModelos
+!else
   Var NxDataText
 !endif
 

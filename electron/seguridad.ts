@@ -87,5 +87,8 @@ export function decidirCarpetaDatos(candidata: string, porDefecto: string, compr
 /** true si `carpeta` es la carpeta de instalación o está dentro de ella: el desinstalador la borraría con la aplicación. */
 export function carpetaDentroDeInstalacion(carpeta: string, instalacion: string, insensibleAMayusculas = process.platform === "win32"): boolean {
   const norm = (r: string) => (insensibleAMayusculas ? resolve(r).toLowerCase() : resolve(r));
-  return rutaDentro(norm(instalacion), norm(carpeta));
+  const base = norm(instalacion);
+  const candidata = norm(carpeta);
+  const prefijo = base.endsWith(sep) ? base : base + sep;
+  return candidata === base || candidata.startsWith(prefijo);
 }

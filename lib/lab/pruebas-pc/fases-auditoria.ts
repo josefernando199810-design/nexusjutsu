@@ -141,7 +141,10 @@ const fase1 = (c: ContextoAud): DefFaseAud => ({ num: 1, id: "entorno-hardware",
 // ---------- Fase 2 ----------
 export function analizarFiltrosFfmpeg(texto: string): Set<string> {
   const s = new Set<string>();
-  for (const l of (texto ?? "").split("\n")) { const m = /^\s*[T.][S.][C.]\s+(\S+)\s/.exec(l); if (m) s.add(m[1]); }
+  for (const linea of (texto ?? "").split("\n")) {
+    const filtro = /^\s*[T.][S.][C.]?\s+(\w+)\s+\S+->\S+(?:\s|$)/.exec(linea);
+    if (filtro) s.add(filtro[1]);
+  }
   return s;
 }
 const NODOS_EXTRA_GGUF = ["UnetLoaderGGUF", "CLIPLoaderGGUF", "DualCLIPLoaderGGUF"];
