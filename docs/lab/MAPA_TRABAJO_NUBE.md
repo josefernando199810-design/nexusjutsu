@@ -22,6 +22,10 @@ Leyenda: **Hecho** (con pruebas) · **En curso** · **Pendiente** · **PC** = ne
 | 11 | Pruebas de seguridad y recuperación | **Hecho** | `test/lab/transversal-*.test.ts` | 60 pruebas adversariales; encontraron **13 fallos reales (1 alto), todos corregidos** con prueba que lo demuestra (mutación detectada). Ver [pruebas/F16_TRANSVERSAL.md](pruebas/F16_TRANSVERSAL.md). |
 | 12 | Nexus Worker | **Hecho** (simulado) | `lib/lab/worker/` | Respuestas firmadas, estado persistente, nonces tras reinicio, rotación/revocación, límites. 42/42. PC: dos equipos reales con Tailscale. |
 
+## Recuentos al cerrar la nube (2026-12-04)
+- `test/lab`: **1007/1007** tres veces seguidas (T19); `npm test`: **388/388** (incluye `tsc --noEmit`).
+- Estado por bloque y qué falta en el PC: `docs/lab/PLAN_MAESTRO_NUBE.md`; fichas T0–T19 en `docs/lab/RELEVO_NUBE.md`.
+
 ## Recuentos (2026-12-03, sesión 2)
 - `node --test --experimental-strip-types test/lab/*.test.ts`: **447/447**, 0 todo (247 al empezar la sesión).
 - `npm test`: **388/388** (archivos originales sin tocar).

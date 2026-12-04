@@ -174,6 +174,11 @@ export function crearTrabajos(deps: {
     }
   }
 
+  // Escrituras de progreso sin esperar (no frenan al ejecutor): se guardan para que detener() las vacíe y ninguna aterrice
+  // en disco después de parar la cola (una escritura atrasada podía pisar la tabla tras un cierre).
+  const escrituras = new Set<Promise<unknown>>();
+  function enVuelo(p: Promise<unknown>) { const q = p.catch(() => undefined); escrituras.add(q); void q.then(() => escrituras.delete(q)); }
+
   /** Arranca el bucle; su promesa nunca queda como rechazo sin capturar (detener() la espera igualmente). */
   function lanzarBucle() { enCurso = bucle(); enCurso.catch(() => undefined); return enCurso; }
 
@@ -202,7 +207,7 @@ export function crearTrabajos(deps: {
       return e.kind === "estimado" ? `quedan ~${formatDuration(e.remainingMs)} (estimado a partir de lo medido)` : e.kind === "calculando" ? "Calculando…" : null;
     };
     let concesionActual: Concesion | null = null; // se renueva con cada latido de progreso y se libera SIEMPRE en el finally
-    const avisar = (etapa: string) => { concesionActual?.renovar(); void actualizar(id, { etapa, progreso: null }).catch(() => undefined); };
+    const avisar = (etapa: string) => { concesionActual?.renovar(); enVuelo(actualizar(id, { etapa, progreso: null })); };
     const contexto = (estrategia?: MemoryStrategy, intento?: number): ContextoEjecucion => ({
       senal: control.signal, dir, ...(estrategia ? { estrategia } : {}), ...(intento ? { intento } : {}),
       progreso: (f, etapa) => {
@@ -211,7 +216,7 @@ export function crearTrabajos(deps: {
         const ahoraMs = Date.now();
         if (ahoraMs - ultimo < 250 && f !== 1) return; // limita escrituras a disco
         ultimo = ahoraMs;
-        void actualizar(id, { progreso: f === null ? null : Math.max(0, Math.min(1, f)), eta: f === null ? null : etaTexto(), ...(etapa ? { etapa } : {}) }).catch(() => undefined);
+        enVuelo(actualizar(id, { progreso: f === null ? null : Math.max(0, Math.min(1, f)), eta: f === null ? null : etaTexto(), ...(etapa ? { etapa } : {}) }));
       },
     });
     const cancelado = () => { if (control.signal.aborted) throw new Error("cancelado"); };
@@ -325,7 +330,7 @@ export function crearTrabajos(deps: {
     },
     iniciar() { detenido = false; return lanzarBucle(); },
     /** Para el bucle (para pruebas de reinicio y cierre limpio). Lo que esté ejecutando sigue «ejecutando» en disco. */
-    async detener() { detenido = true; for (const c of controles.values()) c.abort(); await enCurso.catch(() => {}); },
+    async detener() { detenido = true; for (const c of controles.values()) c.abort(); await enCurso.catch(() => {}); while (escrituras.size) await Promise.all([...escrituras]); },
     async encolar(actor: Actor, datos: { tipo: string; titulo: string; parametros: unknown }): Promise<TrabajoFila> {
       const ej = deps.ejecutores[datos.tipo];
       if (!ej) throw new ErrorTrabajo("invalido", "Tipo de trabajo desconocido.");

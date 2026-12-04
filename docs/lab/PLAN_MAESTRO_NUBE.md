@@ -23,8 +23,8 @@ Etiquetas de estado: Implementado · Integrado · Probado automáticamente · Pr
 | 10 | Calidad automática | Integrado (informe + decisión + reintento selectivo propuesto, 2026-12-04) · Probado automáticamente (ffmpeg real) | `lib/lab/calidad/`, `lib/lab/app/ejecutores/calidad.ts` | Detectores de cara/extremidades/identidad/labios: requieren modelo (no evaluados) |
 | 11 | Laboratorio de benchmarking | Implementado · Probado mediante simulación | `lib/lab/benchmark/` | Sin datos medidos: ejecutar `generarPlan` en el PC |
 | 12 | Workflows y asistente | Integrado (app) · Investigado (asistente) | `lib/lab/workflows/`, `lib/lab/prompts/`, `docs/lab/investigacion/ASISTENTE_LOCAL.md` | Ollama qwen3.5:9b real con `keep_alive: 0` antes de trabajos pesados |
-| 13 | Seguridad y privacidad | Revisión independiente INTERRUMPIDA por límite de uso (pendiente); cliente LightX2V ya endurecido | — | Revisar módulos nuevos (cliente LightX2V, lectura de cabeceras, rutas) |
-| 14 | Orquestación | En curso | — | — |
+| 13 | Seguridad y privacidad | Revisión independiente hecha (T14, 2026-12-04) y sus 11 hallazgos corregidos con pruebas (T15) | `test/lab/revision-hallazgos*.test.ts` | Junctions NTFS y rutas `D:\` reales; L8 en Windows |
+| 14 | Orquestación | Hecho en la nube (T0–T19) | `.claude/skills/orquestar/`, `.claude/agents/` | Conciliar con `docs/REGLAS_AGENTES.md` del PC |
 | 15 | Documentación y respaldo para Codex | Respaldo completo generado y restaurado en limpio | `docs/lab/paquete/crear-respaldo-completo.sh`, `docs/lab/INSTRUCCIONES_CLAUDE_CODEX.md` | Subir a repositorio PRIVADO cuando se autorice |
 
 ## Validaciones en el PC (2026-12-04, cierre de la fase de la nube)
@@ -37,7 +37,28 @@ Orden sugerido; cada punto indica la ficha de `RELEVO_NUBE.md` con el detalle. N
 6. **Calidad** (T9): gancho `reintentar` por fragmento en `crear-video` y calibración de `UMBRALES_INICIALES`.
 7. **Asistente** (T12/T16): `ollama pull qwen3.5:9b`, `llmUrl=http://127.0.0.1:11434`, medir VRAM antes/después de `keep_alive: 0`, calidad del español.
 8. **Edición inteligente** (T6): voz real, ruido de fondo, fps variable, vídeos > 1 h; Whisper local para subtítulos y muletillas.
+10. **Multidisco** (T18): `vol`/`Get-Volume` reales, SSD extraíble con cambio de letra, desconexión a mitad de trabajo, `extra_model_paths.yaml` leído por ComfyUI real, argumentos de Forge Neo; pasos en `INTEGRACION_CODEX.md` §3.6.
+11. **Reintentos** (T17): «Reintentar» con parámetros editados en etapas con GPU repite solo las dependientes; «Reiniciar desde cero» con salidas grandes; §3.7.
 9. **Integración Codex** (T5): `docs/lab/integracion/INTEGRACION_CODEX.md` (almacén, sesiones, cola con árbitro común `Symbol.for("nexusjutsu.arbitro")`, motores, hardware, instalador, `D:\Nexusjutsu`/`D:\NexusjutsuData`).
+
+## Verificado en la nube frente a lo que requiere el PC (cierre, 2026-12-04)
+
+Pruebas de cierre: `test/lab` 1007/1007 tres veces seguidas, `npm test` 388/388 (incluye `tsc --noEmit`). «Real» = ffmpeg, disco, servidor HTTP y navegador Chromium reales en Linux; «simulado» = motor, GPU o sistema operativo sustituidos por dobles inyectados.
+
+| Función | Verificado en la nube | Requiere Windows | Requiere GPU | Requiere modelos reales |
+| --- | --- | --- | --- | --- |
+| Aplicación de laboratorio (17 pantallas, sesiones, CSRF, multiusuario, baja de usuario) | Real (HTTP + Chromium, 70 capturas) | Rutas `D:\`, junctions | — | — |
+| Cola, árbitro entre motores, recuperación tras OOM | Real (cola) · simulado (memoria, OOM) | — | Calibrar reservas, `nvidia-smi` | — |
+| «Reintentar» desde la última etapa / «Reiniciar desde cero» / invalidación selectiva (T17) | Real (ffmpeg en etapas 1, 6, 16; manejadores simulados) | — | Etapas 2–5 y 7–15 | Sí |
+| Multidisco: ubicaciones, identidad de volumen, desconexión, estados, sin descargas duplicadas (T18) | Real con carpetas temporales · Windows simulado (`vol`/`Get-Volume` inyectados) | Letras, SSD extraíble, `vol` real | — | Archivos de varios GB |
+| Biblioteca compartida con ComfyUI (`extra_model_paths.yaml`) y Forge Neo (argumentos) | Generación real del YAML y de los argumentos | Sí | ComfyUI/Forge Neo reales | Sí |
+| Edición inteligente de vídeo (silencios, cortes, 9:16, clips, música) | Real (ffmpeg) | Rutas largas | — | Whisper (subtítulos, muletillas) |
+| Motion Graphics y «Ejecutar flujo» | Real (ffmpeg CPU; pruebas estables bajo carga, T19) | Render 1080p en Windows | — | TTS real |
+| Calidad automática (informe, decisión, reintento propuesto) | Real (ffmpeg) | — | Regeneración por tramo | Detectores de cara/identidad/labios |
+| GENJUTSU (anatomías, `etapas.json`, 16 etapas) | Simulado (detección) · real (etapas ffmpeg) | — | Sí | DWPose/SAM 2, Wan/VACE |
+| Canalización ComfyUI / LightX2V / RIFE / FILM / SeedVR2 | Simulado (bloquea si falta motor o nodo) | Sí | Sí | Sí |
+| Asistente local (Ollama, `keep_alive: 0`) | Simulado (servidor de prueba) | Sí | VRAM antes/después | `qwen3.5:9b` |
+| Instalador Electron, Tailscale, acceso móvil | No probado | Sí | — | — |
 
 ## Pasos para Codex en el PC (cuando se entregue el paquete)
 1. Verificar archivos (sha256 del paquete y del bundle). 2. Integrar el paquete (bundle → rama `integracion/lab-nube`, cherry-pick sobre la base de Codex). 3. Instalar dependencias autorizadas (ninguna nueva en npm; Python de LightX2V solo con autorización). 4. Configurar rutas reales (`D:\Nexusjutsu` app, `D:\NexusjutsuData` datos). 5. Detectar modelos descargados (`lib/lab/modelos/inventario.ts`, solo registrar en sitio). 6. Validar Windows y la GPU (nvidia-smi, ComfyUI). 7. Pruebas reales de calidad y rendimiento (`benchmark/plan.ts`). 8. Ajustar estrategias de memoria (`calibrarReservas`, perfiles). 9. Validar el acceso móvil. 10. Construir el instalador.

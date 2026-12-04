@@ -10,7 +10,7 @@ import { SESSION_COOKIE, SESSION_HEADER } from "../lib/http.ts";
 // se quitan los tipos y se carga como módulo ESM desde una URL data: (solo importa módulos node:*).
 const fuente = stripTypeScriptTypes(readFileSync(new URL("../electron/seguridad.ts", import.meta.url), "utf8"));
 const seguridad: typeof import("../electron/seguridad.ts") = await import(`data:text/javascript;base64,${Buffer.from(fuente).toString("base64")}`);
-const { argumentosIcacls, CABECERA_SESION, COOKIE_SESION, entornoServidor, estadoCarpetaDatos, MARCADOR_DATOS, rutaDentro } = seguridad;
+const { argumentosIcacls, CABECERA_SESION, COOKIE_SESION, carpetaDentroDeInstalacion, decidirCarpetaDatos, entornoServidor, estadoCarpetaDatos, MARCADOR_DATOS, rutaDentro } = seguridad;
 
 test("Electron y el servidor usan el mismo nombre de cookie y de cabecera de sesión", () => {
   assert.equal(COOKIE_SESION, SESSION_COOKIE);
@@ -119,4 +119,24 @@ test("probarPuerto: detecta un puerto real ocupado en 127.0.0.1", async () => {
   } finally {
     ocupante.close();
   }
+});
+
+test("decidirCarpetaDatos: si la carpeta guardada no sirve se usa la de por defecto sin persistirla", () => {
+  const sirve = decidirCarpetaDatos("/datos/a", "/datos/defecto", () => true);
+  assert.deepEqual(sirve, { carpeta: path.resolve("/datos/a"), alternativa: false });
+  const ausente = decidirCarpetaDatos("/disco-ausente/datos", "/datos/defecto", (c) => c !== path.resolve("/disco-ausente/datos"));
+  assert.deepEqual(ausente, { carpeta: path.resolve("/datos/defecto"), alternativa: true });
+  const lanza = decidirCarpetaDatos("/disco-ausente/datos", "/datos/defecto", () => {
+    throw new Error("ENOENT");
+  });
+  assert.equal(lanza.alternativa, true);
+});
+
+test("carpetaDentroDeInstalacion: detecta datos dentro de la carpeta de la aplicación", () => {
+  assert.equal(carpetaDentroDeInstalacion("/apps/Nexusjutsu/datos", "/apps/Nexusjutsu", false), true);
+  assert.equal(carpetaDentroDeInstalacion("/apps/Nexusjutsu", "/apps/Nexusjutsu", false), true);
+  assert.equal(carpetaDentroDeInstalacion("/apps/Nexusjutsu-datos", "/apps/Nexusjutsu", false), false);
+  assert.equal(carpetaDentroDeInstalacion("/d/NexusjutsuData", "/apps/Nexusjutsu", false), false);
+  assert.equal(carpetaDentroDeInstalacion("/Apps/NEXUSJUTSU/x", "/apps/nexusjutsu", false), false);
+  assert.equal(carpetaDentroDeInstalacion("/Apps/NEXUSJUTSU/x", "/apps/nexusjutsu", true), true);
 });
