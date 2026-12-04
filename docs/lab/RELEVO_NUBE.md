@@ -509,3 +509,15 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación y HTTP real; transferencia con modelos sin validación real (GPU).
 - **Commit:** ver `git log --grep "T29"`.
 - **Siguiente tarea exacta:** cablear `etapas.ts` y `genjutsu-etapas.ts` cuando termine el agente de unión/regeneración; en el PC, elegir y verificar detectores de aves y de cuerpos alargados.
+
+### T30 · 2026-12-04 · Remotion como complemento de FFmpeg en Motion Graphics (funciones pendientes, punto 5)
+- **Objetivo:** usar Remotion y ffmpeg de forma complementaria según la operación (decisión del usuario), sin degradar la calidad en silencio.
+- **Archivos creados:** `remotion/` (proyecto aislado: `package.json`, `package-lock.json`, `tsconfig.json`, `README.md` con la licencia, `src/{index.ts,Raiz.tsx,TituloTipografico.tsx,TarjetaPublicitaria.tsx,Fondo.tsx,tipos.ts}`), `lib/lab/motion/remotion/{enrutador,props,adaptador,index}.ts`, `test/lab/remotion-{enrutador,adaptador,ejecutor,render-real,pantalla}.test.ts` (36). **Modificados:** `lib/lab/app/ejecutores/motion.ts`, `lib/lab/app/paginas/motion.ts`, `.gitignore` (`remotion/node_modules` y salidas).
+- **Funciones:** `decidirMotor`, `motorDeHerramienta`, `detectarRemotion`, `renderizarConRemotion` (subproceso sin shell, props JSON validadas, intermedio ProRes 422 HQ, progreso, cancelación del grupo de procesos, tiempo máximo), encode final con ffmpeg (libx264 CRF 16, AAC, faststart); composiciones `TituloTipografico` y `TarjetaPublicitaria`.
+- **Dependencias:** solo en `remotion/` (no en el `package.json` raíz): remotion y @remotion/cli 4.0.548, react 18.3.1 (MIT), 281 MB en `node_modules` (ignorado). **Licencia de Remotion** (citada de su `LICENSE.md`): gratis para particulares, organizaciones con ánimo de lucro de hasta 3 empleados, sin ánimo de lucro y evaluación; el resto necesita licencia de empresa.
+- **Decisiones técnicas:** ffmpeg por defecto (los parámetros existentes no cambian); Remotion a elección; sin Remotion las operaciones de Remotion quedan «no disponible», nunca se cambian por ffmpeg; Chromium local, sin descargar Chrome Headless Shell.
+- **Pruebas:** agente: render REAL en el contenedor (270x480 1,5 s y ejecutor de Publicidad 540x960 de punta a punta en 20,8 s, póster revisado), 36/36 nuevas; sin `node_modules` las 3 de render real quedan omitidas con motivo. Coordinador: `remotion-*`, `app-motion`, `motion-herramientas*` en verde.
+- **Limitaciones:** Windows/macOS sin validar (Chrome/Edge, terminar procesos); sin 1080p real con Remotion; con Remotion no hay logotipo ni tarjeta final; distribución de `remotion/` en Electron por decidir.
+- **Estado real:** verificado realmente en Linux; Windows sin validación real.
+- **Commit:** ver `git log --grep "T30"`.
+- **Siguiente tarea exacta:** en el PC, `cd remotion && npm install` y render con Chrome/Edge; decidir cómo se distribuye `remotion/` con el instalador.
