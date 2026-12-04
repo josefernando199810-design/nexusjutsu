@@ -748,3 +748,39 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
   - LightX2V real.
   - Pasos 1–8 de la sección «PC» del catálogo.
 - **Commit:** ver `git log --grep "T51"`.
+
+### T52 · 2026-12-04 · Secuencia cinematográfica: «Unir imágenes y crear video» (montaje real con ffmpeg o Remotion)
+- **Archivos nuevos:**
+  - `lib/lab/secuencia/montaje/{tipos,plan,ritmo,movimiento,ffmpeg}.ts`
+  - `lib/lab/app/ejecutores/secuencia-montaje.ts`: trabajo `secuencia-video`.
+  - `remotion/src/SecuenciaFotos.tsx`
+  - `test/lab/secuencia-montaje.test.ts` (22 pruebas)
+  - `docs/lab/secuencia/MONTAJE.md`
+- **Archivos modificados (solo añadidos):**
+  - `lib/lab/motion/remotion/{enrutador,props}.ts`: `motorSecuencia` y las props de `SecuenciaFotos`.
+  - `remotion/src/{Raiz.tsx,tipos.ts}` y `remotion/README.md`.
+- **API:** `validarPlanMontaje` / `exigirPlanMontaje` (estrictos) y `ejecutoresSecuenciaMontaje(c, deps?)`. La documentación está en `MONTAJE.md`.
+- **Funciones:**
+  - Duración por escena, general o total (reparto proporcional), con fotogramas enteros.
+  - Transiciones: corte, fundido y fundido a negro.
+  - Movimiento: zoom, paneo horizontal y vertical, y «parallax», que es un zoom diferencial declarado porque no hay capa de primer plano.
+  - Color uniforme medido.
+  - Audio subido con recorte, volumen y fundidos; cortes al ritmo detectado (tempo `null` si no lo hay).
+  - Narración como archivo subido; no hay TTS y queda declarado.
+  - Subtítulos con libass; si falta, el trabajo falla con el motivo.
+  - Vista previa a 360p, resoluciones 720p/1080p/4K, aspectos 16:9, 9:16 y 1:1, y 24/25/30/60 fps.
+  - Motor: con `auto`, Remotion si está y, si no, ffmpeg declarado; con `remotion`, si falta, falla con el motivo.
+  - Cancelable. Las secuencias ajenas no se encuentran.
+- **Pruebas** (todas reales: ffmpeg 6.1.1 y Remotion/Chromium):
+  - Agente: 22/22 más 89 relacionadas.
+  - Medido:
+    - duración ±0,1 s;
+    - fundidos por luminancia;
+    - audio 0,50±0,06 con volumen 0,5;
+    - 120 BPM detectados ±1,5, con cortes en múltiplos de 0,5 s ±1 fotograma;
+    - desviación de luminancia < 40 % con color uniforme;
+    - render de 7 escenas: 720p en 5,2 s, 1080p en 11,3 s y 4K en 37,2 s (CPU).
+- **Estado real:** verificado realmente en Linux.
+- **Requiere Windows:** ffmpeg «full» (libass, fontconfig, librsvg), fuentes, 4K, rutas con tildes y Remotion con Chrome o Edge.
+- **Registro en la cola:** lo hace el bloque S1.
+- **Commit:** ver `git log --grep "T52"`.

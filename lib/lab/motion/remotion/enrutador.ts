@@ -101,3 +101,18 @@ export function motorDoodle(pedido: MotorPedido, disp: DisponibilidadMotores): D
   if (pedido === "remotion") return { operacion: op, motor: null, motivo: `Remotion no está disponible: ${porQue} No se sustituye por ffmpeg sin tu permiso: elige el motor ffmpeg o automático.`, usoEquivalente: false, explicito: true };
   return { operacion: op, motor: "ffmpeg", motivo: `Remotion no está disponible (${porQue}); se usa ffmpeg con librsvg, que dibuja el mismo SVG del estilo Doodle.`, usoEquivalente: true, explicito: false };
 }
+
+/**
+ * Motor del montaje «Unir imágenes y crear video» (Secuencia cinematográfica). La composición `SecuenciaFotos` de Remotion y el
+ * render con ffmpeg (zoompan + xfade) dan el mismo resultado de montaje, así que ffmpeg es un equivalente real de «composicion-capas».
+ * - "ffmpeg": ffmpeg (elección explícita).  - "remotion": Remotion o NO disponible con el motivo (nunca se cambia sin permiso).
+ * - "auto": Remotion si está; si no, ffmpeg DECLARÁNDOLO (`usoEquivalente` y `motivo`).
+ */
+export function motorSecuencia(pedido: MotorPedido, disp: DisponibilidadMotores): DecisionMotor {
+  const op: Operacion = "composicion-capas";
+  if (pedido === "ffmpeg") return { operacion: op, motor: "ffmpeg", motivo: null, usoEquivalente: false, explicito: true };
+  if (disp.remotion) return { operacion: op, motor: "remotion", motivo: null, usoEquivalente: false, explicito: pedido === "remotion" };
+  const porQue = disp.motivoRemotion || "Remotion no está instalado.";
+  if (pedido === "remotion") return { operacion: op, motor: null, motivo: `Remotion no está disponible: ${porQue} No se sustituye por ffmpeg sin tu permiso: elige el motor ffmpeg o automático.`, usoEquivalente: false, explicito: true };
+  return { operacion: op, motor: "ffmpeg", motivo: `Remotion no está disponible (${porQue}); se usa ffmpeg (zoompan + xfade), que produce el mismo montaje.`, usoEquivalente: true, explicito: false };
+}

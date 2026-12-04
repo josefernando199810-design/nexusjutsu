@@ -36,6 +36,8 @@ disponible» con ese motivo.
 
 - `HistoriaDoodle`: estilo «Doodle 2D» de Historias animadas. Importa `lib/lab/motion/herramientas/doodle-dibujo.ts` (sin dependencias) y dibuja por fotograma el mismo SVG que usa el render con ffmpeg/librsvg: un dibujo, dos motores.
 
+- `SecuenciaFotos`: «Unir imágenes y crear video» de la Secuencia cinematográfica (S2). Escenas como data-URI JPEG ya recortadas a la salida, Ken Burns (zoom, paneo, «parallax» como zoom diferencial), fundidos (`fundido`, `fundido-negro`) y subtítulos. El movimiento sale de `lib/lab/secuencia/montaje/movimiento.ts` (el mismo que usa zoompan). El audio lo mezcla ffmpeg después. Ver `docs/lab/secuencia/MONTAJE.md`.
+
 Todas se parametrizan por props (JSON); el contrato está en `src/tipos.ts` y se valida en
 `lib/lab/motion/remotion/props.ts` (una prueba comprueba que coinciden). Vista previa manual: `npm run estudio`.
 

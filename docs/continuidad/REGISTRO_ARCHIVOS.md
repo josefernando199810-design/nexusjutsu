@@ -391,6 +391,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/REGLAS_LAB.md` | Documento: Reglas del laboratorio en la nube (rama local `lab/nube-fases-5-17`) |
 | `docs/lab/RELEVO_NUBE.md` | Documento: RELEVO DE LA NUBE — fases 5 a 17 (modo aislado) |
 | `docs/lab/secuencia/CONTRATO_SECUENCIA.md` | Contrato: Secuencia cinematográfica |
+| `docs/lab/secuencia/MONTAJE.md` | Montaje «Unir imágenes y crear video» (bloque S2) |
 | `docs/LIMITACIONES.md` | Documento: Limitaciones y pendientes |
 | `docs/MANUAL_INSTALACION.md` | Documento: Manual de instalación de Nexusjutsu |
 | `docs/MANUAL_USUARIO.md` | Documento: Manual de usuario de Nexusjutsu |
@@ -468,6 +469,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/ejecutores/motion-limpieza.ts` | Aplicación de laboratorio — limpieza de Motion Graphics al ELIMINAR un usuario. |
 | `lib/lab/app/ejecutores/motion.ts` | Aplicación de laboratorio — ejecutores REALES de Motion Graphics (cola: "motion-historias", "motion-publicidad", "motion-creativa"). Qué hace: valida y normaliza los parámetros (lista cerrada de campos, tamaños acotados) |
 | `lib/lab/app/ejecutores/plantillas.ts` | Aplicación de laboratorio — ejecutar un workflow de la Biblioteca como PLANTILLA. Para los flujos sin grafo propio («editar-video-ia», GENJUTSU), la persona importa en «Biblioteca de workflows» un workflow en formato API |
+| `lib/lab/app/ejecutores/secuencia-montaje.ts` | Aplicación de laboratorio — ejecutor REAL «secuencia-video» (Secuencia cinematográfica · Unir imágenes y crear video, bloque S2). |
 | `lib/lab/app/ejecutores/tecnicas.ts` | Aplicación de laboratorio — técnicas de referencia (@n) REALMENTE instaladas en ComfyUI, leídas de su /object_info. Qué hace: construye el CatalogoTecnicas que pide lib/lab/edicion/imagen-crear.ts (mapearReferencias) a p |
 | `lib/lab/app/ejecutores/video.ts` | Aplicación de laboratorio — ejecutores de vídeo de la cola: "editar-video" (ffmpeg REAL: cortar, unir con fundido, velocidad, color, igualar color, extraer/quitar audio, redimensionar y efectos por región SIN IA), y los |
 | `lib/lab/app/estatico/biblioteca.css` | Bibliotecas (generaciones, personajes, proyectos, colecciones): sin desbordamiento horizontal de 390 a 1440 px. |
@@ -727,6 +729,11 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/recursos/sensores.ts` | Supervisión de sensores y recursos (panel /recursos). |
 | `lib/lab/recursos/snapshot.ts` | Instantánea de memoria del equipo (Fase 5.1). Qué hace: separa SIN mezclar RAM del sistema y VRAM de la GPU (sufijos RamMB / VramMB), redondea la RAM utilizable que informa el SO a la clase instalada (31,1 GB -> 32), int |
 | `lib/lab/recursos/vigilancia.ts` | Vigilancia periódica del gestor de motores (Fase 5, recursos). |
+| `lib/lab/secuencia/montaje/ffmpeg.ts` | Render REAL del montaje con ffmpeg: imágenes → clips con zoompan (Ken Burns, paneo, «parallax» como zoom diferencial), |
+| `lib/lab/secuencia/montaje/movimiento.ts` | Movimiento de cámara de cada escena (Ken Burns), común a ffmpeg (zoompan) y Remotion (CSS transform). SIN dependencias de Node |
+| `lib/lab/secuencia/montaje/plan.ts` | Resolución del plan de montaje (común a ffmpeg y Remotion): dimensiones, duraciones en FOTOGRAMAS enteros (reparto |
+| `lib/lab/secuencia/montaje/ritmo.ts` | Detección de pulsos (onsets) y de tempo en un audio, y alineación de los cortes del montaje a esos pulsos. |
+| `lib/lab/secuencia/montaje/tipos.ts` | Secuencia cinematográfica · «Unir imágenes y crear video» (bloque S2). Contrato del plan de montaje y su validación. |
 | `lib/lab/seleccion/componentes-imagen.ts` | Bloque I (prioridad 3) — Componentes de un modelo de imagen con cargadores separados y compatibilidad LoRA↔base. |
 | `lib/lab/seleccion/planificador.ts` | Selección automática conjunta de modelo base, LoRA y workflow para una tarea (prioridad 2, fases 5/6). Qué hace: una función PURA y determinista que, con la biblioteca de recursos, los workflows con su historial y la mem |
 | `lib/lab/video/ffmpeg.ts` | Constructores de argumentos de ffmpeg/ffprobe (siempre arrays, nunca cadenas de shell) y verificación de uniones. Ejecutor inyectable. Integración: reutilizar el ejecutor/binarios que ya resuelva Nexusjutsu (ruta de ffmp |
@@ -839,6 +846,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `remotion/src/HistoriaDoodle.tsx` | «Doodle 2D»: dibuja con Remotion exactamente el mismo SVG que usa el render con ffmpeg (un solo dibujo, dos motores). |
 | `remotion/src/index.ts` | Punto de entrada de Remotion: registra la raíz de composiciones |
 | `remotion/src/Raiz.tsx` | Dimensiones, fps y duración salen de las props (calculateMetadata): el adaptador las fija según el formato pedido. |
+| `remotion/src/SecuenciaFotos.tsx` | Secuencia de fotos con Ken Burns, fundidos y subtítulos. Mismo reparto de tiempos que el render ffmpeg: la escena i empieza en |
 | `remotion/src/TarjetaPublicitaria.tsx` | Tarjeta publicitaria por capas: marca, producto, oferta, precio (con el anterior tachado) y llamada a la acción. |
 | `remotion/src/tipos.ts` | Props de las composiciones. El adaptador de Nexusjutsu (lib/lab/motion/remotion/props.ts) valida el MISMO contrato |
 | `remotion/src/TituloTipografico.tsx` | Tipografía cinética: cada palabra entra con un resorte, se mantiene y sale con fundido; al compás de `bpm`. |
@@ -1034,6 +1042,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/remotion-render-real.test.ts` | Render REAL con Remotion (Chromium local + ffmpeg). Solo se ejecuta si Remotion está instalado y hay navegador; |
 | `test/lab/revision-hallazgos-2.test.ts` | Hallazgos de la revisión independiente corregidos por el coordinador (T15): P4 (límite de renders de Automatización |
 | `test/lab/revision-hallazgos.test.ts` | Correcciones de la revisión independiente (M2, B3, B4, P1, P2, P3). M1 está en cola-motor-liberacion.test.ts. |
+| `test/lab/secuencia-montaje.test.ts` | Secuencia cinematográfica · Unir imágenes y crear video (bloque S2). |
 | `test/lab/seguridad-host.test.ts` | Pruebas REALES (servidor HTTP en 127.0.0.1) de la protección contra DNS rebinding de lib/lab/app/servidor.ts (hallazgo X1). |
 | `test/lab/seguridad-lightx2v.test.ts` | [simulado] Revisión de seguridad del cliente LightX2V: solo loopback, sin redirecciones, rutas peligrosas en el cuerpo |
 | `test/lab/seguridad-modelos.test.ts` | [sintético] Revisión de seguridad de lectores de cabecera (safetensors/GGUF), hash e inventario: cabeceras maliciosas, |
