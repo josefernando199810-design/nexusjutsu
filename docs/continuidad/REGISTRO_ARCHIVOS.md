@@ -435,6 +435,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/paginas/workflows-lab.ts` | Pantalla «Biblioteca de workflows» (/workflows): importar (archivo o texto pegado), validar, buscar, versiones, restaurar, clasificar, activar, visibilidad (solo administración), eliminar y descargar. Usa c.s.workflows ( |
 | `lib/lab/app/servicios.ts` | Aplicación de laboratorio — composición de servicios con persistencia REAL en `<datos>/`. Une los módulos del laboratorio (workflows, bibliotecas compartidas, conversaciones, cola, motor) sobre almacenes en disco, y hace |
 | `lib/lab/app/servidor.ts` | Aplicación de laboratorio — servidor HTTP (solo 127.0.0.1). Une enrutador, sesión, CSRF, archivos estáticos y páginas. Reglas comunes: sin usuarios → /bienvenida; sin sesión → /entrar (API → 401); todo POST exige token C |
+| `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
+| `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
 | `lib/lab/benchmark/almacen.ts` | Persistencia JSON atómica del laboratorio de benchmarking: escritura a archivo temporal en el mismo directorio + rename, bajo una raíz validada (absoluta, sin ".."; opcionalmente dentro de directorios permitidos inyectad |
 | `lib/lab/benchmark/comparar.ts` | Comparación de ejecuciones de benchmark: agrupa las comparables (mismo entorno, misma tarea y mismo origen), calcula medianas por configuración y recomienda "la mejor calidad que cabe en los recursos con estabilidad". Or |
 | `lib/lab/benchmark/esquema.ts` | Esquema del laboratorio de benchmarking: tipos de una Ejecución (configuración comparada, entorno y mediciones) y validación. Campo OBLIGATORIO `origen`: "medido" / "simulado". Una comparación no puede mezclar ejecucione |
@@ -701,6 +703,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/app-sistema.test.ts` | Pruebas de las pantallas Inicio, Configuración, Usuarios y Recursos (servicios reales sobre carpeta temporal y servidor HTTP real en 127.0.0.1; el motor usa dobles que fallan -> SIMULADO: no hay ComfyUI/GPU/ffmpeg). |
 | `test/lab/app-video.test.ts` | Pruebas de «Crear video» y «Editar video» de la aplicación de laboratorio. REAL = ffmpeg/ffprobe, disco y servidor HTTP reales en 127.0.0.1; ComfyUI NO existe aquí (las rutas de IA se prueban solo en su camino «pendiente |
 | `test/lab/app-workflows.test.ts` | Pruebas de /workflows. REAL: servicios y servidor sobre disco temporal, HTTP real, reinicio. SIMULADO: el /object_info de ComfyUI es un servidor local falso (no hay ComfyUI, GPU ni modelos). |
+| `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
+| `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |
 | `test/lab/biblioteca.test.ts` | Pruebas simuladas (datos en memoria, sin GPU ni disco real) de la biblioteca central de recursos. |

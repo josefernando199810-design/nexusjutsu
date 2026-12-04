@@ -40,10 +40,14 @@ export function actores(u: Usuario) {
 const CLAVE_ARBITRO = Symbol.for("nexusjutsu.arbitro");
 // Libera ComfyUI cuando el pesado anterior fue de ComfyUI y el siguiente es de OTRO motor (si repite ComfyUI se reutilizan sus
 // modelos; tras un OOM la recuperación ya libera por su cuenta).
-const crearArbitro = (liberar: () => Promise<void>) => new Arbitro({ ahora: Date.now, antesDeConcederPesado: async (ctx) => { if (ctx.motorAnterior === "comfyui" && ctx.solicitud.motor !== "comfyui") await liberar(); } });
-function arbitroDelProceso(liberar: () => Promise<void>): Arbitro {
+// Antes de CUALQUIER pesado se descarga además el asistente local (Ollama, keep_alive 0) si hay gancho; su fallo nunca tumba la cola.
+const crearArbitro = (liberar: () => Promise<void>, liberarAsistente?: () => Promise<unknown>) => new Arbitro({ ahora: Date.now, antesDeConcederPesado: async (ctx) => {
+  if (liberarAsistente) { try { await liberarAsistente(); } catch { /* el asistente no es imprescindible */ } }
+  if (ctx.motorAnterior === "comfyui" && ctx.solicitud.motor !== "comfyui") await liberar();
+} });
+function arbitroDelProceso(liberar: () => Promise<void>, liberarAsistente?: () => Promise<unknown>): Arbitro {
   const g = globalThis as unknown as Record<symbol, Arbitro | undefined>;
-  return (g[CLAVE_ARBITRO] ??= crearArbitro(liberar));
+  return (g[CLAVE_ARBITRO] ??= crearArbitro(liberar, liberarAsistente));
 }
 
 export type Servicios = Awaited<ReturnType<typeof crearServicios>>;
@@ -57,6 +61,8 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   arbitro?: Arbitro | "global" | false;
   /** Gancho «antes de pesado»: libera la memoria del motor anterior. Por defecto, POST /free de ComfyUI (lib/engine/free.ts). */
   liberarMotor?: (comfyUrl: string) => Promise<unknown>;
+  /** Gancho «antes de pesado» del asistente local: por defecto descarga Ollama (keep_alive 0) si el chat local es Ollama. */
+  liberarAsistente?: () => Promise<unknown>;
   /** Medición de memoria para la recuperación tras OOM (por defecto la del guardián de recursos). */
   medirMemoria?: () => Promise<import("../recursos/snapshot.ts").MemorySnapshot>;
   /** Reloj de espera para la recuperación (pruebas). */
@@ -131,7 +137,11 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
       if (ok === false) avisosRecursos.push("ComfyUI no confirmó la liberación de memoria (no responde o no hay motor); se continúa.");
     } catch (e) { avisosRecursos.push(`No se pudo liberar la memoria del motor (${(e as Error)?.message ?? e}); se continúa.`); }
   };
-  const arbitro = opciones.arbitro === false ? null : opciones.arbitro === "global" ? arbitroDelProceso(liberarMotor) : (opciones.arbitro ?? crearArbitro(liberarMotor));
+  const liberarAsistente = opciones.liberarAsistente ?? (async () => {
+    const a = await ajustes();
+    return (await import("../asistente/ollama.ts")).crearLiberadorOllama({ baseUrl: a.llmUrl, modelo: a.llmModelo })();
+  });
+  const arbitro = opciones.arbitro === false ? null : opciones.arbitro === "global" ? arbitroDelProceso(liberarMotor, liberarAsistente) : (opciones.arbitro ?? crearArbitro(liberarMotor, liberarAsistente));
   const medir = opciones.medirMemoria ?? (guardian ? async () => inventarioASnapshot(await guardian.medir()) : null);
   const trabajos = crearTrabajos({
     almacen: almacenes.trabajos,
