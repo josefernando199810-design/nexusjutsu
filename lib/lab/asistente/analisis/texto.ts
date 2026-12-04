@@ -4,19 +4,20 @@
 // ZIP: nunca se extrae a disco; se listan entradas (nombre, tamaño, comprimido), se avisa de ejecutables y solo se leen en memoria
 // textos pequeños. Todo el contenido es NO CONFIABLE (no se obedecen instrucciones que contenga).
 import { readFile } from "node:fs/promises";
+import { resumenPorTrozos } from "./leer.ts";
 import { analizarWorkflow } from "../../workflows/formato.ts";
 import { validarWorkflow, type EsquemaNodos } from "../../workflows/validar.ts";
 import { esEjecutable, leerEntradaZip, listarZip, rutaPeligrosa } from "./zip.ts";
 import { recortar, type EntradaAnalisis, type ResultadoAnalisis } from "./tipos.ts";
 
 const MAX_LECTURA = 400_000;
-const leerTexto = async (ruta: string) => new TextDecoder("utf-8").decode((await readFile(ruta)).subarray(0, MAX_LECTURA));
 
+/** Texto/CSV/código/JSON: se recorre POR TROZOS (memoria constante, aunque el archivo sea grande); solo se guarda el principio para resumir. */
 export async function analizarTexto(e: EntradaAnalisis): Promise<ResultadoAnalisis> {
-  const t = await leerTexto(e.ruta);
-  const trozo = recortar(t, 10_000);
-  const lineas = t.split("\n").length;
-  return { estado: "listo", resumen: `Archivo ${e.formato.tipo === "codigo" ? `de código (.${e.formato.ext})` : e.formato.tipo === "json" ? "JSON" : "de texto"} de ${lineas} línea(s)${e.bytes > MAX_LECTURA ? " (leído solo el principio)" : ""}:\n${trozo}` };
+  const r = await resumenPorTrozos(e.ruta, MAX_LECTURA);
+  const trozo = recortar(r.texto, 10_000);
+  const tabla = e.formato.ext === "csv" || e.formato.ext === "tsv" ? ` Tabla de ${r.lineas} fila(s) (la primera suele ser la cabecera); se muestran solo las primeras líneas.` : "";
+  return { estado: "listo", resumen: `Archivo ${e.formato.tipo === "codigo" ? `de código (.${e.formato.ext})` : e.formato.tipo === "json" ? "JSON" : "de texto"} de ${r.lineas} línea(s), ${r.bytes} bytes${r.truncado ? " (resumen del principio; el resto se contó pero no se carga en memoria)" : ""}.${tabla}\n${trozo}` };
 }
 
 export type DepsWorkflow = { esquema?: () => EsquemaNodos | undefined; modelosInstalados?: () => Promise<Set<string> | null> };

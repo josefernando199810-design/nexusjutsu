@@ -45,3 +45,11 @@ local), el MISMO historial (`c.s.conversaciones`, por usuario) y las MISMAS conv
 - Errores de adjuntos: 404 chat/adjunto ajeno (también admin), 409 más de 10 sin enviar / aún procesando / ya enviado al retirar, 413 por tipo, 415 firma/extensión incoherente, ejecutable, ZIP con rutas peligrosas («../», absolutas) o bomba de compresión. Turno: `adjuntos` solo ids pendientes de ESA conversación y listos (404/409/400); `contexto` = `{pantalla (^[a-z0-9-]{1,40}$), ruta (empieza por «/»), proyectoId?}` validado (400); un `proyectoId` que no sea un trabajo propio se ignora.
 - **Nuevo** `POST /api/prompts/:id/cancelar` → `{ok, cancelado}`. El turno SSE ya NO se cancela al cerrarse la conexión (navegar a otra pantalla): sigue en el servidor y termina «completo»; solo se cancela con esta ruta (el chat completo la usa en «Detener respuesta»; el flotante debe hacer lo mismo).
 - Nueva herramienta de solo lectura del asistente `trabajosRecientes` (últimos trabajos del propio usuario con su error) para interpretar errores.
+
+## Memoria, experiencias y conocimiento (2026-12-04; ver `ARQUITECTURA_MEMORIA.md`)
+
+- Pantalla `GET /creacion-prompts/memoria` (sin entrada de menú; enlace «Memoria del asistente» en la lista del chat) + POST `nuevo`, `:mid/{editar,confirmar,activar,desactivar,eliminar}`, `conocimiento/reindexar` (solo administración; 403 si no).
+- API JSON: `/api/asistente/memoria` (+ `/:id`, `/:id/{editar,confirmar,activar,desactivar,eliminar}`), `GET /api/asistente/experiencias`, `GET /api/asistente/conocimiento?q=`, `GET /api/asistente/conocimiento/estado`, `POST /api/asistente/conocimiento/reindexar` (admin). Lo ajeno: 404 también para admin.
+- Nuevas herramientas de solo lectura: `buscarConocimiento`, `buscarMemoria`, `experienciasSimilares`, `recomendarModelos`, `consultarSkill`; `proponerRecuerdo` (solo propone; denegada con adjuntos).
+- Nuevo evento SSE `esperando-recursos` `{ modo: "esperando"|"ligero"|"sin-modelo", motivo }` (en el motor es un `aviso` con campo `recursos`); fin con motivo `recursos-ocupados` si se agota la espera. El chat flotante y el completo muestran «Esperando recursos…».
+

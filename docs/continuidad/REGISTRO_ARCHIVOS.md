@@ -291,6 +291,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/workflows-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/workflows-820.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
+| `docs/lab/asistente/ARQUITECTURA_MEMORIA.md` | Arquitectura de memoria, experiencias y conocimiento del asistente |
 | `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
@@ -467,6 +468,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/paginas/acceso.ts` | Pantallas de acceso: primer arranque (crear administración), entrar y salir. |
 | `lib/lab/app/paginas/asistente-api.ts` | API JSON del asistente ampliado (contrato: docs/lab/asistente/CONTRATO_CHAT.md), compartida por el chat completo y el flotante: |
 | `lib/lab/app/paginas/asistente-comun.ts` | Piezas compartidas del asistente ampliado (chat completo /creacion-prompts y chat flotante): servicio de adjuntos con análisis local |
+| `lib/lab/app/paginas/asistente-memoria.ts` | Pantalla «Memoria del asistente» (/creacion-prompts/memoria): consultar, buscar, añadir, editar, confirmar, desactivar y eliminar los |
 | `lib/lab/app/paginas/biblioteca.ts` | Aplicación de laboratorio — «Mis generaciones», «Mis personajes», «Mis proyectos» y colecciones (bibliotecas personales y compartidas). Qué hace: usa c.s.compartir (lib/lab/compartir/biblioteca.ts) para listar, buscar, v |
 | `lib/lab/app/paginas/buscador.ts` | Pantalla en construcción (2026-12-04): la desarrolla un agente en este bloque. Dueño único de este archivo. |
 | `lib/lab/app/paginas/carpetas-vigiladas.ts` | Pantalla en construcción (2026-12-04): la desarrolla un agente en este bloque. Dueño único de este archivo. |
@@ -491,14 +493,24 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/asistente/analisis/documentos.ts` | Análisis local de documentos: PDF (pdftotext), Word .docx y Excel .xlsx (ZIP leído EN MEMORIA con zlib y límites). .doc/.xls antiguos |
 | `lib/lab/asistente/analisis/herramientas.ts` | Detección REAL de herramientas locales del análisis de adjuntos (ffmpeg, ffprobe, pdftotext, transcriptor) y ejecución segura. |
 | `lib/lab/asistente/analisis/index.ts` | Analizador local de adjuntos del asistente: despacha por tipo a un procesador (imagen/vídeo/audio → medios.ts; pdf/word/excel → |
+| `lib/lab/asistente/analisis/leer.ts` | Lectura ACOTADA de archivos para el análisis de adjuntos: nunca se carga un archivo entero si solo hace falta el principio. |
 | `lib/lab/asistente/analisis/medios.ts` | Análisis local de imagen, vídeo y audio. Datos técnicos SIEMPRE reales (cabeceras propias / ffprobe); el contenido semántico solo |
 | `lib/lab/asistente/analisis/texto.ts` | Análisis local de texto, código, JSON, workflows de ComfyUI y ZIP (listado EN MEMORIA). Texto con límite de lectura. Workflows: |
 | `lib/lab/asistente/analisis/tipos.ts` | Tipos comunes del análisis local de adjuntos del asistente. |
 | `lib/lab/asistente/analisis/vision.ts` | Visión local con Ollama para el análisis de imágenes y fotogramas (solo 127.0.0.1; nada sale del equipo). |
 | `lib/lab/asistente/analisis/zip.ts` | Lector de ZIP EN MEMORIA para los adjuntos del asistente (nunca escribe ni extrae nada a disco). |
+| `lib/lab/asistente/conocimiento/embeddings.ts` | Embeddings LOCALES vía Ollama (/api/embed) para la búsqueda semántica del asistente. |
+| `lib/lab/asistente/conocimiento/fragmentar.ts` | Fragmentado de documentos Markdown para la biblioteca de conocimiento del asistente. |
+| `lib/lab/asistente/conocimiento/indice.ts` | Biblioteca de conocimiento de Nexusjutsu para el asistente (RAG local, solo lectura, global: no contiene datos de usuarios). |
+| `lib/lab/asistente/conocimiento/texto.ts` | Texto en español para la búsqueda léxica del asistente: normalización, tokenizado, raíces ligeras y BM25 (sin dependencias). |
+| `lib/lab/asistente/experiencias/experiencias.ts` | Experiencias del asistente: lo que REALMENTE pasó en los trabajos terminados de cada usuario (medido, no inferido). |
 | `lib/lab/asistente/formatos.ts` | Formatos de adjuntos del asistente (chat completo y flotante): detección por FIRMA (bytes mágicos), coherencia con la extensión |
 | `lib/lab/asistente/funciones.ts` | Funciones del asistente local (Prioridad 7): mejorar/traducir un prompt, proponer parámetros y explicar un error o un |
+| `lib/lab/asistente/memoria/memoria.ts` | Memoria persistente del asistente, POR USUARIO (recuerdos que mejoran las respuestas SIN reentrenar ni tocar pesos). |
 | `lib/lab/asistente/ollama.ts` | Cliente de Ollama (API NATIVA /api/chat) para el asistente local en español (Prioridad 7). |
+| `lib/lab/asistente/recomendar.ts` | Recomendación de modelos y LoRA para una tarea, con datos REALES (solo lectura): catálogo/recursos instalados, compatibilidad de |
+| `lib/lab/asistente/recursos-gpu.ts` | ¿Hay una generación pesada usando (o a punto de usar) la GPU? Consulta tolerante al gestor/árbitro de recursos del proceso. |
+| `lib/lab/asistente/skills.ts` | «Skills» del asistente: plantillas de instrucciones por tarea que el modelo pide con la herramienta `consultarSkill`. |
 | `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
 | `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
 | `lib/lab/automatizacion/permisos.ts` | Carpetas vigiladas — qué carpetas puede vigilar cada usuario. |
@@ -838,8 +850,14 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/app-workflows.test.ts` | Pruebas de /workflows. REAL: servicios y servidor sobre disco temporal, HTTP real, reinicio. SIMULADO: el /object_info de ComfyUI es un servidor local falso (no hay ComfyUI, GPU ni modelos). |
 | `test/lab/asistente-adjuntos.test.ts` | Pruebas de formatos y análisis local de adjuntos del asistente. REAL: ffmpeg/ffprobe/pdftotext del sistema, archivos generados |
 | `test/lab/asistente-api.test.ts` | Pruebas de la API JSON del asistente ampliado con HTTP REAL (servidor del laboratorio en 127.0.0.1, servicios sobre carpeta temporal y |
+| `test/lab/asistente-ayudas-memoria.ts` | Ayudas de las pruebas de memoria, conocimiento, experiencias y herramientas del asistente (no es una prueba). |
 | `test/lab/asistente-ayudas.ts` | Ayudas de las pruebas del asistente ampliado (no es una prueba): constructores de archivos mínimos REALES (PNG, PDF, DOCX, XLSX, |
+| `test/lab/asistente-conocimiento.test.ts` | Biblioteca de conocimiento (RAG local) del asistente: fragmentado, BM25 en español, embeddings locales de Ollama (detección por /api/tags, |
+| `test/lab/asistente-espera-navegador.test.ts` | «Esperando recursos…» en Chromium REAL (Playwright; si no está, la prueba se OMITE y lo dice): con una generación activa el chat flotante |
+| `test/lab/asistente-experiencias.test.ts` | Experiencias del asistente con trabajos REALES de la cola (ejecutor simulado), HTTP real y almacén en disco: se registra lo MEDIDO |
 | `test/lab/asistente-funciones.test.ts` | Pruebas de las funciones del asistente. SIMULADAS: el «modelo» es un guion; los validadores son los REALES de la app. |
+| `test/lab/asistente-herramientas.test.ts` | Herramientas y «skills» del asistente (buscarConocimiento, buscarMemoria, experienciasSimilares, recomendarModelos, consultarSkill, |
+| `test/lab/asistente-memoria.test.ts` | Memoria persistente del asistente por usuario, con HTTP REAL (servidor del laboratorio en 127.0.0.1), almacén REAL en disco y un |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
 | `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |

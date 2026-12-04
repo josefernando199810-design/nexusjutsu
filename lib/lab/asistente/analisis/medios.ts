@@ -4,6 +4,7 @@
 // descripción ni una transcripción. Antes de cargar visión o transcripción se pide turno al árbitro de recursos (`pesado`): con una
 // generación activa se espera o se pospone, sin interrumpirla. Fotogramas: se extraen con ffmpeg a una carpeta temporal propia
 // (nunca ZIP) y se borran siempre. Rutas a ffmpeg/ffprobe con `file:` (localPath).
+import { leerInicio } from "./leer.ts";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -58,7 +59,7 @@ async function imagenParaVision(e: EntradaAnalisis, h: Herramientas, signal?: Ab
 
 export async function analizarImagen(e: EntradaAnalisis, d: DepsMedios): Promise<ResultadoAnalisis> {
   d.progreso(0.1, "Leyendo metadatos");
-  const datos = await readFile(e.ruta);
+  const datos = (await leerInicio(e.ruta, 512 * 1024)).datos; // las dimensiones están en la cabecera: no hace falta cargar la imagen entera
   const dim = dimensionesImagen(datos);
   const meta = `Imagen ${e.formato.formato.toUpperCase()}${dim ? ` de ${dim.ancho}×${dim.alto} px` : ""} (${kb(e.bytes)}).`;
   d.progreso(0.25, "Buscando un modelo de visión");

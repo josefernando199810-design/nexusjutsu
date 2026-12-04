@@ -29,3 +29,11 @@
 .pr-adj-nombre { font-weight: 600; }
 .pr-adj-progreso { width: 120px; max-width: 100%; vertical-align: middle; }
 .pr-adjunto-tipo { display: inline-block; padding: 6px 8px; border: 1px solid var(--nx-borde, #2a3350); border-radius: 6px; font-size: .8rem; text-transform: uppercase; }
+/* Memoria del asistente (/creacion-prompts/memoria) */
+.me-texto { max-width: 38rem; overflow-wrap: anywhere; white-space: pre-wrap; }
+.me-acciones { white-space: nowrap; }
+.me-acciones .nx-en-linea { display: inline-block; margin: 0 .15rem .15rem 0; }
+.me-medicion { margin: .4rem 0 0; display: grid; grid-template-columns: max-content 1fr; gap: .15rem .75rem; font-size: .9em; }
+.me-medicion dt { font-weight: 600; } .me-medicion dd { margin: 0; overflow-wrap: anywhere; }
+.me-fragmento { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .9em; color: var(--nx-texto-2, #555); margin-top: .2rem; }
+.pr-espera { font-style: italic; }
