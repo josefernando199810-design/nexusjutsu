@@ -57,6 +57,12 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 ## 4. Decisiones pendientes
 
+- **Decididas por el usuario (2026-12-04, encargo «Completar funciones pendientes»):** una sola aplicación final (el
+  laboratorio es temporal y sus funciones se integran en el programa original); «Crear video» con 5 escenas por defecto,
+  ampliable a 12; Remotion y FFmpeg complementarios según la operación; `D:\descargas_nexusjutsu` entre las ubicaciones
+  conocidas de modelos; la desinstalación conserva por defecto modelos, LoRA, proyectos y datos personales (borrarlos
+  exige una confirmación independiente y explícita); no se elimina ninguna rama antigua.
+
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
 - Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
 - «Reintentar» reanuda desde el manifiesto (decidido por el usuario el 2026-12-04: se conserva y se añade «Reiniciar desde cero»).
