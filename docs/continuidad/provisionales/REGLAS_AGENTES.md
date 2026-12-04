@@ -25,7 +25,9 @@ Fuentes que reúne: `docs/lab/REGLAS_LAB.md` (reglas 1–15 del laboratorio), `.
    real · pendiente · bloqueado.
 9. Textos visibles en español; TypeScript estricto ESM compatible con `--experimental-strip-types`; sin dependencias
    nuevas sin justificar licencia, tamaño y necesidad.
-10. Ningún agente publica, despliega, borra datos del usuario ni expone servicios.
+10. Ningún agente despliega, borra datos del usuario ni expone servicios.
+11. Guardado (usuario, 2026-12-04): el coordinador hace commit y push a GitHub tras cada bloque; trabajo incompleto en
+    ramas `wip/<tema>` subidas; sin force push; sin credenciales ni datos personales; nada solo en worktrees.
 
 ## Especialidades → skill a cargar
 

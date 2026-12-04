@@ -6,7 +6,7 @@
 //
 // Detecta: archivos nuevos sin registrar · rutas registradas o documentadas inexistentes · módulos sin conexiones
 // documentadas · tareas «verificadas» sin evidencia · documentación desactualizada o con fecha que retrocede ·
-// bitácoras modificadas · cambios sin guardar · trabajo pendiente en ramas o worktrees · respaldos incompletos.
+// bitácoras modificadas · cambios sin guardar · trabajo pendiente en ramas o worktrees · commits sin subir a GitHub.
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -180,7 +180,7 @@ for (const doc of [RELAY_NUBE, "MAPA_PROYECTO.md", "docs/lab/MAPA_TRABAJO_NUBE.m
 
 // 10. Cambios sin guardar, ramas y worktrees con trabajo sin integrar.
 const dirty = git("status", "--porcelain")?.trim();
-if (dirty) warnings.push(`Cambios sin commit (${dirty.split("\n").length} archivos): relevo, commit y respaldo antes de terminar`);
+if (dirty) warnings.push(`Cambios sin commit (${dirty.split("\n").length} archivos): ficha, commit y push antes de terminar`);
 const worktrees = (git("worktree", "list", "--porcelain") ?? "").split("\n").filter((l) => l.startsWith("worktree ")).slice(1);
 for (const w of worktrees) warnings.push(`Worktree activo sin integrar: ${w.slice(9)} (integrar en la rama de sesión y eliminarlo)`);
 const ramas = (git("for-each-ref", "--format=%(refname:short)", "refs/heads") ?? "").split("\n").filter(Boolean);
@@ -189,18 +189,12 @@ for (const r of ramas) {
   if (n > 0) warnings.push(`Rama local «${r}» con ${n} commit(s) no integrados en HEAD`);
 }
 
-// 11. Respaldos: el último respaldo descargable debe corresponder a HEAD.
-const REG_RESP = ".respaldos/registro.jsonl";
-if (!exists(REG_RESP)) warnings.push("Sin respaldo descargable en esta copia (node scripts/continuidad/respaldo.mjs)");
-else {
-  const lineas = read(REG_RESP).trim().split("\n").filter(Boolean);
-  const ultimo = lineas.length ? JSON.parse(lineas.at(-1)) : null;
-  const head = git("rev-parse", "HEAD")?.trim();
-  if (!ultimo || !ultimo.verificado) warnings.push("El último respaldo no superó la verificación de restauración");
-  else if (ultimo.commit !== head) {
-    const n = git("rev-list", "--count", `${ultimo.commit}..HEAD`)?.trim();
-    warnings.push(`Respaldo incompleto: el último respaldo es de ${ultimo.commit.slice(0, 7)} y HEAD va ${n ?? "?"} commit(s) por delante`);
-  }
+// 11. Sincronización con GitHub (regla R9): ninguna rama local con commits sin subir.
+for (const r of ramas) {
+  const up = git("rev-parse", "--abbrev-ref", `${r}@{upstream}`)?.trim();
+  if (!up) { warnings.push(`Rama local «${r}» sin rama remota: git push -u origin ${r}`); continue; }
+  const n = Number(git("rev-list", "--count", `${up}..${r}`)?.trim() || 0);
+  if (n > 0) warnings.push(`Rama «${r}» con ${n} commit(s) sin subir a ${up}: git push`);
 }
 
 if (estricto) { errors.push(...warnings.map((w) => `(estricto) ${w}`)); warnings.length = 0; }

@@ -12,8 +12,9 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Rama de trabajo:** `ccr-121d3786-khqmzu` (local). Historial real: `59fdd33` (remoto) → `7b95f9d` (laboratorio
   recuperado del ZIP, etiqueta `lab-65766f9-recuperado`) → `c2767e9` (sistema de continuidad) → commits de esta sesión.
 - **Rama separada:** `wip/genjutsu-anatomia` (GENJUTSU, anatomía por identidad) hasta revisión e integración.
-- **Origin PÚBLICO:** sin push del laboratorio. Lo único subido de esta sesión son los dos commits de continuidad
-  iniciales (`901ba94`, `f46021a`: documentación sobre la base Openjutsu, sin código del laboratorio).
+- **Guardado:** desde el 2026-12-04 el usuario autoriza commit **y push** a GitHub tras cada bloque aunque `origin`
+  sea público (regla R9). Rama de trabajo y `wip/genjutsu-anatomia` subidas sin force push. Respaldos ZIP/TAR.GZ
+  solo a petición o si falla el push (primer respaldo `bdb56a4` ya entregado).
 - **Pruebas tras la recuperación:** `npm test` 388/388 (incluye `tsc`), `test/lab` 779/779.
 - **Prioridad 1 (seguridad):** auditoría independiente en curso por un agente revisor.
 
@@ -21,15 +22,13 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 1. Revisar e integrar la auditoría de seguridad (Prioridad 1) con sus pruebas de regresión.
 2. Revisar e integrar `wip/genjutsu-anatomia` (Prioridad 2) cuando compile y pase las pruebas.
-3. Generar respaldo verificado (`node scripts/continuidad/respaldo.mjs --pruebas`) y entregarlo al usuario.
+3. Commit y push tras cada bloque; comprobar `git status -sb`.
 4. Continuar con Prioridad 3 (árbitro + recuperación OOM en la cola, `lib/lab/app/nucleo/trabajos.ts`).
 
 ## 3. Bloqueos y riesgos
 
 - Sin GPU, Windows, modelos, Ollama, Tailscale ni discos `D:` en la nube: lo que dependa de ellos queda
   «implementado sin validación real» o «bloqueado».
-- `origin` es público: el respaldo permanente depende de que el usuario descargue los paquetes o cree un
-  repositorio privado y autorice la sincronización.
 - `npm run build` sobre la base Openjutsu terminaba con código 1 por el aviso de vulnerabilidad de Next.js 16.4.2;
   el laboratorio usa Next.js ^16.4.6: revisar al tocar el build.
 - Ramas de sesiones anteriores ya publicadas en `origin` antes de la orden de no publicar
@@ -38,7 +37,6 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 
 ## 4. Decisiones pendientes
 
-- Repositorio privado («Nexusjutsu-Privado») y autorización de sincronización: decide el usuario.
 - Conciliar en el PC `PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`, `CLAUDE.md` con sus provisionales.
 - Nombre en código (`openjutsu` en partes heredadas) vs. Nexusjutsu: se mantiene hasta que decida el usuario.
 
@@ -75,3 +73,15 @@ entradas al final. El detalle por tarea (fichas R8) está en `docs/lab/RELEVO_NU
 - **Evidencia:** `npm test` 388/388, `test/lab` 779/779 tras importar.
 - **Decisión:** el repositorio `origin` es público → no se sube el laboratorio; respaldos descargables.
 - **Siguiente:** seguridad (Prioridad 1) y GENJUTSU (Prioridad 2), después respaldo.
+
+### 2026-12-04 · session_01FUpGGhSkAnKqtjV7rikVBa · Regla permanente de guardado
+- **Encargo del usuario:** commit y push a GitHub tras cada bloque (aunque el repositorio sea público), trabajo
+  incompleto en ramas independientes subidas, sin force push, sin credenciales ni datos personales, respaldos
+  ZIP/TAR.GZ/bundle solo a petición o si falla la sincronización, y ahorro de tokens.
+- **Hecho:** regla incorporada en `CLAUDE.md`, `AGENTS.md`, `.claude/skills/orquestar/SKILL.md`,
+  `.claude/skills/relevo/SKILL.md`, los 7 agentes de `.claude/agents/`, R9 de las reglas, regla 14 de
+  `docs/lab/REGLAS_LAB.md` y el provisional de reglas de agentes. `verificar.mjs` sustituye el aviso de respaldo por
+  el de commits sin subir. Push de `ccr-121d3786-khqmzu` (`f46021a..5581079`, fast-forward) y de `wip/genjutsu-anatomia`.
+- **Evidencia:** `git push` sin errores; `git status -sb` sin «ahead»; revisión de credenciales con `git grep` sin
+  coincidencias (solo `.env.example`, plantilla sin valores).
+- **Siguiente:** integrar seguridad (P1), edición inteligente (P8), flujos de Motion (P9) y guía Codex (P10) al terminar sus agentes.

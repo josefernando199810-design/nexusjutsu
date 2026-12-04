@@ -2,7 +2,7 @@
 name: orquestar
 description: Coordinador de agentes de Nexusjutsu (versión de proyecto, con relevo, mapa y respaldos integrados). Úsala cuando el usuario pida desarrollo continuo, trabajar por fases, "orquestar", avanzar un plan con varias tareas, o cuando una tarea toque varios módulos (arquitectura + código + pruebas + documentación). Planifica, reparte trabajo entre subagentes según el modelo adecuado, evita que dos agentes toquen los mismos archivos, integra, verifica, documenta y deja un punto de recuperación por fase.
 ---
-<!-- Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo · Fusión: versión del laboratorio (ZIP 65766f9, sin cabecera) + versión de continuidad del repo (2026-12-04). Prevalece sobre la skill general «orquestar». -->
+<!-- Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa · Tipo: normativo · Regla de guardado con push (usuario, 2026-12-04) · Fusión: versión del laboratorio (ZIP 65766f9, sin cabecera) + versión de continuidad del repo (2026-12-04). Prevalece sobre la skill general «orquestar». -->
 
 ## REGLA SUPREMA — mapa, relevo y recuperación (prioridad sobre todo lo demás)
 
@@ -13,8 +13,12 @@ El proyecto nunca depende de una conversación, sesión, agente, worktree o serv
 - **Después de cada tarea importante** (no solo al final): registrar en `docs/lab/RELEVO_NUBE.md` la ficha completa
   (objetivo, archivos, funciones, conexiones, dependencias, decisiones, errores, soluciones, pruebas y resultado,
   limitaciones, estado real, commit, siguiente tarea exacta — plantilla en `docs/continuidad/REGLAS_DE_DOCUMENTACION.md` R8),
-  actualizar mapas y `docs/lab/arquitectura/CONEXIONES.md` si cambió la estructura, `npm run continuidad` sin errores,
-  **commit + push**, y `node scripts/continuidad/respaldo.mjs` (punto de recuperación descargable con SHA-256).
+  actualizar mapas, plan y `docs/lab/arquitectura/CONEXIONES.md` si cambió la estructura, `npm run continuidad` sin errores,
+  **commit + push** y comprobar que el remoto está al día (`git status -sb`). Sin force push. Respaldos
+  (`scripts/continuidad/respaldo.mjs`) solo si el usuario los pide o falla el push; si el push falla, resolverlo antes de seguir.
+- **Trabajo incompleto:** en una rama `wip/<tema>` subida a GitHub; nunca solo en un worktree o en el contenedor.
+- **Privacidad:** nada de credenciales, datos personales ni archivos privados en commits.
+- **Tokens:** no repetir investigaciones, auditorías ni pruebas cuyo objeto no cambió.
 - **Ningún trabajo queda en un worktree:** el coordinador integra cada worktree en la rama de sesión antes de cerrar la
   tarea; `verificar.mjs` avisa de worktrees y ramas locales con commits sin integrar.
 - **Estado honesto:** cada resultado se clasifica como *verificado realmente*, *verificado mediante simulación*,

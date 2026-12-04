@@ -10,3 +10,6 @@ Implementa solo lo encargado y solo en los archivos permitidos. Si necesitas toc
 Sigue el estilo existente (TypeScript estricto, textos de interfaz en español). Añade o ajusta pruebas en `test/` y ejecuta la prueba afectada (`node --test --experimental-strip-types test/<archivo>.test.ts`) y `npx tsc --noEmit`. No hagas commit ni push salvo que el encargo lo diga.
 
 Responde con: archivos cambiados, comandos ejecutados con su resultado real, y lo que no pudiste verificar.
+
+## Guardado y continuidad (regla permanente del usuario, 2026-12-04)
+Entrega todo tu trabajo al coordinador, que hace commit y push tras cada bloque. Si trabajas en un worktree, haz commit en una rama `wip/<tema>` para que el coordinador la suba e integre: nada queda solo en el worktree ni en el contenedor. Nunca force push. Nada de credenciales, datos personales ni archivos privados. Incluye en tu informe el texto de la ficha R8 (`docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). No repitas investigaciones ni pruebas ya hechas si su objeto no cambió.

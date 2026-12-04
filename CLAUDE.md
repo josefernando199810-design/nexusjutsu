@@ -30,10 +30,13 @@ sustituye la lectura.
   terceros o cambios destructivos.
 - **REGLA SUPREMA:** mapa, relevo y recuperación tienen prioridad sobre cualquier tarea de desarrollo.
   El proyecto nunca depende de una conversación, sesión, agente, worktree o servidor temporal.
-- **El repositorio `origin` es PÚBLICO** (fork de D3voz/openjutsu): **prohibido hacer push** del código del
-  laboratorio sin autorización expresa. Los avances se guardan en commits locales y se entregan como
-  respaldos descargables (`node scripts/continuidad/respaldo.mjs`). Un commit en el contenedor no es un
-  respaldo permanente.
+- **Regla permanente de guardado (usuario, 2026-12-04, sustituye a las anteriores):** commit **y push** a GitHub
+  tras cada bloque de trabajo, comprobando que el remoto quedó al día (`git status -sb` sin «ahead»); trabajo
+  incompleto en ramas propias (`wip/<tema>`) también subidas; nada queda solo en el contenedor ni en worktrees;
+  sin force push; excluir credenciales, datos personales y archivos privados; ZIP/TAR.GZ/bundles solo si el usuario
+  los pide o falla la sincronización (`scripts/continuidad/respaldo.mjs`). Si falla el push, resolverlo antes de
+  seguir acumulando trabajo.
+  El repositorio `origin` es público (fork de D3voz/openjutsu); el usuario autorizó expresamente sincronizarlo.
 - **Nunca sobrescribir documentación más reciente con documentación antigua.** Los documentos que solo
   existen en el PC del usuario (`PLAN_MAESTRO.md`, `docs/REGLAS_AGENTES.md`, `AGENTS.md`/`CLAUDE.md` de Codex)
   no se inventan: hay provisionales marcados en `docs/continuidad/provisionales/` para conciliar en el PC.
@@ -50,10 +53,11 @@ sustituye la lectura.
   `.claude/skills/orquestar/SKILL.md`). Agentes del proyecto en `.claude/agents/`.
   Pasa siempre `model` explícito al lanzar agentes (`haiku` para Explore, `sonnet` para
   Desarrollador).
-- **Cada tarea importante** (no solo al final) termina con: ficha en `docs/lab/RELEVO_NUBE.md`
-  (plantilla R8), mapas/registro/conexiones al día, `verificar.mjs` sin errores, commit local y
-  `node scripts/continuidad/respaldo.mjs` (ZIP acumulado + incremental + bundle, verificados). Un trabajo
-  sin ficha ni respaldo se considera no terminado.
+- **Cada bloque de trabajo** (no solo al final) termina con: ficha en `docs/lab/RELEVO_NUBE.md`
+  (plantilla R8), mapas/registro/conexiones/plan al día, `verificar.mjs` sin errores, **commit y push**
+  y comprobación de que el remoto está al día. Un trabajo sin ficha ni push se considera no terminado.
+- Tokens: no repetir investigaciones, auditorías ni pruebas ya hechas si lo que prueban no cambió; pruebas por
+  archivo durante el desarrollo y la batería completa al integrar.
 - Todo archivo versionado figura en `docs/continuidad/REGISTRO_ARCHIVOS.md`
   (`node scripts/continuidad/registro.mjs --actualizar`); `verificar.mjs` falla si falta alguno.
 - Agentes: entregan su código al coordinador; ningún trabajo queda solo en un worktree.
@@ -76,7 +80,7 @@ sustituye la lectura.
 | `scripts/continuidad/verificar.mjs` | Comprobación automática del sistema |
 | `scripts/continuidad/comparar-zip.mjs` | Inventario repo ↔ ZIP (solo lectura) |
 | `scripts/continuidad/registro.mjs` | Registro de archivos (`--pendientes`, `--actualizar`) |
-| `scripts/continuidad/respaldo.mjs` | Respaldos descargables verificados |
+| `scripts/continuidad/respaldo.mjs` | Respaldos descargables verificados (solo si el usuario los pide o falla el push) |
 | `docs/continuidad/REGISTRO_ARCHIVOS.md` | Función de cada archivo versionado |
 | `docs/continuidad/provisionales/` | Provisionales de documentos que solo existen en el PC |
 | `docs/recuperacion/zip-65766f9/` | LEEME, INDICE, PENDIENTES y manifiesto del ZIP recuperado |

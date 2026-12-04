@@ -7,7 +7,8 @@ when_to_use: Inicio de sesión, cierre de sesión, cambios de fase, antes de que
 
 # Relevo permanente
 
-La sesión en la nube es efímera: **lo único que sobrevive es lo que está en git y subido**.
+La sesión en la nube es efímera: **lo único que sobrevive es lo que está en git y subido a GitHub** (push
+autorizado por el usuario el 2026-12-04 tras cada bloque de trabajo).
 
 ## Al empezar
 
@@ -32,8 +33,9 @@ La sesión en la nube es efímera: **lo único que sobrevive es lo que está en 
 3. Si cambió la estructura, actualiza `MAPA_DEL_PROYECTO.md` (y su fecha).
 4. `node scripts/continuidad/verificar.mjs` → sin errores.
 5. `git add` + commit (`Relevo: <resumen>`) + `git push -u origin <rama-asignada>`
-   (reintentar hasta 4 veces ante errores de red).
-6. Confirma al usuario el commit subido.
+   (reintentar hasta 4 veces ante errores de red; nunca force push). Ramas `wip/<tema>` también se suben.
+6. Comprueba `git status -sb` (sin «ahead») y confirma al usuario el commit subido. Si el push falla, resolverlo
+   antes de seguir trabajando; solo entonces, como último recurso, `node scripts/continuidad/respaldo.mjs`.
 
 ## Reglas
 

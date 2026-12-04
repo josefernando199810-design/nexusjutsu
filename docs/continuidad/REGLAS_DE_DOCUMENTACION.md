@@ -1,6 +1,6 @@
 # Reglas de documentación
 
-> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (R8–R9 añadidas tras recuperar el ZIP) · Tipo: normativo
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (R8–R9; R9 actualizada con la regla de guardado en GitHub) · Tipo: normativo
 
 ## R1. Cabecera fechada obligatoria
 
@@ -95,9 +95,12 @@ con `git log`; si se conoce, se pone su hash corto):
 `verificar.mjs` marca como error una ficha cuyo **Estado real** diga «verificado realmente», «terminado» o
 «completado» sin comando o cifras en **Pruebas:**, y avisa si falta **Commit:**.
 
-## R9. Respaldos
+## R9. Guardado en GitHub y respaldos
 
-Tras cada bloque importante: `node scripts/continuidad/respaldo.mjs`. Genera en `.respaldos/` (excluida de git)
-el ZIP acumulado `Nexusjutsu-Codigo-Completo-Actualizado.zip`, el `Nexusjutsu-Respaldo-Completo.tar.gz` (bundle
-con el historial completo) y un paquete incremental, todos con manifiesto SHA-256, y comprueba la restauración en
-otra carpeta. Los archivos se entregan al usuario como descargas: el contenedor es efímero.
+- Tras cada bloque de trabajo: commit **y push** a la rama de trabajo, y comprobación de que el remoto quedó al día
+  (`git status -sb` sin «ahead»). Autorizado por el usuario el 2026-12-04 aunque el repositorio sea público.
+- Trabajo incompleto: rama `wip/<tema>` subida a GitHub. Ningún avance queda solo en el contenedor o en un worktree.
+- Nunca force push. Nunca credenciales, datos personales ni archivos privados (revisar el diff antes de subir).
+- `node scripts/continuidad/respaldo.mjs` (ZIP acumulado, TAR.GZ con bundle e incremental, verificados) **solo** si el
+  usuario lo pide o si falla la sincronización con GitHub. Si el push falla, se resuelve antes de seguir.
+- `verificar.mjs` avisa de ramas locales con commits sin subir (error con `--estricto`).

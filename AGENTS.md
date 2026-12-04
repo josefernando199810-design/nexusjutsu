@@ -12,8 +12,10 @@ Resumen mínimo:
 2. Respetar la fase vigente y las restricciones del usuario indicadas en `CLAUDE.md` §2.
 3. Nunca sobrescribir documentación más reciente con otra más antigua
    (`docs/continuidad/REGLAS_DE_DOCUMENTACION.md`).
-4. Tras cada tarea importante: ficha R8, `node scripts/continuidad/verificar.mjs` sin errores, commit local y
-   `node scripts/continuidad/respaldo.mjs`. `origin` es público: no hacer push del laboratorio sin autorización.
+4. Tras cada bloque de trabajo: ficha R8, `node scripts/continuidad/verificar.mjs` sin errores, **commit y push**
+   (sin force push; trabajo incompleto en ramas `wip/<tema>` también subidas; sin credenciales ni datos
+   personales). Respaldos ZIP/TAR.GZ/bundle solo a petición del usuario o si falla el push. Si el push falla,
+   resolverlo antes de seguir. Autorizado por el usuario el 2026-12-04 aunque el repositorio sea público.
 5. Entregar el código al coordinador: nada queda solo en un worktree.
 6. Reglas de agentes: `docs/continuidad/provisionales/REGLAS_AGENTES.md` y `docs/lab/REGLAS_LAB.md`.
 
