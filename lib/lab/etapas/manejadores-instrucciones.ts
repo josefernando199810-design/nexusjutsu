@@ -16,6 +16,8 @@ export type AsignacionInstrucciones = { origenId: string; destinoId: string; ana
 export type OpcionesInstrucciones = {
   asignaciones: AsignacionInstrucciones[];
   herramienta: "video_con_referencia" | "intercambio_movimiento";
+  /** Topología de pose del origen (por defecto dwpose133). */
+  topologiaOrigen?: TopologiaId;
   /** Refinado opcional (asistente local): devuelve el texto mejorado o null. Si lanza o devuelve algo inválido, se ignora. */
   refinar?: (texto: string) => Promise<string | null>;
 };
@@ -47,8 +49,8 @@ export function manejadorInstrucciones(o: OpcionesInstrucciones): Record<string,
       const p = esObj(ctx.etapa.params) ? ctx.etapa.params : {};
       const instruccion = typeof p.instruccion === "string" ? p.instruccion : "";
       const preservar = esObj(p.preservar) ? Object.fromEntries(Object.entries(p.preservar).map(([k, v]) => [k, v === true])) : {};
-      const topologia = esObj(ctx.etapa.params) && typeof (ctx.etapa.params as { topologia?: unknown }).topologia === "string" ? undefined : undefined;
-      const c = componerInstrucciones(o, instruccion, preservar, topologia);
+      
+      const c = componerInstrucciones(o, instruccion, preservar, o.topologiaOrigen);
       let refinado: { usado: boolean; motivo: string } = { usado: false, motivo: "Texto determinista (sin asistente)." };
       let texto = c.instruccion;
       if (o.refinar) {

@@ -3,7 +3,7 @@
 // disco, y hace la recuperación al arrancar (workflows a medias, intenciones de compartir, trabajos interrumpidos,
 // mensajes «generando», temporales huérfanos). Las páginas solo hablan con este objeto.
 // Al integrarse en Codex: cada almacén pasa a lib/store; el resto de servicios se conservan tal cual.
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, rename, rm, rmdir, stat, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { crearBibliotecaCompartida, type AuditoriaFila, type ColeccionFila, type ElementoFila, type OperacionFila } from "../compartir/biblioteca.ts";
 import { attachmentDir, createConversations, type ChatRecord } from "../prompts/conversaciones.ts";
@@ -324,13 +324,30 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     for (const c of await almacenes.chats.list()) if (c.ownerId === id) { await conversaciones.remove(actores(admin).chat, c.id).catch(() => {}); chats++; }
     // Flujos y biblioteca de Motion Graphics: personales, se borran siempre (también con «reasignar»).
     const motion = await limpiarMotionDeUsuario(datos, id);
+    // Secuencias cinematográficas: «borrar» las elimina; «reasignar» las pasa a la administración (carpeta y ownerId del JSON).
+    const dirSecs = join(datos, "secuencias", id);
+    let secuencias = 0;
+    if (privados === "borrar") { secuencias = (await readdir(dirSecs).catch(() => [] as string[])).length; await rm(dirSecs, { recursive: true, force: true }); }
+    else {
+      const destino = join(datos, "secuencias", admin.id);
+      for (const sid of await readdir(dirSecs).catch(() => [] as string[])) {
+        await mkdir(destino, { recursive: true });
+        if (await stat(join(destino, sid)).then(() => true, () => false)) continue; // nunca se sobrescribe una secuencia existente
+        await rename(join(dirSecs, sid), join(destino, sid));
+        const f = join(destino, sid, "secuencia.json");
+        const j = await readFile(f, "utf8").then((t) => JSON.parse(t) as Record<string, unknown>, () => null);
+        if (j) { j.ownerId = admin.id; await writeFile(`${f}.tmp`, JSON.stringify(j, null, 2)); await rename(`${f}.tmp`, f); }
+        secuencias++;
+      }
+      await rmdir(dirSecs).catch(() => {}); // solo si quedó vacía (una colisión se conserva, nunca se borra)
+    }
     // Memoria y experiencias del asistente: personales, se borran siempre (ARQUITECTURA_MEMORIA.md).
     const rutaAsistente = "./paginas/asistente-comun.ts"; // import dinámico sin tipo: evita el ciclo de tipos servicios ↔ páginas
     const { eliminarMemoriaDeUsuario } = (await import(rutaAsistente)) as { eliminarMemoriaDeUsuario: (s: unknown, id: string) => Promise<{ recuerdos: number; experiencias: number }> };
     const memoria = await eliminarMemoriaDeUsuario(servicios, id).catch(() => ({ recuerdos: 0, experiencias: 0 }));
     await carpetas.eliminarDeUsuario(id); // sus reglas de carpetas vigiladas (los archivos de sus carpetas no se tocan)
     await sesiones.eliminarUsuario(id);
-    return { ...informe, trabajos: suyos.length, chats, flujosMotion: motion.flujos, recuerdos: memoria.recuerdos, experiencias: memoria.experiencias };
+    return { ...informe, trabajos: suyos.length, chats, flujosMotion: motion.flujos, recuerdos: memoria.recuerdos, experiencias: memoria.experiencias, secuencias };
   }
 
   let ultimoArranque: { en: string; informe: InformeArranque } | null = null;

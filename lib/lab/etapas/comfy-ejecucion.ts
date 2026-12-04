@@ -51,6 +51,8 @@ export type DepsComfy = {
   maxPixelesGeneracion?: number;
   ffmpeg?: string; ffprobe?: string;
   exec?: (cmd: string, args: string[], senal: AbortSignal) => ReturnType<typeof execFfmpegReal>;
+  /** Opciones de los manejadores de ffmpeg (para reutilizar la unión de la etapa 13 dentro de la 12). */
+  ffmpegEtapas?: Omit<import("./manejadores-ffmpeg.ts").OpcionesFfmpegEtapas, "video">;
   estrategia?: () => { estrategia: MemoryStrategy; intento?: number } | undefined;
   informeEstrategia?: (pasoId: string, informe: InformeEstrategia) => void;
 };
@@ -98,12 +100,18 @@ export type EspecificacionGrafo = {
   salidas?: number;
   tiempoMaxMs?: number;
 };
-export type ResultadoGrafo = { rutas: string[]; ui: Record<string, Record<string, unknown>>; avisos: string[]; clases: string[] };
+export type ResultadoGrafo = { rutas: string[]; dirTmp: string; ui: Record<string, Record<string, unknown>>; avisos: string[]; clases: string[] };
 
 export function nombreSubida(ext: string): string { return `gj-${randomBytes(6).toString("hex")}.${ext.replace(/[^a-z0-9]/gi, "")}`; }
 
+/** Lo mínimo que necesita el núcleo (el motor de fragmentos de la etapa 10 no tiene personajes ni vídeo de origen). */
+export type DepsNucleo = Pick<DepsComfy, "cliente" | "objectInfo" | "liberar" | "modelos" | "ffmpeg" | "ffprobe" | "exec" | "estrategia" | "informeEstrategia">;
+/** Lo mínimo del contexto de una etapa: lo cumple un ContextoEtapa y también el contexto improvisado del motor de fragmentos. */
+export type CtxMin = Pick<ContextoEtapa, "senal" | "progreso" | "rutaSalida">;
+export type Preparado = { grafo: ReturnType<typeof validarContraObjectInfo>["grafo"]; avisos: string[]; clases: string[]; esquemas: Record<string, unknown>; titulo: string; version: string; id: string };
+
 export type NucleoComfy = ReturnType<typeof crearNucleoComfy>;
-export function crearNucleoComfy(deps: DepsComfy) {
+export function crearNucleoComfy(deps: DepsNucleo) {
   const ffmpeg = deps.ffmpeg ?? "ffmpeg", ffprobe = deps.ffprobe ?? "ffprobe";
   const real = deps.exec ?? execFfmpegReal;
   let cacheInfo: Record<string, unknown> | null = null;
@@ -131,7 +139,8 @@ export function crearNucleoComfy(deps: DepsComfy) {
     return cacheInfo;
   }
 
-  async function correr(ctx: ContextoEtapa, e: EspecificacionGrafo): Promise<ResultadoGrafo> {
+  /** Renderiza la plantilla, la valida contra el /object_info real y devuelve el grafo listo (o bloquea con el motivo). */
+  async function preparar(ctx: Pick<ContextoEtapa, "senal">, e: Pick<EspecificacionGrafo, "plantilla" | "valores">): Promise<Preparado> {
     const esquemas = await info(ctx);
     const wf = leerManifiesto().workflows.find((w) => w.id === e.plantilla);
     if (!wf) throw new Error(`No existe la plantilla «${e.plantilla}».`);
@@ -142,7 +151,14 @@ export function crearNucleoComfy(deps: DepsComfy) {
     if (v.bloqueos.length > 0) throw new EtapaBloqueada(`${wf.titulo}: ${v.bloqueos.join("; ")}.`.slice(0, 1200));
     const enlaces = comprobarEnlaces(v.grafo, esquemas);
     if (enlaces.length > 0) throw new EtapaBloqueada(`${wf.titulo}: la versión instalada de ComfyUI no coincide con la plantilla (${enlaces.join(" ")}).`.slice(0, 1200));
+    return { grafo: v.grafo, avisos: v.avisos, clases: clasesDe(v.grafo), esquemas, titulo: wf.titulo, version: wf.version, id: wf.id };
+  }
 
+  async function correr(ctx: CtxMin, e: EspecificacionGrafo): Promise<ResultadoGrafo> {
+    const pr = await preparar(ctx, e);
+    const wf = { titulo: pr.titulo, id: pr.id, version: pr.version };
+    const esquemas = pr.esquemas;
+    const v = { grafo: pr.grafo, avisos: pr.avisos };
     const dirTmp = join(dirname(await ctx.rutaSalida(`tmp-comfy-${e.paso}.txt`)), `tmp-comfy-${e.paso}`);
     await mkdir(dirTmp, { recursive: true });
     let ui: Record<string, Record<string, unknown>> = {};
@@ -162,7 +178,7 @@ export function crearNucleoComfy(deps: DepsComfy) {
     try {
       await ejecutor.cargar();
       const r = await ejecutor.ejecutar(paso, ctx.senal, {});
-      return { rutas: nombres.map((n) => r[n]), ui, avisos: v.avisos, clases: clasesDe(v.grafo) };
+      return { rutas: nombres.map((n) => r[n]), dirTmp, ui, avisos: v.avisos, clases: clasesDe(v.grafo) };
     } catch (err) {
       if (esErrorBloqueado(err)) throw new EtapaBloqueada(err.message);
       throw err;
@@ -174,12 +190,12 @@ export function crearNucleoComfy(deps: DepsComfy) {
   async function borrar(...rutas: string[]): Promise<void> { for (const r of rutas) await rm(r, { force: true, recursive: true }).catch(() => undefined); }
 
   /** Fotogramas grises (rawvideo gray) de un vídeo a un tamaño dado, leídos de un archivo temporal que se borra. */
-  async function leerGris(ctx: ContextoEtapa, ruta: string, ancho: number, alto: number, temporal: string): Promise<Uint8Array> {
+  async function leerGris(ctx: Pick<ContextoEtapa, "senal">, ruta: string, ancho: number, alto: number, temporal: string): Promise<Uint8Array> {
     await ejecutarFfmpeg(ctx, ["-i", localPath(ruta), "-vf", `scale=${ancho}:${alto}:flags=area,format=gray`, "-f", "rawvideo", "-pix_fmt", "gray", localPath(temporal)]);
     try { return new Uint8Array(await readFile(temporal)); } finally { await borrar(temporal); }
   }
 
-  return { deps, ffmpeg, ffprobe, execDe, ejecutarFfmpeg, sonda, info, correr, borrar, leerGris };
+  return { ffmpeg, ffprobe, execDe, ejecutarFfmpeg, sonda, info, preparar, correr, borrar, leerGris };
 }
 
 /** Tamaño de generación: el del origen redondeado a múltiplo de 16 (exigencia de Wan), reducido si pasa del área máxima. */

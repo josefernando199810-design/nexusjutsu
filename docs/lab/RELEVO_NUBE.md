@@ -784,3 +784,90 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Requiere Windows:** ffmpeg «full» (libass, fontconfig, librsvg), fuentes, 4K, rutas con tildes y Remotion con Chrome o Edge.
 - **Registro en la cola:** lo hace el bloque S1.
 - **Commit:** ver `git log --grep "T52"`.
+
+### T53 · 2026-12-04 · Biblioteca multidisco sin copiar, motor reanudable de auditoría de modelos, clasificación, NO_UTIL_NEXUSJUTSU y consolidación
+- **Objetivo:** encargo «Cierre definitivo…», puntos 8–12. Auditar todos los modelos desde sus ubicaciones originales (`D:\lora`, `Downloads\Nexusjutsu`, `Downloads`, `C:\Forge-Neo`…) sin copiarlos y sin borrar nunca nada.
+- **Archivos nuevos:**
+  - módulo `lib/lab/auditoria-modelos/` (30 archivos);
+  - 18 casos en `lib/lab/auditoria-modelos/casos/*.json`;
+  - CLI `scripts/auditoria/modelos.mjs`;
+  - pruebas `test/lab/auditoria-modelos{,-motor,-no-util}.test.ts` y el ayudante `test/lab/auditoria-modelos-ayuda.ts`;
+  - documentación `docs/lab/auditoria/AUDITORIA_MODELOS.md`.
+- **Archivos modificados (aditivo):** `lib/lab/modelos/inventario.ts` (`CARPETAS_EXCLUIDAS_DEL_ESCANEO`) y `lib/lab/importador/escanear.ts` (`IGNORAR_DIRS`). Así `NO_UTIL_NEXUSJUTSU` queda fuera de toda detección de modelos.
+- **Funciones:**
+  - **Inventario de varias ubicaciones** con detección de:
+    - incompletos (safetensors con tamaño distinto del declarado en la cabecera, GGUF truncado, `.part`), dañados e inseguros (pickle);
+    - duplicados por etapas (tamaño → hash parcial → SHA-256) con caché por ruta, tamaño y fecha;
+    - dependencias LoRA→base y base→VAE/encoder;
+    - unidades desconectadas y cambios de ubicación por hash, sin volver a descargar.
+  - **`extra_model_paths.yaml`** con varias raíces y argumentos para Forge Neo.
+  - **Motor de pruebas reanudable** (`resultados.jsonl` + `indice.json`):
+    - un fallo no detiene el resto;
+    - invalidación por huella (modelo + workflow + versión del motor + configuración);
+    - fase rápida y, si aporta, fase de calidad;
+    - métricas medidas (tiempos, RAM/VRAM máximas, temperatura), con `null` si no hay sensor;
+    - evidencias guardadas y evaluación visual separada de las métricas.
+  - **Clasificación en 9 categorías.** «Incompatible» solo después de probar las optimizaciones para 16 GB de VRAM y 32 GB de RAM. Los LoRA de imagen y sus bases siempre se protegen; el tamaño nunca descarta un modelo.
+  - **NO_UTIL_NEXUSJUTSU** con subcarpetas 01–05, siempre en la misma unidad que el archivo:
+    - mueve con rename; un cambio de unidad cuenta como fallo, nunca se convierte en copia;
+    - no mueve nada que tenga dependencias activas;
+    - el manifiesto se escribe antes de mover;
+    - genera scripts de restauración `.mjs` y `.ps1`.
+  - **Consolidación** con control de espacio y SHA-256 antes y después; el original se aparta sin borrarlo y lo que no cabe se queda donde está.
+- **Endpoints usados:** ComfyUI y Ollama, verificados en su código oficial.
+- **Pruebas:**
+  - Agente: 44/44 (tres veces) y 142/142 relacionadas.
+  - Coordinador: `auditoria-modelos*` + `importador*`, cifras en la salida del commit.
+- **Estado real:** verificado realmente con árboles reales en Linux, incluida la reanudación tras SIGKILL y la restauración idéntica byte a byte. ComfyUI, Ollama y GPU son simulados.
+- **Requiere Windows:** pasos 1–7 de `AUDITORIA_MODELOS.md`, incluido `restaurar.ps1`, que no se ejecutó.
+- **Limitación:** de ComfyUI solo traen workflow incluido texto→imagen, imagen→imagen y LoRA. El resto se completa en el bloque del ejecutor único.
+- **Commit:** ver `git log --grep "T53"`.
+
+### T54 · 2026-12-04 · Secuencia cinematográfica: módulo propio con guía visual, editor de escenas, generación secuencial, «Mejorar secuencia a Ultra» y conexión al montaje
+- **Archivos nuevos:**
+  - `lib/lab/secuencia/{tipos,almacen,escenas,guia,referencias,mejora,planificar,flujo,puente-montaje}.ts`
+  - `lib/lab/app/ejecutores/secuencia.ts` (trabajos `secuencia-imagenes` y `secuencia-mejora`; `secuencia-video` vía T52)
+  - `lib/lab/app/paginas/secuencia.ts` y `lib/lab/app/estatico/secuencia.{js,css}`
+  - `docs/lab/secuencia/ARQUITECTURA_SECUENCIA.md`
+  - pruebas `test/lab/secuencia-{almacen,ejecutores,app}.test.ts` y el ayudante `test/lab/ayudantes/secuencia-fake.ts`
+  - capturas `docs/lab/app/capturas/secuencia-*.jpg`
+  - del coordinador: `test/lab/eliminar-usuario-secuencias.test.ts`
+- **Archivos modificados:**
+  - `lib/lab/app/ejecutores/index.ts`, `lib/lab/app/paginas/index.ts`, `lib/lab/app/nucleo/recursos.ts`
+  - `lib/lab/interfaz/menu.ts`: entrada entre «Crear imagen» y «Crear video»
+  - `lib/lab/app/servicios.ts`: motor por tipo y, por parte del coordinador, la baja de usuario («borrar» elimina sus secuencias; «reasignar» las pasa a la administración sin sobrescribir ninguna existente)
+  - `test/lab/app-navegador.test.ts`: la pantalla nueva entra en el recorrido de accesibilidad
+- **Funciones:**
+  - **Entrada:** ruta propia `/secuencia-cinematografica`; menú en el orden pedido, comprobado por una prueba.
+  - **Crear una secuencia:** de 1 a 24 escenas (7 por defecto) con:
+    - personajes de la biblioteca;
+    - referencias subidas con su rol (personaje, estilo o ambiente);
+    - imágenes existentes transformadas al estilo común (img2img);
+    - opción de continuar una secuencia anterior.
+  - **Guía visual:** 12 bloqueos, LoRA, paleta, iluminación, dirección y semilla derivada por escena.
+    - Las referencias usan IP-Adapter solo si existe en el ComfyUI conectado.
+    - Lo que no se aplica (Redux, PuLID, InstantID, ControlNet) se declara.
+  - **Planificación:** con el asistente local si responde y, si no, por reglas; la fuente se indica siempre.
+  - **Editor completo de escenas.** Las aprobadas nunca cambian; se comprueba por sha256.
+  - **Generación:** una escena a la vez; cada imagen se guarda al terminar; se puede pausar, reanudar y recuperar tras un corte.
+  - **Mejora a Medio o Ultra:** reutiliza los perfiles existentes y conserva la versión original.
+  - **Montaje:** la sección «Unir imágenes y crear video» encola `secuencia-video` (T52).
+  - **«Animar escena»:** oculto con su motivo, porque «Crear video» no admite todavía una imagen inicial subida.
+  - **Mis proyectos:** cada secuencia crea un elemento de proyecto.
+- **Pruebas:**
+  - Agente: `secuencia-*` 45/45 (23 suyas) y 113/113 relacionadas.
+  - Coordinador:
+    - `secuencia-*`, `eliminar-usuario*`, menú, `controles-conectados`, `app-navegador`, `app-imagen*`: 72/72;
+    - baja de usuario con secuencias: 2/2;
+    - `tsc` limpio.
+- **Estado real:**
+  - Verificado realmente: almacén, aislamiento, HTTP con CSRF, menú y Chromium a 1440, 1024 y 390 px.
+  - Verificado mediante simulación (ComfyUI falso): grafos, reanudación, calidad y escenas aprobadas intactas.
+  - **Requiere el PC:**
+    - ComfyUI real con IP-Adapter y escaladores;
+    - calidad visual de los denoise de mejora (Medio 0,25; Ultra 0,30 y 0,20), que son estimados;
+    - asistente real.
+- **Pendiente:**
+  - nodos de secuencia en el editor de Motion (no añadidos para no romper sus 23 plantillas; la página muestra su flujo de 11 etapas);
+  - «Animar escena».
+- **Commit:** ver `git log --grep "T54"`.

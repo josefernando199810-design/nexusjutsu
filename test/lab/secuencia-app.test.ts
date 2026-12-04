@@ -17,6 +17,7 @@ import * as E from "../../lib/lab/secuencia/escenas.ts";
 import { MENU, buildMenu } from "../../lib/lab/interfaz/menu.ts";
 import { esperarCondicion } from "./ayudantes/esperar.ts";
 import { pngUnico } from "./ayudantes/secuencia-fake.ts";
+import { puenteMontaje } from "../../lib/lab/secuencia/puente-montaje.ts";
 
 const require = createRequire(import.meta.url);
 type Sesion = { cookie: string; csrf: string; id: string };
@@ -178,7 +179,8 @@ test("REAL HTTP: «Unir imágenes y crear video» valida el plan, y «Animar esc
     assert.match(html, /Crear video secuencial/); assert.match(html, /id="sq-animar"/);
     const post = { [`inc_${s.escenas[0].id}`]: "on", [`inc_${s.escenas[1].id}`]: "on", duracionGeneral: "2.5", transicion: "fundido", transicionS: "0.5", movimiento: "zoom", intensidad: "0.4", color: "ninguno", resolucion: "720p", aspectoVideo: "16:9", fps: "30", motor: "auto" };
     const r = await a.pedir(ana, `${BASE}/${id}/montaje`, { post });
-    if (r.status === 303) {
+    if (puenteMontaje.validarPlan) {
+      assert.equal(r.status, 303); assert.equal(flash(r)?.tipo ?? "ok", "ok", JSON.stringify(flash(r)));
       const t = await esperarCondicion("se encola secuencia-video", async () => (await a.s.trabajos.listar({ id: ana.id, rol: "admin" })).find((x) => x.tipo === "secuencia-video"));
       assert.deepEqual((t.parametros as { plan: { escenas: unknown[] } }).plan.escenas.length, 2);
     } else falla(r, /montaje|instalado|cargar/i, "sin el montaje (S2) se explica el motivo");

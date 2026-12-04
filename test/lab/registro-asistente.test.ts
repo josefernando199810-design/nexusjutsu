@@ -99,7 +99,7 @@ test("whisper: un proceso vivo hace que el motor figure ocupado (no se libera); 
   const c = await g.usar("whisper", { tipo: "transcripcion" });
   const rechazo = await g.liberar("whisper");
   assert.equal(rechazo.liberado, false); assert.match(rechazo.motivo, /operaci[oó]n activa|ocupado/i);
-  assert.deepEqual(abortados, [], "liberar con un proceso vivo no lo mata");
+  assert.equal(abortados.length, 0, "liberar con un proceso vivo no lo mata");
   // la operación supera el tiempo máximo (estimado 35 min): la vigilancia la bloquea y pide la parada amable del motor PROPIO
   t += ESTIMACIONES_ASISTENTE.whisperCpu.operacionMaxMs + 1000;
   await g.mantenimiento();

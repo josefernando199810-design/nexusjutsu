@@ -20,6 +20,7 @@ export const PANTALLAS: { ruta: string; nombre: string; soloAdmin?: boolean }[] 
   { ruta: "/", nombre: "inicio" },
   { ruta: "/creacion-prompts", nombre: "creacion-prompts" },
   { ruta: "/crear-imagen", nombre: "crear-imagen" },
+  { ruta: "/secuencia-cinematografica", nombre: "secuencia-cinematografica" },
   { ruta: "/crear-video", nombre: "crear-video" },
   { ruta: "/editar-imagen", nombre: "editar-imagen" },
   { ruta: "/editar-video", nombre: "editar-video" },

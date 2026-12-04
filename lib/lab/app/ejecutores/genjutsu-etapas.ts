@@ -27,6 +27,11 @@ import { abrirArchivoRegular } from "../../importador/rutas.ts";
 import { manejadoresFfmpegGenjutsu, type OpcionesFfmpegEtapas } from "../../etapas/manejadores-ffmpeg.ts";
 import { manejadoresFragmentosGenjutsu } from "../../etapas/manejadores-fragmentos.ts";
 import type { MotorFragmentos } from "../../etapas/fragmentos-contrato.ts";
+import { manejadoresComfyGenjutsu } from "../../etapas/manejadores-comfy.ts";
+import { manejadorInstrucciones } from "../../etapas/manejadores-instrucciones.ts";
+import { EtapaBloqueada } from "../../etapas/ejecutar.ts";
+import type { DepsComfy } from "../../etapas/comfy-ejecucion.ts";
+import type { TopologiaId } from "../../genjutsu/esqueletos.ts";
 
 /** Máximo de identidades por plan (la petición viene del usuario: no se confía en su tamaño). */
 export const MAX_IDENTIDADES_PLAN = 16;
@@ -82,10 +87,18 @@ export function opcionesDePeticion(t: TrabajoFila, herramienta: Herramienta, med
     if (refs.length > MAX_IDENTIDADES_PLAN) throw new Error(`Hay demasiadas referencias (${refs.length}): el máximo es ${MAX_IDENTIDADES_PLAN}.`);
     asignaciones.push({ origenId: "video", destinoId: "resultado", referencias: refs.map((r) => identificador(r, "Una referencia")), anatomia: "humanoide" });
   }
+  // Topología de la pose del ORIGEN (por defecto la humana DWPose). Un origen animal usa AnimalPose (AP-10K), nunca DWPose.
+  if (q.topologiaOrigen !== undefined && !(typeof q.topologiaOrigen === "string" && ["coco17", "dwpose133", "ap10k17"].includes(q.topologiaOrigen))) throw new Error("La topología de pose del origen no es válida (coco17, dwpose133 o ap10k17).");
+  // Etapas opcionales 14 (interpolación) y 15 (restauración): solo si la petición las pide expresamente.
+  for (const k of ["interpolar", "restaurar"]) if (q[k] !== undefined && typeof q[k] !== "boolean") throw new Error(`«${k}» debe ser verdadero o falso.`);
+  if (q.fpsInterpolado !== undefined && !(typeof q.fpsInterpolado === "number" && Number.isFinite(q.fpsInterpolado) && q.fpsInterpolado >= 1 && q.fpsInterpolado <= 240)) throw new Error("«fpsInterpolado» debe ser un número entre 1 y 240.");
   return {
     videoId, duracionSeg: medios.duracion, fps: medios.fps,
     instruccion: typeof q.prompt === "string" ? q.prompt.slice(0, 2000) : "",
     asignaciones, tieneAudio: medios.audio, tieneLabios: preservar.labios, preservar,
+    ...(typeof q.topologiaOrigen === "string" ? { topologiaOrigen: q.topologiaOrigen as TopologiaId } : {}),
+    ...(q.interpolar === true ? { interpolar: true, ...(typeof q.fpsInterpolado === "number" ? { fpsInterpolado: q.fpsInterpolado } : {}) } : {}),
+    ...(q.restaurar === true ? { restaurar: true } : {}),
   };
 }
 
@@ -134,6 +147,14 @@ async function escribirAvisoAnatomia(dir: string, contenido: Record<string, unkn
   }, null, 1));
 }
 
+/** Conexión con ComfyUI para las etapas de GPU (ver etapas/manejadores-comfy.ts). Sin ella esas etapas quedan «bloqueada: no hay motor». */
+export type ComfyEtapas = Pick<DepsComfy, "cliente" | "objectInfo" | "liberar" | "modelos" | "semillas" | "maxPixelesGeneracion" | "estrategia" | "informeEstrategia"> & {
+  /** Rutas locales (subidas del usuario, ya validadas) de las referencias, por personaje de origen. */
+  rutasReferencia?: Record<string, string[]>;
+};
+
+const SIN_COMFY_ETAPAS = "No hay motor disponible: ComfyUI no está configurado para las etapas de GENJUTSU; no se simula.";
+
 export type ResultadoEjecucionGenjutsu =
   | { estado: "no_planificado"; error: string; salidas: ArchivoSalida[] }
   | { estado: ResultadoEtapas["estado"]; resultado: ResultadoEtapas; salidas: ArchivoSalida[] };
@@ -145,15 +166,28 @@ export type ResultadoEjecucionGenjutsu =
 export async function ejecutarEtapasGenjutsu(
   dir: string, t: TrabajoFila, herramienta: Herramienta, medios: { duracion: number; fps: number; audio: boolean },
   deps: { video: string; senal?: AbortSignal; manejadores?: Record<string, Manejador>;
+    /** ComfyUI para las etapas de GPU (2, 3, 4, 12, 14, 15). Sin él quedan bloqueadas con su motivo. */
+    comfy?: ComfyEtapas;
+    /** Refinado opcional de las instrucciones (etapa 7) con el asistente local; sin él (o si falla) vale el texto determinista. */
+    refinarInstrucciones?: (texto: string) => Promise<string | null>;
     /** Motor de vídeo por fragmento (etapa 10; adaptadores en motores/adaptadores/fragmentos.ts). Sin él la 10 queda bloqueada («no hay motor»); la 11 (ffmpeg) siempre está disponible. */
     motorFragmentos?: MotorFragmentos; ffmpeg?: Omit<OpcionesFfmpegEtapas, "video">; engineVersion?: string; continuarIndependientes?: boolean },
 ): Promise<ResultadoEjecucionGenjutsu> {
-  let plan;
-  try { plan = construirPlanDetallado(herramienta, opcionesDePeticion(t, herramienta, medios)).plan; }
+  let plan, opciones: OpcionesGenjutsu;
+  try { opciones = opcionesDePeticion(t, herramienta, medios); plan = construirPlanDetallado(herramienta, opciones).plan; }
   catch (e) { return { estado: "no_planificado", error: e instanceof Error && e.message ? e.message : "No se pudo construir el plan de etapas.", salidas: [] }; }
+  const comfy = deps.comfy;
+  const asignaciones = opciones.asignaciones.map((a) => ({ origenId: a.origenId, destinoId: a.destinoId, anatomia: a.anatomia, ...(a.mapeo ? { mapeo: a.mapeo } : {}), referencias: a.referencias, rutasReferencia: comfy?.rutasReferencia?.[a.origenId] ?? [] }));
+  const sinComfy = async (): Promise<never> => { throw new EtapaBloqueada(SIN_COMFY_ETAPAS); };
+  const manejadoresComfy = manejadoresComfyGenjutsu({
+    video: deps.video, herramienta, asignaciones, topologiaOrigen: opciones.topologiaOrigen, ffmpegEtapas: deps.ffmpeg, ffmpeg: deps.ffmpeg?.ffmpeg, ffprobe: deps.ffmpeg?.ffprobe, exec: deps.ffmpeg?.exec,
+    cliente: comfy?.cliente ?? { ejecutar: sinComfy }, objectInfo: comfy?.objectInfo ?? sinComfy, liberar: comfy?.liberar, modelos: comfy?.modelos, semillas: comfy?.semillas,
+    maxPixelesGeneracion: comfy?.maxPixelesGeneracion, estrategia: comfy?.estrategia, informeEstrategia: comfy?.informeEstrategia,
+  });
+  const instrucciones = manejadorInstrucciones({ asignaciones, herramienta, topologiaOrigen: opciones.topologiaOrigen, refinar: deps.refinarInstrucciones });
   const resultado = await ejecutarEtapas({
     plan, dir, jobId: t.id, ownerId: t.ownerId, senal: deps.senal, engineVersion: deps.engineVersion, continuarIndependientes: deps.continuarIndependientes,
-    manejadores: { ...manejadoresFfmpegGenjutsu({ video: deps.video, ...(deps.ffmpeg ?? {}) }), ...fragmentosYContinuidad(deps), ...(deps.manejadores ?? {}) },
+    manejadores: { ...manejadoresFfmpegGenjutsu({ video: deps.video, ...(deps.ffmpeg ?? {}) }), ...fragmentosYContinuidad(deps), ...manejadoresComfy, ...instrucciones, ...(deps.manejadores ?? {}) },
   });
   const salidas: ArchivoSalida[] = [];
   for (const nombre of [ESTADO_ETAPAS_FILE, MANIFEST_FILE, AVISO_ANATOMIA_FILE]) {

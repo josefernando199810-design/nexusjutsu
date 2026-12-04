@@ -30,7 +30,7 @@ test("SIMULADO(ComfyUI): 7 escenas se generan una a una, cada una se guarda al t
   const t = await preparar({ recursos: [CKPT, LORA] }, 7, guia, falso);
   const dir = await t.dirSalida("a");
   const progresos: number[] = [];
-  const sal = await t.ej["secuencia-imagenes"].ejecutar(trabajo({ secuenciaId: t.s.id, calidad: "Normal" }), { senal: senal(), dir, progreso: (f) => { if (f !== null) progresos.push(f); } } as never);
+  const sal = await t.ej["secuencia-imagenes"].ejecutar(trabajo({ secuenciaId: t.s.id, calidad: "Normal" }), { senal: senal(), dir, progreso: (f: number | null) => { if (f !== null) progresos.push(f); } } as never);
   assert.equal(falso.enviados.length, 7);
   assert.equal(falso.maxActivos(), 1, "nunca dos escenas a la vez en ComfyUI");
   const fin = (await leer(t.datos, "u1", t.s.id))!;

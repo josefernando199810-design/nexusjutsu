@@ -284,6 +284,10 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/app/capturas/recursos-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/recursos-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/recursos-820.jpg` | Captura de pantalla real (imagen) |
+| `docs/lab/app/capturas/secuencia-editor-1024.jpg` | Captura de Secuencia cinematográfica: editor a 1024 px (T54) |
+| `docs/lab/app/capturas/secuencia-editor-1440.jpg` | Captura de Secuencia cinematográfica: editor a 1440 px (T54) |
+| `docs/lab/app/capturas/secuencia-editor-390.jpg` | Captura de Secuencia cinematográfica: editor a 390 px (T54) |
+| `docs/lab/app/capturas/secuencia-lista-1440.jpg` | Captura de Secuencia cinematográfica: lista a 1440 px (T54) |
 | `docs/lab/app/capturas/usuarios-1440.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/usuarios-390.jpg` | Captura de pantalla real (imagen) |
 | `docs/lab/app/capturas/usuarios-820.jpg` | Captura de pantalla real (imagen) |
@@ -293,6 +297,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/arquitectura/CONEXIONES.md` | Documento: Conexiones del Nexus AI Engine (laboratorio) — dónde está cada pieza y cómo se enchufa |
 | `docs/lab/asistente/ARQUITECTURA_MEMORIA.md` | Arquitectura de memoria, experiencias y conocimiento del asistente |
 | `docs/lab/asistente/CONTRATO_CHAT.md` | Contrato del asistente: chat completo y chat flotante |
+| `docs/lab/auditoria/AUDITORIA_MODELOS.md` | Auditoría de modelos: biblioteca multidisco, motor de pruebas, clasificación, NO_UTIL y consolidación |
 | `docs/lab/cierre/AUDITORIA_ESTADO_REAL.md` | Auditoría del estado real de Nexusjutsu (laboratorio) |
 | `docs/lab/cierre/AUDITORIA_PANTALLAS.md` | Auditoría de pantallas, controles y conexiones |
 | `docs/lab/cierre/BUSCADOR_CONTRATOS_API.md` | Buscador: contratos de las API de Hugging Face, Civitai y Registro de ComfyUI |
@@ -390,6 +395,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/recursos/CONTRATO_GESTOR.md` | Contrato del gestor de recursos de motores |
 | `docs/lab/REGLAS_LAB.md` | Documento: Reglas del laboratorio en la nube (rama local `lab/nube-fases-5-17`) |
 | `docs/lab/RELEVO_NUBE.md` | Documento: RELEVO DE LA NUBE — fases 5 a 17 (modo aislado) |
+| `docs/lab/secuencia/ARQUITECTURA_SECUENCIA.md` | Secuencia cinematográfica — arquitectura de imágenes, guía y editor (bloque S1) |
 | `docs/lab/secuencia/CONTRATO_SECUENCIA.md` | Contrato: Secuencia cinematográfica |
 | `docs/lab/secuencia/MONTAJE.md` | Montaje «Unir imágenes y crear video» (bloque S2) |
 | `docs/LIMITACIONES.md` | Documento: Limitaciones y pendientes |
@@ -470,6 +476,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/ejecutores/motion.ts` | Aplicación de laboratorio — ejecutores REALES de Motion Graphics (cola: "motion-historias", "motion-publicidad", "motion-creativa"). Qué hace: valida y normaliza los parámetros (lista cerrada de campos, tamaños acotados) |
 | `lib/lab/app/ejecutores/plantillas.ts` | Aplicación de laboratorio — ejecutar un workflow de la Biblioteca como PLANTILLA. Para los flujos sin grafo propio («editar-video-ia», GENJUTSU), la persona importa en «Biblioteca de workflows» un workflow en formato API |
 | `lib/lab/app/ejecutores/secuencia-montaje.ts` | Aplicación de laboratorio — ejecutor REAL «secuencia-video» (Secuencia cinematográfica · Unir imágenes y crear video, bloque S2). |
+| `lib/lab/app/ejecutores/secuencia.ts` | Aplicación de laboratorio — ejecutores de la cola para «Secuencia cinematográfica» (bloque S1). |
 | `lib/lab/app/ejecutores/tecnicas.ts` | Aplicación de laboratorio — técnicas de referencia (@n) REALMENTE instaladas en ComfyUI, leídas de su /object_info. Qué hace: construye el CatalogoTecnicas que pide lib/lab/edicion/imagen-crear.ts (mapearReferencias) a p |
 | `lib/lab/app/ejecutores/video.ts` | Aplicación de laboratorio — ejecutores de vídeo de la cola: "editar-video" (ffmpeg REAL: cortar, unir con fundido, velocidad, color, igualar color, extraer/quitar audio, redimensionar y efectos por región SIN IA), y los |
 | `lib/lab/app/estatico/biblioteca.css` | Bibliotecas (generaciones, personajes, proyectos, colecciones): sin desbordamiento horizontal de 390 a 1440 px. |
@@ -498,6 +505,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/estatico/prompts.js` | Creación de prompts: envío por SSE (fetch con streaming) con pintado en vivo y cancelación. Sin JS, el formulario hace POST normal. |
 | `lib/lab/app/estatico/recursos.css` | Panel de recursos: sin desbordamiento horizontal en PC ni en teléfono (390 px). |
 | `lib/lab/app/estatico/recursos.js` | Panel de recursos: refresca el bloque «#rec-vivo» cada pocos segundos. Sin JavaScript la página ya muestra el estado. |
+| `lib/lab/app/estatico/secuencia.css` | Secuencia cinematográfica: sin desbordamiento horizontal de 390 a 1440 px. |
+| `lib/lab/app/estatico/secuencia.js` | Secuencia cinematográfica: seguimiento en vivo de la secuencia (sondeo de /estado), subida múltiple de referencias/imágenes base. |
 | `lib/lab/app/estatico/video.css` | «Crear video» y «Editar video»: lienzo del editor de regiones, listas y trabajos. Sin desbordamiento horizontal. |
 | `lib/lab/app/estatico/video.js` | Nexusjutsu · laboratorio — «Crear video» y «Editar video»: subida de referencias/vídeos y editor de regiones con lienzo. Sin JavaScript en línea (CSP script-src 'self'). Depende de window.Nx (cliente.js). |
 | `lib/lab/app/estatico/workflows.css` | Biblioteca de workflows |
@@ -529,6 +538,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/app/paginas/motion.ts` | Aplicación de laboratorio — Motion Graphics: índice y las tres herramientas (Historias, Publicidad, Animación creativa). Cada herramienta tiene formulario completo, «Vista previa del plan» (POST, sin ffmpeg: escenas, dur |
 | `lib/lab/app/paginas/prompts.ts` | Pantalla «Creación de prompts» (/creacion-prompts): asistente conversacional LOCAL real conectado al laboratorio. Qué hace: lista/crea/renombra/borra conversaciones del usuario, muestra mensajes (generando/completo/incom |
 | `lib/lab/app/paginas/recursos-panel.ts` | Aplicación de laboratorio — panel de recursos (partes de /recursos y /configuracion que usa paginas/sistema.ts). |
+| `lib/lab/app/paginas/secuencia.ts` | Aplicación de laboratorio — pantalla «Secuencia cinematográfica» (/secuencia-cinematografica), módulo propio del menú (bloque S1). |
 | `lib/lab/app/paginas/sistema.ts` | Aplicación de laboratorio — pantallas de sistema: Configuración, Usuarios y Recursos de procesamiento. Configuración: ajustes del motor (solo administración; invitados en lectura), «Comprobar ahora» y cambio de la propia |
 | `lib/lab/app/paginas/subidas.ts` | API de archivos subidos: POST /api/subidas (cuerpo binario; cabecera x-nombre) y GET /subidas/:id (descarga propia). Lo usan todas las pantallas que reciben imágenes, vídeos, audio o referencias (cliente.js: subirArchivo |
 | `lib/lab/app/paginas/video.ts` | Pantallas «Crear video» (/crear-video) y «Editar video» (/editar-video). Crear: prompt, estilo, calidad, duración, escenas y referencias → «Ver plan» (fragmentos, continuidad, memoria, selección de modelo) → «Generar» en |
@@ -558,6 +568,53 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/asistente/recomendar.ts` | Recomendación de modelos y LoRA para una tarea, con datos REALES (solo lectura): catálogo/recursos instalados, compatibilidad de |
 | `lib/lab/asistente/recursos-gpu.ts` | ¿Hay una generación pesada usando (o a punto de usar) la GPU? Consulta tolerante al gestor/árbitro de recursos del proceso. |
 | `lib/lab/asistente/skills.ts` | «Skills» del asistente: plantillas de instrucciones por tarea que el modelo pide con la herramienta `consultarSkill`. |
+| `lib/lab/auditoria-modelos/cache-hash.ts` | Caché de hashes por (ruta, tamaño, mtime): si cualquiera cambia, el hash anterior deja de valer. Persistente (JSON atómico). |
+| `lib/lab/auditoria-modelos/casos.ts` | Definiciones de CASOS comparables por función (JSON en ./casos/*.json) y su carga/validación. Un caso fija prompts, referencias |
+| `lib/lab/auditoria-modelos/casos/asistente-conversacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/edicion-imagen.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/embeddings-texto.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/escalado.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/imagen-imagen-checkpoint.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/imagen-video.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/intercambio-movimiento.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/interpolacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/lora-sobre-base.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/reranker-puntuacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/restauracion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/segmentacion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/seguimiento.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-checkpoint.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-imagen-difusion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/texto-video.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/vision-descripcion.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/casos/voz.json` | Datos/configuración JSON |
+| `lib/lab/auditoria-modelos/clasificacion.ts` | CLASIFICACIÓN de modelos con reglas EXPLÍCITAS (documentadas en docs/lab/auditoria/AUDITORIA_MODELOS.md): |
+| `lib/lab/auditoria-modelos/cli.ts` | CLI de la auditoría de modelos (lógica; el ejecutable es scripts/auditoria/modelos.mjs). Subcomandos: |
+| `lib/lab/auditoria-modelos/configuracion.ts` | Configuración del auditor: ubicaciones AÑADIBLES (ninguna ruta es obligatoria), hardware, motores, referencias activas y carpeta de |
+| `lib/lab/auditoria-modelos/consolidar.ts` | CONSOLIDACIÓN en D: (u otra unidad destino configurable). Plan y ejecución local con confirmación: |
+| `lib/lab/auditoria-modelos/dependencias.ts` | Dependencias entre modelos: LoRA → base (por familia, con la tolerancia de lib/lab/modelos/lora-base.ts) y base → VAE/codificadores |
+| `lib/lab/auditoria-modelos/duplicados.ts` | Detección de duplicados por ETAPAS (barata → cara): 1) tamaño idéntico; 2) hash parcial (tamaño + extremos) entre los del mismo |
+| `lib/lab/auditoria-modelos/ejecutor-comfy.ts` | Ejecutor de casos para ComfyUI. Endpoints verificados en el código oficial (comfyanonymous/ComfyUI, server.py y execution.py, |
+| `lib/lab/auditoria-modelos/ejecutor-ollama.ts` | Ejecutor de casos para Ollama. Endpoints y campos verificados en el código oficial (ollama/ollama, server/routes.go y api/types.go, |
+| `lib/lab/auditoria-modelos/ejecutores.ts` | Contrato ENCHUFABLE de los ejecutores de caso del motor de auditoría, y tipos de solicitud/resultado. Los ejecutores reales |
+| `lib/lab/auditoria-modelos/evaluacion.ts` | Hoja de EVALUACIÓN VISUAL (la hace una persona o Codex mirando la evidencia): plantilla Markdown + JSON editable. Es independiente de |
+| `lib/lab/auditoria-modelos/evidencia.ts` | Análisis OBJETIVO de los archivos de evidencia de un caso: dimensiones (PNG por su cabecera IHDR, sin dependencias), y fps/duración/ |
+| `lib/lab/auditoria-modelos/fsutil.ts` | Utilidades de archivo del módulo: JSON atómico (temporal exclusivo + rename), JSONL de solo añadir y lectura tolerante. |
+| `lib/lab/auditoria-modelos/huella.ts` | Huella de un caso: sha256( modelo + workflow + versión del motor + configuración relevante ). Si cambia cualquiera, el resultado |
+| `lib/lab/auditoria-modelos/informe.ts` | Informe de la auditoría en Markdown + JSON. Separa lo medido (métricas objetivas) de lo evaluado visualmente, e indica qué NO está |
+| `lib/lab/auditoria-modelos/integridad.ts` | Integridad ESTRUCTURAL de un archivo de modelo (no es verificación de contenido): detecta TRUNCADOS e incoherencias que la |
+| `lib/lab/auditoria-modelos/inventario.ts` | Inventario multiubicación SIN COPIAR: recorre todas las ubicaciones configuradas (cada una puede estar en otra unidad), lee la |
+| `lib/lab/auditoria-modelos/manifiesto.ts` | Manifiesto de movimientos (NO_UTIL y consolidación) y E/S de movimiento inyectable. El manifiesto se escribe ANTES de mover (estado |
+| `lib/lab/auditoria-modelos/metricas.ts` | Muestreo de recursos durante un caso, cada 500 ms: VRAM y temperatura de GPU (nvidia-smi, con argumentos FIJOS y sin shell) y memoria |
+| `lib/lab/auditoria-modelos/modelos-auditables.ts` | Convierte el inventario en MODELOS AUDITABLES: qué funciones puede cumplir cada archivo (por clase/familia y por nombre, o por |
+| `lib/lab/auditoria-modelos/motor.ts` | MOTOR de auditoría REANUDABLE: cola de casos por modelo (fase «rápida» = carga + 1 inferencia mínima; fase «calidad» solo si la rápida |
+| `lib/lab/auditoria-modelos/no-util.ts` | NO_UTIL_NEXUSJUTSU: apartado SEGURO de lo prescindible. Crea `<unidad>\NO_UTIL_NEXUSJUTSU\{01_Duplicados,02_Redundantes,03_Incompatibles, |
+| `lib/lab/auditoria-modelos/referencias.ts` | Referencias SINTÉTICAS (imagen, máscara, vídeo, audio) generadas con ffmpeg (fuentes lavfi): no se versionan binarios y todos los |
+| `lib/lab/auditoria-modelos/registro.ts` | REGISTRO persistente de modelos conocidos y detección de CAMBIOS DE UBICACIÓN: si un modelo registrado ya no está en su ruta (con la |
+| `lib/lab/auditoria-modelos/restaurar.ts` | RESTAURACIÓN desde un manifiesto: devuelve cada archivo a su ruta original con rename (misma unidad), sin sobrescribir nada (si la |
+| `lib/lab/auditoria-modelos/rutas-motores.ts` | Rutas para los MOTORES sin copiar modelos: genera `extra_model_paths.yaml` de ComfyUI con VARIAS raíces por categoría (una sección por |
+| `lib/lab/auditoria-modelos/servicio.ts` | Orquestación común (CLI y pruebas): prepara el contexto de auditoría = configuración + inventario + duplicados por etapas + |
+| `lib/lab/auditoria-modelos/tipos.ts` | Tipos y constantes compartidos del módulo de auditoría de modelos (Bloque M). Sin E/S. |
 | `lib/lab/automatizacion/entradas.ts` | Carpetas vigiladas — la ENTRADA que el vigilante entrega a un trabajo: validación, tipo de medio y resolución SEGURA a un archivo real. |
 | `lib/lab/automatizacion/ficheros.ts` | Carpetas vigiladas — operaciones de disco seguras: qué ignorar, copiar con sha256 y mover SIN sobrescribir ni borrar. |
 | `lib/lab/automatizacion/permisos.ts` | Carpetas vigiladas — qué carpetas puede vigilar cada usuario. |
@@ -712,6 +769,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/prompts/contexto.ts` | Límite de contexto para "Creación de prompts" (Fase 7). Qué hace: estima tokens de forma conservadora (por defecto 3,5 caracteres/token, pensado para español) y recorta el historial conservando el mensaje de sistema y lo |
 | `lib/lab/prompts/conversaciones.ts` | Historial de conversaciones del asistente de prompts, por usuario (Fase 7). Qué hace: crear, renombrar, buscar (título y contenido), leer y eliminar conversaciones con un almacén inyectado (misma forma que lib/store/inde |
 | `lib/lab/prompts/memoria.ts` | Coordinación de memoria con la cola de generación (Fase 7). Qué hace: antes de una generación pesada, `beforeHeavyGeneration(model)` pide al servidor LOCAL descargar de VRAM el modelo conversacional, pero solo si lo gest |
+| `lib/lab/prompts/secuencia-plan.ts` | Planificación REGLAS (sin modelo) de una secuencia cinematográfica para la herramienta `planificarSecuencia` del asistente. |
 | `lib/lab/prompts/seguridad.ts` | Seguridad del asistente de prompts (Fase 7). Qué hace: (1) envuelve textos de archivos, metadatos de modelos, resultados y adjuntos como DATOS no confiables con delimitadores únicos (nonce) y escapa delimitadores falsos; |
 | `lib/lab/pruebas-pc/fases.ts` | Fases de las pruebas locales del PC (punto 4), con TODA la E/S inyectada (ejecutar comandos, fetch, SO, escritura): |
 | `lib/lab/pruebas-pc/nucleo.ts` | Núcleo PURO del sistema de pruebas locales del PC (punto 4): tipos del informe, clasificación honesta, código de |
@@ -729,11 +787,20 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/recursos/sensores.ts` | Supervisión de sensores y recursos (panel /recursos). |
 | `lib/lab/recursos/snapshot.ts` | Instantánea de memoria del equipo (Fase 5.1). Qué hace: separa SIN mezclar RAM del sistema y VRAM de la GPU (sufijos RamMB / VramMB), redondea la RAM utilizable que informa el SO a la clase instalada (31,1 GB -> 32), int |
 | `lib/lab/recursos/vigilancia.ts` | Vigilancia periódica del gestor de motores (Fase 5, recursos). |
+| `lib/lab/secuencia/almacen.ts` | Secuencia cinematográfica — almacén en disco, aislado por usuario: <datos>/secuencias/<ownerId>/<secuenciaId>/ |
+| `lib/lab/secuencia/escenas.ts` | Secuencia cinematográfica — operaciones PURAS sobre las escenas de una secuencia (orden, aprobar, prompt, insertar, eliminar…). |
+| `lib/lab/secuencia/flujo.ts` | Secuencia cinematográfica — plantilla de FLUJO de la secuencia (etapas, no nodos del editor de Motion). Módulo PURO. |
+| `lib/lab/secuencia/guia.ts` | Secuencia cinematográfica — guía visual compartida → texto y semillas. Módulo PURO. |
+| `lib/lab/secuencia/mejora.ts` | Secuencia cinematográfica — «mejorar a Medio / Ultra» conservando la composición. Módulo casi PURO (sin E/S). |
 | `lib/lab/secuencia/montaje/ffmpeg.ts` | Render REAL del montaje con ffmpeg: imágenes → clips con zoompan (Ken Burns, paneo, «parallax» como zoom diferencial), |
 | `lib/lab/secuencia/montaje/movimiento.ts` | Movimiento de cámara de cada escena (Ken Burns), común a ffmpeg (zoompan) y Remotion (CSS transform). SIN dependencias de Node |
 | `lib/lab/secuencia/montaje/plan.ts` | Resolución del plan de montaje (común a ffmpeg y Remotion): dimensiones, duraciones en FOTOGRAMAS enteros (reparto |
 | `lib/lab/secuencia/montaje/ritmo.ts` | Detección de pulsos (onsets) y de tempo en un audio, y alineación de los cortes del montaje a esos pulsos. |
 | `lib/lab/secuencia/montaje/tipos.ts` | Secuencia cinematográfica · «Unir imágenes y crear video» (bloque S2). Contrato del plan de montaje y su validación. |
+| `lib/lab/secuencia/planificar.ts` | Secuencia cinematográfica — del prompt general a los prompts individuales de cada escena. |
+| `lib/lab/secuencia/puente-montaje.ts` | Secuencia cinematográfica — puente TOLERANTE hacia el montaje de vídeo (bloque S2). S1 y S2 se desarrollan en paralelo: aquí se |
+| `lib/lab/secuencia/referencias.ts` | Secuencia cinematográfica — condicionamiento REAL de cada escena a partir de la guía: modelo y LoRA, referencias (personaje, estilo, |
+| `lib/lab/secuencia/tipos.ts` | Secuencia cinematográfica (bloque S1) — modelo de datos, constantes y validación estricta. Módulo PURO (sin E/S). |
 | `lib/lab/seleccion/componentes-imagen.ts` | Bloque I (prioridad 3) — Componentes de un modelo de imagen con cargadores separados y compatibilidad LoRA↔base. |
 | `lib/lab/seleccion/planificador.ts` | Selección automática conjunta de modelo base, LoRA y workflow para una tarea (prioridad 2, fases 5/6). Qué hace: una función PURA y determinista que, con la biblioteca de recursos, los workflows con su historial y la mem |
 | `lib/lab/video/ffmpeg.ts` | Constructores de argumentos de ffmpeg/ffprobe (siempre arrays, nunca cadenas de shell) y verificación de uniones. Ejecutor inyectable. Integración: reutilizar el ejecutor/binarios que ya resuelva Nexusjutsu (ruta de ffmp |
@@ -851,6 +918,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `remotion/src/tipos.ts` | Props de las composiciones. El adaptador de Nexusjutsu (lib/lab/motion/remotion/props.ts) valida el MISMO contrato |
 | `remotion/src/TituloTipografico.tsx` | Tipografía cinética: cada palabra entra con un resorte, se mantiene y sale con fundido; al compás de `bpm`. |
 | `remotion/tsconfig.json` | Datos/configuración JSON |
+| `scripts/auditoria/modelos.mjs` | Auditoría de modelos de Nexusjutsu (Bloque M): multidisco sin copiar, motor reanudable de pruebas, clasificación, NO_UTIL_NEXUSJUTSU y |
 | `scripts/continuidad/comparar-zip.mjs` | Inventario de diferencias entre este repositorio y un proyecto extraído de un ZIP. |
 | `scripts/continuidad/inicio.mjs` | Resumen de arranque de sesión (lo invoca el hook SessionStart de .claude/settings.json). |
 | `scripts/continuidad/registro.mjs` | Registro de archivos de Nexusjutsu: docs/continuidad/REGISTRO_ARCHIVOS.md (una fila por archivo versionado, |
@@ -917,7 +985,13 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/asistente-herramientas.test.ts` | Herramientas y «skills» del asistente (buscarConocimiento, buscarMemoria, experienciasSimilares, recomendarModelos, consultarSkill, |
 | `test/lab/asistente-memoria.test.ts` | Memoria persistente del asistente por usuario, con HTTP REAL (servidor del laboratorio en 127.0.0.1), almacén REAL en disco y un |
 | `test/lab/asistente-ollama.test.ts` | Pruebas del cliente Ollama y su gancho de liberación. SIMULADAS: el «Ollama» es un servidor node:http falso en 127.0.0.1; |
+| `test/lab/asistente-secuencia.test.ts` | Bloque E · planificarSecuencia + destinos de los borradores. REAL: validación, reglas de planificación, motor del asistente, HTTP del laboratorio, |
+| `test/lab/auditoria-modelos-ayuda.ts` | Ayudas de las pruebas de la auditoría de modelos: árboles de archivos SINTÉTICOS reales (safetensors con cabecera válida, GGUF mínimo, |
+| `test/lab/auditoria-modelos-motor.test.ts` | Auditoría de modelos (Bloque M) — motor reanudable, huella, ejecutores de ComfyUI y Ollama contra servidores FALSOS, métricas y |
+| `test/lab/auditoria-modelos-no-util.test.ts` | Auditoría de modelos (Bloque M) — clasificación con reglas explícitas, NO_UTIL_NEXUSJUTSU (plan/aplicar/restaurar, byte a byte), |
+| `test/lab/auditoria-modelos.test.ts` | Auditoría de modelos (Bloque M) — inventario multiubicación, integridad, duplicados por etapas, registro, dependencias y rutas de motores. |
 | `test/lab/ayudantes/esperar.ts` | Ayudante de pruebas `esperarCondicion`: espera por condición (no por tiempo fijo) para evitar carreras bajo carga; el límite solo es red de seguridad. |
+| `test/lab/ayudantes/secuencia-fake.ts` | Ayudante de las pruebas de «Secuencia cinematográfica»: ComfyUI FALSO (registra cada grafo, mide la concurrencia y devuelve PNG distintos) |
 | `test/lab/benchmark-esquema-comparar.test.ts` | Pruebas SIMULADAS: los datos de ejecución son inventados para la prueba (no son mediciones reales). |
 | `test/lab/benchmark-plan-almacen.test.ts` | Pruebas SIMULADAS del plan (estimaciones heurísticas) y del almacén (E/S real en un directorio temporal). |
 | `test/lab/biblioteca.test.ts` | Pruebas simuladas (datos en memoria, sin GPU ni disco real) de la biblioteca central de recursos. |
@@ -968,6 +1042,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/editor-nodos-navegador.test.ts` | Editor visual de nodos — NAVEGADOR REAL (Chromium con Playwright preinstalado; si no está, la prueba se OMITE y lo dice). |
 | `test/lab/editor-nodos-validador.test.ts` | Editor visual de nodos — validador del SERVIDOR (lib/lab/motion/flujos/editor.ts). PURO: sin red, sin disco, sin ffmpeg. |
 | `test/lab/eliminar-usuario-motion.test.ts` | Baja de usuario y Motion Graphics: no quedan flujos ni biblioteca de motion del usuario eliminado; los de otros siguen. |
+| `test/lab/eliminar-usuario-secuencias.test.ts` | Baja de usuario y Secuencia cinematográfica: «borrar» elimina sus secuencias; «reasignar» las pasa a la administración |
 | `test/lab/etapas-10-11.test.ts` | Etapas 10 «fragmentos» y 11 «continuidad» de GENJUTSU. REAL: ffmpeg/ffprobe, manifiesto, sha256, reanudación y las etapas 13 y 16. |
 | `test/lab/etapas-ejecutar.test.ts` | Ejecutor de etapas con manifiesto. REAL = ffmpeg/ffprobe de verdad (etapas 1, 6 y 16 de GENJUTSU); SIMULADO = manejadores falsos |
 | `test/lab/etapas-invalidacion.test.ts` | Invalidación selectiva de etapas al reanudar (lib/lab/etapas/reanudar.ts + ejecutar.ts). |
@@ -1042,6 +1117,9 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/remotion-render-real.test.ts` | Render REAL con Remotion (Chromium local + ffmpeg). Solo se ejecuta si Remotion está instalado y hay navegador; |
 | `test/lab/revision-hallazgos-2.test.ts` | Hallazgos de la revisión independiente corregidos por el coordinador (T15): P4 (límite de renders de Automatización |
 | `test/lab/revision-hallazgos.test.ts` | Correcciones de la revisión independiente (M2, B3, B4, P1, P2, P3). M1 está en cola-motor-liberacion.test.ts. |
+| `test/lab/secuencia-almacen.test.ts` | Secuencia cinematográfica — almacén por usuario, operaciones de escena, validación y planificación. REAL: disco temporal. |
+| `test/lab/secuencia-app.test.ts` | Secuencia cinematográfica — pantalla sobre servidor HTTP REAL en 127.0.0.1 con servicios reales en carpeta temporal, y Chromium real. |
+| `test/lab/secuencia-ejecutores.test.ts` | Secuencia cinematográfica — ejecutores de la cola contra un ComfyUI FALSO. SIMULADO: ComfyUI/GPU/modelos (no existen aquí). |
 | `test/lab/secuencia-montaje.test.ts` | Secuencia cinematográfica · Unir imágenes y crear video (bloque S2). |
 | `test/lab/seguridad-host.test.ts` | Pruebas REALES (servidor HTTP en 127.0.0.1) de la protección contra DNS rebinding de lib/lab/app/servidor.ts (hallazgo X1). |
 | `test/lab/seguridad-lightx2v.test.ts` | [simulado] Revisión de seguridad del cliente LightX2V: solo loopback, sin redirecciones, rutas peligrosas en el cuerpo |
