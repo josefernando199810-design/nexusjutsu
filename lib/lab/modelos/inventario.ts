@@ -32,6 +32,15 @@ export type OpcionesInventario = {
   hash?: ModoHash; // por defecto "parcial"
   bytesParcial?: number;
   signal?: AbortSignal;
+  /** Límite de tiempo del escaneo (ms): al agotarse se detiene con lo ya visto y `tiempoAgotado = true`. */
+  tiempoMaxMs?: number;
+  /**
+   * Archivos de otra clase (p. ej. workflows .json) que se visitan con el MISMO recorrido seguro (enlaces, profundidad,
+   * límites), pero no se leen como modelos. `procesar` recibe la ruta real ya validada dentro de una raíz.
+   */
+  procesadorExtra?: { extensiones: string[]; procesar: (info: { real: string; alias: string; tamano: number; mtimeMs: number; raiz: string }) => Promise<void> };
+  /** Gancho por archivo con la cabecera ya leída (que luego se descarta): su resultado queda en `EntradaInventario.extra`. */
+  enriquecer?: (info: { ruta: string; lectura: LecturaCabecera; clasificacion: ResultadoClasificacion }) => unknown;
   onProgreso?: (evento: { fase: "escaneo" | "hash"; ruta: string; archivos: number }) => void;
   /** Inyectable para pruebas o para reutilizar un hash ya conocido. */
   calcularSha256?: (ruta: string, signal?: AbortSignal) => Promise<string>;
@@ -42,6 +51,7 @@ export type EntradaInventario = {
   rutasAlternativas: string[]; // otros enlaces dentro de las raíces que apuntan al mismo archivo
   raiz: string;
   tamano: number;
+  mtimeMs: number; // con el tamaño, sirve de clave de caché del hash (si cambian, el hash anterior ya no vale)
   formato: LecturaCabecera["formato"];
   clasificacion: ResultadoClasificacion;
   estado: EstadoModelo;
@@ -50,6 +60,7 @@ export type EntradaInventario = {
   hashParcial: string | null;
   pistaCarpeta: TipoModelo | null;
   avisos: string[];
+  extra: unknown; // resultado de `enriquecer` (undefined si no se pidió)
 };
 
 export type GrupoDuplicados = {
@@ -80,6 +91,7 @@ export type ResultadoInventario = {
   avisos: string[];
   truncado: boolean;
   cancelado: boolean;
+  tiempoAgotado: boolean;
 };
 
 const ORDEN_CONF: Confianza[] = ["baja", "media", "alta"];
@@ -102,7 +114,7 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
   const maxArchivos = opciones.maxArchivos ?? 5000;
   const modoHash = opciones.hash ?? "parcial";
   const sha = opciones.calcularSha256 ?? ((r: string, s?: AbortSignal) => sha256Archivo(r, { signal: s }));
-  const res: ResultadoInventario = { entradas: [], duplicados: [], plan: [], omitidos: [], avisos: [], truncado: false, cancelado: false };
+  const res: ResultadoInventario = { entradas: [], duplicados: [], plan: [], omitidos: [], avisos: [], truncado: false, cancelado: false, tiempoAgotado: false };
 
   const raicesReales: string[] = [];
   for (const r of opciones.raices) {
@@ -118,9 +130,16 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
   const raizDe = (real: string): string | null => raicesReales.find((r) => dentroDeRaiz(real, r)) ?? null;
   const porRealpath = new Map<string, EntradaInventario>();
   const dirsVistos = new Set<string>();
-  const cancelado = (): boolean => opciones.signal?.aborted === true;
+  const inicio = Date.now();
+  const cancelado = (): boolean => {
+    if (opciones.signal?.aborted === true) return true;
+    if (opciones.tiempoMaxMs !== undefined && Date.now() - inicio > opciones.tiempoMaxMs) { res.tiempoAgotado = true; return true; }
+    return false;
+  };
+  const extraExts = new Set((opciones.procesadorExtra?.extensiones ?? []).map((e) => e.toLowerCase()));
+  let extrasVistos = 0;
 
-  const procesarArchivo = async (real: string, tamano: number, raiz: string, alias: string): Promise<void> => {
+  const procesarArchivo = async (real: string, tamano: number, mtimeMs: number, raiz: string, alias: string): Promise<void> => {
     const previa = porRealpath.get(real);
     if (previa) { if (alias !== real && !previa.rutasAlternativas.includes(alias)) previa.rutasAlternativas.push(alias); return; }
     if (res.entradas.length >= maxArchivos) { res.truncado = true; return; }
@@ -128,6 +147,10 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
     const lectura = await leerCabecera(real);
     const clasificacion = clasificar(lectura);
     const avisos = [...clasificacion.avisos];
+    let extra: unknown;
+    if (opciones.enriquecer) {
+      try { extra = opciones.enriquecer({ ruta: real, lectura, clasificacion }); } catch (e) { avisos.push(`No se pudo ampliar la clasificación: ${(e as Error).message}`); }
+    }
     let sha256: string | null = null;
     let parcial: string | null = null;
     if (lectura.formato !== "formato-inseguro" || modoHash !== "ninguno") {
@@ -148,9 +171,9 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
       if (!par) avisos.push(`La carpeta sugiere "${pista}" pero la cabecera indica "${tipo}"; manda la cabecera.`);
     }
     const entrada: EntradaInventario = {
-      ruta: real, rutasAlternativas: alias !== real ? [alias] : [], raiz, tamano, formato: lectura.formato, clasificacion,
+      ruta: real, rutasAlternativas: alias !== real ? [alias] : [], raiz, tamano, mtimeMs, formato: lectura.formato, clasificacion,
       estado: decidirEstado(lectura, clasificacion), sha256, autoV2: sha256 ? autoV2(sha256) : null, hashParcial: parcial,
-      pistaCarpeta: pista, avisos,
+      pistaCarpeta: pista, avisos, extra,
     };
     porRealpath.set(real, entrada);
     res.entradas.push(entrada);
@@ -180,7 +203,11 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
         if (profundidad >= profMax) { res.omitidos.push({ ruta, motivo: `Supera la profundidad máxima (${profMax}).` }); continue; }
         await recorrer(real, profundidad + 1, raiz);
       } else if (st.isFile() && exts.has(extname(nombre).toLowerCase())) {
-        await procesarArchivo(real, st.size, raiz, ruta);
+        await procesarArchivo(real, st.size, st.mtimeMs, raiz, ruta);
+      } else if (st.isFile() && opciones.procesadorExtra && extraExts.has(extname(nombre).toLowerCase())) {
+        if (res.entradas.length + extrasVistos >= maxArchivos) { res.truncado = true; return; }
+        extrasVistos++;
+        await opciones.procesadorExtra.procesar({ real, alias: ruta, tamano: st.size, mtimeMs: st.mtimeMs, raiz });
       }
     }
   };
@@ -191,6 +218,7 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
     if (res.truncado) { res.avisos.push(`Escaneo truncado: se alcanzó el límite de ${maxArchivos} archivos.`); break; }
   }
 
+  if (res.cancelado && res.tiempoAgotado) res.avisos.push(`Escaneo detenido: se agotó el tiempo máximo (${Math.round((opciones.tiempoMaxMs ?? 0) / 1000)} s). Lo visto hasta ahora se conserva.`);
   // Duplicados: SHA-256 completo = confirmado; hash parcial (solo entre los que no tienen completo) = posible.
   const porSha = new Map<string, EntradaInventario[]>();
   for (const e of res.entradas) if (e.sha256) porSha.set(e.sha256, [...(porSha.get(e.sha256) ?? []), e]);
