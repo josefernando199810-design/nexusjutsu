@@ -20,6 +20,13 @@ import type { Confianza, Familia, ResultadoClasificacion, TipoModelo } from "./c
 import { pistaTipoPorCarpeta } from "./carpetas-conocidas.ts";
 import { autoV2, hashParcial, sha256Archivo } from "./hash.ts";
 
+/**
+ * POLÍTICA DE CONSERVACIÓN (regla del usuario, 2026-12-04): este inventario NUNCA propone borrar, mover ni «limpiar» nada. En
+ * particular, TODOS los LoRA de imágenes y sus modelos base compatibles se conservan; los duplicados solo se informan. Lo único
+ * que se avisa es la falta de una base para un LoRA (ver lora-base.ts). El plan solo tiene la acción «registrar-en-sitio».
+ */
+export const POLITICA_CONSERVACION = "Nada se propone para borrar: se conservan todos los LoRA de imágenes y sus bases compatibles; los duplicados solo se informan." as const;
+
 export const EXTENSIONES_MODELO = [".safetensors", ".sft", ".gguf", ".ckpt", ".pt", ".pth", ".bin"] as const;
 export type ModoHash = "ninguno" | "parcial" | "completo";
 export type EstadoModelo = "verificado" | "pendiente" | "inseguro";
@@ -127,7 +134,6 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
       res.avisos.push(`Raíz no accesible o inexistente: ${r}`);
     }
   }
-  const raizDe = (real: string): string | null => raicesReales.find((r) => dentroDeRaiz(real, r)) ?? null;
   const porRealpath = new Map<string, EntradaInventario>();
   const dirsVistos = new Set<string>();
   const inicio = Date.now();
@@ -195,7 +201,9 @@ export async function escanearInventario(opciones: OpcionesInventario): Promise<
         const l = await lstat(ruta);
         if (l.isSymbolicLink()) {
           real = await realpath(ruta);
-          if (!raizDe(real)) { res.omitidos.push({ ruta, motivo: "Enlace simbólico cuyo destino queda fuera de las raíces permitidas; no se sigue." }); continue; }
+          // El destino debe quedar dentro de la MISMA ubicación que se recorre (no basta con que caiga en otra raíz: una unidad
+          // externa no debe poder «colar» archivos de otra mediante un enlace).
+          if (!dentroDeRaiz(real, raiz)) { res.omitidos.push({ ruta, motivo: "Enlace simbólico cuyo destino queda fuera de las raíces permitidas; no se sigue." }); continue; }
           st = await stat(real);
         } else st = l;
       } catch { res.omitidos.push({ ruta, motivo: "Enlace roto o no accesible." }); continue; }

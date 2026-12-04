@@ -20,7 +20,10 @@ import { limpiarMotionDeUsuario } from "./ejecutores/motion-limpieza.ts";
 import { crearSubidas, type SubidaFila } from "./nucleo/subidas.ts";
 import type { ContextoEjecutores } from "./ejecutores/index.ts";
 import { crearBuscarPlantilla } from "./ejecutores/plantillas.ts";
-import { liberarComfy } from "./ejecutores/comfy.ts";
+import { fijarClasificadorErrorDisco, liberarComfy } from "./ejecutores/comfy.ts";
+import { restoreQueueOrder } from "../etapas/cola.ts";
+import { crearServicioModelos, type RegistroCatalogo, type ServicioModelos } from "../modelos/servicio.ts";
+import { crearGestorUbicaciones, type DepsGestor, type DepsVigilante, type UbicacionFila } from "../modelos/ubicaciones.ts";
 
 export type AjustesFila = Ajustes & { id: string; perfil: "automatico" | "economico" | "equilibrado" | "maxima-calidad-segura"; carpetaModelos: string | null; actualizadoEn: string };
 export const AJUSTES_POR_DEFECTO: Omit<AjustesFila, "id" | "actualizadoEn"> = {
@@ -81,7 +84,11 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   /** Medición de memoria para la recuperación tras OOM (por defecto la del guardián de recursos). */
   medirMemoria?: () => Promise<import("../recursos/snapshot.ts").MemorySnapshot>;
   /** Reloj de espera para la recuperación (pruebas). */
-  esperar?: (ms: number, senal?: AbortSignal) => Promise<void> }) {
+  esperar?: (ms: number, senal?: AbortSignal) => Promise<void>;
+  /** Multidisco (modelos/ubicaciones.ts): E/S, plataforma, volumen y ids inyectables para simular Windows (D:\, E:\) en pruebas. */
+  ubicaciones?: Partial<Omit<DepsGestor, "almacen">>;
+  /** Vigilancia periódica de las ubicaciones (reloj/programador falsos en pruebas). `false` = no vigilar. */
+  vigilarUbicaciones?: false | Pick<DepsVigilante, "intervaloMs" | "programar" | "ahora"> }) {
   const datos = resolve(opciones.datos);
   const dirTablas = join(datos, "tablas");
   await mkdir(dirTablas, { recursive: true });
@@ -101,6 +108,7 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     versiones: tabla<VersionFila>("versiones"),
     chats: tabla<ChatRecord & Fila>("chats"),
     subidas: tabla<SubidaFila>("subidas"),
+    ubicaciones: tabla<UbicacionFila>("ubicaciones-modelos"),
   };
 
   async function ajustes(): Promise<AjustesFila> {
@@ -137,6 +145,20 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
   });
   const motor = crearMotor({ ajustes, ...(opciones.motor ?? {}) });
   motorRef = motor;
+  // Multidisco: ubicaciones de modelos + disponibilidad por disco (la tabla «recursos» es la de la pantalla Modelos, que es su escritora).
+  const modelosMultidisco: ServicioModelos = crearServicioModelos({
+    gestor: crearGestorUbicaciones({ almacen: almacenes.ubicaciones, ...(opciones.ubicaciones ?? {}) }),
+    recursos: tabla<RegistroCatalogo>("recursos"),
+    ...(opciones.vigilarUbicaciones ? { vigilante: opciones.vigilarUbicaciones } : {}),
+    // Trabajo al que le toca ahora (misma ordenación que el bucle de la cola): permite el motivo «el disco X no está conectado».
+    trabajoEnTurno: async (tipo) => {
+      const { queued } = restoreQueueOrder((await almacenes.trabajos.list()).map((t) => ({ ...t, status: t.estado === "en-cola" ? "queued" : t.estado })));
+      const t = queued[0] as unknown as TrabajoFila | undefined;
+      return t && t.tipo === tipo ? { parametros: t.parametros } : null;
+    },
+  });
+  // ComfyUI lee los archivos: un error de disco en su respuesta se reclasifica como «ubicación desconectada» (ver ejecutores/comfy.ts).
+  fijarClasificadorErrorDisco((e) => modelosMultidisco.clasificarFallo(e, []));
   /** Plantilla para un ejecutor (política en ejecutores/plantillas.ts: compartidas, o propias de administración). */
   const buscarPlantilla = crearBuscarPlantilla(workflows as never, async (id) => (await sesiones.obtener(id))?.rol === "admin");
   const subidas = crearSubidas({ almacen: almacenes.subidas, dir: join(datos, "subidas") });
@@ -173,7 +195,8 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
         } } } : {}),
     } : {}),
     dirSalidas: join(datos, "salidas"),
-    ejecutores: opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {},
+    ejecutores: Object.fromEntries(Object.entries(opciones.ejecutores?.({ datos, ajustes, motor: () => motor, rutaSubida: (o, id) => subidas.rutaDeDueno(o, id), plantilla: buscarPlantilla }) ?? {})
+      .map(([tipo, ej]) => [tipo, modelosMultidisco.envolver(ej, tipo)])),
     // Al completarse, el resultado aparece en «Mis generaciones» (privado del dueño).
     alCompletar: async (t) => {
       const el = await compartir.crear({ id: t.ownerId, role: (await sesiones.obtener(t.ownerId))?.rol ?? "guest" }, {
@@ -235,10 +258,11 @@ export async function crearServicios(opciones: { datos: string; ejecutores?: (c:
     };
     await sesiones.purgarCaducadas();
     void trabajos.iniciar();
+    if (opciones.vigilarUbicaciones !== false) { modelosMultidisco.vigilante.iniciar(); void modelosMultidisco.vigilante.tick(); }
     ultimoArranque = { en: new Date().toISOString(), informe };
     return informe;
   }
 
-  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos, subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, ultimoArranque: () => ultimoArranque };
+  return { datos, almacenes, ajustes, guardarAjustes, sesiones, compartir, workflows, conversaciones, dirAdjuntos, attachmentDir, motor, trabajos, subidas, eliminarUsuario, arrancar, buscarPlantilla, guardian, arbitro, avisosRecursos, modelosMultidisco, ubicaciones: modelosMultidisco.gestor, ultimoArranque: () => ultimoArranque };
 }
 export type { Almacen, Usuario };

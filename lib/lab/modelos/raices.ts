@@ -14,7 +14,11 @@ export const MAX_LONGITUD_RAIZ = 300;
 
 export type ValidacionRaiz = { ok: true; ruta: string; real: string } | { ok: false; ruta: string; motivo: string };
 
-export async function validarRaiz(entrada: unknown, plataforma: NodeJS.Platform = process.platform): Promise<ValidacionRaiz> {
+/** E/S de la validación (inyectable: las pruebas simulan unidades de Windows como D:\\ desde Linux). Por defecto, el disco real. */
+export type IoRaiz = { realpath: (ruta: string) => Promise<string>; esDirectorio: (real: string) => Promise<boolean> };
+const IO_REAL: IoRaiz = { realpath, esDirectorio: async (real) => (await stat(real)).isDirectory() };
+
+export async function validarRaiz(entrada: unknown, plataforma: NodeJS.Platform = process.platform, io: IoRaiz = IO_REAL): Promise<ValidacionRaiz> {
   const ruta = typeof entrada === "string" ? entrada.trim() : "";
   const no = (motivo: string): ValidacionRaiz => ({ ok: false, ruta: ruta.slice(0, 80), motivo });
   if (!ruta) return no("La ruta está vacía.");
@@ -25,8 +29,8 @@ export async function validarRaiz(entrada: unknown, plataforma: NodeJS.Platform 
   const sintaxis = motivoRutaInsegura(ruta, plataforma, MAX_LONGITUD_RAIZ);
   if (sintaxis) return no(sintaxis);
   let real: string;
-  try { real = await realpath(ruta); } catch { return no("La carpeta no existe o no se puede abrir."); }
-  try { if (!(await stat(real)).isDirectory()) return no("La ruta existe pero no es una carpeta."); } catch { return no("La carpeta no se puede leer."); }
+  try { real = await io.realpath(ruta); } catch { return no("La carpeta no existe o no se puede abrir."); }
+  try { if (!(await io.esDirectorio(real))) return no("La ruta existe pero no es una carpeta."); } catch { return no("La carpeta no se puede leer."); }
   const m = plataforma === "win32" ? path.win32 : path.posix;
   if (m.dirname(real) === real) return no("Es la raíz de un disco: demasiado amplia. Indica la carpeta concreta de modelos.");
   return { ok: true, ruta, real };

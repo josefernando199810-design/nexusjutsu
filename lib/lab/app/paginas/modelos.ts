@@ -24,12 +24,15 @@ import { validarRutaServidor } from "../../importador/rutas.ts";
 import { leerCabecera } from "../../modelos/cabeceras.ts";
 import { clasificar, type ResultadoClasificacion } from "../../modelos/clasificar.ts";
 import { CLASES_MODELO, ETIQUETA_CLASE, cargarFirmasUsuario, type ClaseModelo, type Firma } from "../../modelos/firmas.ts";
-import { escanearInventario, type EntradaInventario } from "../../modelos/inventario.ts";
+import { escanearInventario, POLITICA_CONSERVACION, type EntradaInventario } from "../../modelos/inventario.ts";
+import { FORGE_NEO_VERIFICACION, NOMBRE_YAML_COMFY, escribirExtraModelPaths, generarArgumentosForge, generarYamlComfy, planCompartir, textoWebuiUser } from "../../modelos/compartir-motores.ts";
+import { ETIQUETA_ESTADO_MODELO, estadoDeRegistro, type EstadoModelo, type ResolucionModelo, type VistaEstado } from "../../modelos/estado-modelo.ts";
+import { ETIQUETA_TIPO, MARCADOR, TIPOS_UBICACION, type EstadoUbicacion, type UbicacionFila } from "../../modelos/ubicaciones.ts";
 import { combinarRaices, validarListaRaices, validarRaiz } from "../../modelos/raices.ts";
 import { clasificarUniversal, type ClasificacionUniversal } from "../../modelos/universal.ts";
 import { leerWorkflow, type InfoWorkflow } from "../../modelos/workflows.ts";
 import { crearAlmacenArchivo, type Almacen } from "../nucleo/almacen.ts";
-import { ErrorHttp, esc, json, type Peticion, type Respuesta } from "../nucleo/http.ts";
+import { binario, ErrorHttp, esc, json, type Peticion, type Respuesta } from "../nucleo/http.ts";
 import { botonAccion, fecha, formulario, insignia, pagina, pendiente, tarjeta } from "../nucleo/plantilla.ts";
 import { volver, type Ctx, type Rutas } from "../servidor.ts";
 import type { Servicios } from "../servicios.ts";
@@ -48,6 +51,9 @@ export type Recurso = Resource & {
   raiz?: string; clase?: ClaseModelo; evidenciaClase?: string; familiaId?: string | null; familiaEtiqueta?: string; evidenciaFamilia?: string | null;
   familiaVerificada?: boolean; variantes?: ClasificacionUniversal["variantes"]; cuantizacionEtiqueta?: string; dependenciasTexto?: string[];
   soloPistaDebil?: boolean; avisosUniversal?: string[]; workflow?: Omit<InfoWorkflow, "avisos"> | null;
+  // Multidisco (modelos/ubicaciones.ts): ubicación del archivo (con `rutaRelativa` forman la referencia relativa), daño detectado por una
+  // verificación profunda y marca de «inventario puesto en faltante porque el disco no está» (se restaura al reconectar).
+  ubicacionId?: string | null; danado?: string | null; desconectado?: boolean; inventarioAntes?: string | null;
 };
 
 /** Tamaño máximo para calcular el SHA-256 automáticamente tras escanear; los archivos mayores solo bajo demanda. */
@@ -142,7 +148,13 @@ async function guardarFilaRaices(s: Servicios, cambios: Partial<Omit<FilaRaices,
 /** Carpetas adicionales guardadas (sin la clave antigua `carpetaModelos`). */
 export async function raicesAdicionales(s: Servicios): Promise<string[]> { return (await filaRaices(s)).rutas; }
 /** Lista efectiva de raíces: `carpetaModelos` primero (compatibilidad) + las adicionales, sin repetidas. */
-export async function raicesEfectivas(s: Servicios): Promise<string[]> { return combinarRaices((await s.ajustes()).carpetaModelos, await raicesAdicionales(s)); }
+export async function raicesEfectivas(s: Servicios): Promise<string[]> {
+  // Las ubicaciones registradas y CONECTADAS (multidisco) se suman al final; las desconectadas se omiten sin error (ver escanear).
+  const g = s.modelosMultidisco.gestor;
+  const deUbicaciones: string[] = [];
+  for (const u of await g.listar()) if ((await g.sondear(u)).estado === "conectada") deUbicaciones.push(u.ruta);
+  return combinarRaices((await s.ajustes()).carpetaModelos, [...(await raicesAdicionales(s)), ...deUbicaciones]);
+}
 /** Guarda las raíces adicionales (una por línea). Cada una se valida (absoluta, existente, carpeta, sin UNC ni «C:foo», realpath). */
 export async function guardarRaicesAdicionales(s: Servicios, texto: string): Promise<{ guardadas: number; errores: string[] }> {
   const { validas, errores } = await validarListaRaices(texto);
@@ -168,13 +180,20 @@ const camposUniversales = (u: ClasificacionUniversal, raiz: string, rutaRelativa
 async function escanear(c: Ctx): Promise<ResumenEscaneo> {
   const est = estadoEscaneo(c.s);
   if (est.activo) throw new ErrorHttp(409, "Ya hay un escaneo en marcha. Espera a que termine o cancélalo.");
+  const comprobacion = await c.s.modelosMultidisco.vigilante.tick(); // reasocia discos que cambiaron de letra y sincroniza el inventario
   const configuradas = await raicesEfectivas(c.s);
-  if (!configuradas.length) throw new ErrorHttp(400, "No hay carpeta de modelos configurada. Indícala en Configuración.");
-  const raices: string[] = []; const avisos: string[] = [];
+  const ubicacionesTodas = await c.s.ubicaciones.listar();
+  if (!configuradas.length && !ubicacionesTodas.length) throw new ErrorHttp(400, "No hay carpeta de modelos configurada. Indícala en Configuración.");
+  const raices: string[] = []; const avisos: string[] = [...(comprobacion?.avisos ?? [])];
+  for (const u of ubicacionesTodas) {
+    const e = c.s.ubicaciones.ultimoEstado(u.id);
+    if (e && e.estado !== "conectada") avisos.push(`La ubicación «${u.etiqueta}» no está conectada (${e.estado === "sin-permiso" ? "sin permiso" : "desconectada"}): no se escanea y sus modelos quedan como desconectados; no se borra nada.`);
+  }
   for (const r of configuradas) {
     const v = await validarRaiz(r);
     if (v.ok) raices.push(v.real); else avisos.push(`Raíz ignorada «${r.slice(0, 60)}»: ${v.motivo}`);
   }
+  if (!raices.length && ubicacionesTodas.length && !configuradas.length) { await guardarFilaRaices(c.s, { ultimo: null }); throw new ErrorHttp(409, `Ninguna ubicación está conectada. ${avisos[0] ?? ""}`.trim()); }
   if (!raices.length) throw new ErrorHttp(400, avisos[0] ?? "Ninguna carpeta de modelos es válida.");
   est.activo = true; est.ctrl = new AbortController(); est.archivos = 0; est.ruta = ""; est.desde = Date.now();
   try {
@@ -283,6 +302,9 @@ async function escanear(c: Ctx): Promise<ResumenEscaneo> {
     // Faltantes: se comprueba la existencia REAL del archivo (un escaneo cancelado o truncado no marca como faltante lo que sigue en disco).
     for (const r of previos.values()) {
       if (vistos.has(r.id) || !r.physicalPath) continue;
+      // Si TODA su carpeta raíz no es accesible (disco desconectado), no es un archivo borrado: se deja como está (el estado «desconectado»
+      // lo da la ubicación) y no se marca «faltante» ni se desactiva nada.
+      if (r.raiz && !(await access(r.raiz).then(() => true, () => false))) continue;
       const existe = await access(r.physicalPath).then(() => true, () => false);
       if (!existe && r.inventory !== "faltante") {
         const inv2 = deriveInventory(r.sha256, { pathExists: false, everSeen: true, computedSha256: null });
@@ -290,6 +312,11 @@ async function escanear(c: Ctx): Promise<ResumenEscaneo> {
         out.faltantes++;
       }
     }
+    // Multidisco: cada recurso queda ligado a su ubicación (id + ruta relativa, no solo la ruta absoluta).
+    const ubicRaiz = new Map<string, string>();
+    for (const u of ubicacionesTodas) { const v = await validarRaiz(u.ruta); if (v.ok) ubicRaiz.set(v.real, u.id); }
+    if (ubicRaiz.size) for (const r of await t.list()) if (r.raiz && ubicRaiz.has(r.raiz) && r.ubicacionId !== ubicRaiz.get(r.raiz)) await t.update(r.id, { ubicacionId: ubicRaiz.get(r.raiz)! });
+    await c.s.modelosMultidisco.sincronizarInventario();
     out.duracionMs = Date.now() - est.desde;
     await guardarFilaRaices(c.s, { ultimo: out });
     lanzarHash(c.s, parahash);
@@ -322,9 +349,10 @@ function motivoNoActivar(r: Recurso, a: UsageState): string | null {
 const guardarYVolver = (ruta: string, texto: string) => volver(ruta, "ok", texto);
 async function cargarRecurso(c: Ctx, p: Peticion): Promise<Recurso | null> { return tablaRecursos(c.s).get(p.params.id); }
 
-function celdaEstado(r: Recurso, dup: boolean) {
+function celdaEstado(r: Recurso, dup: boolean, multi?: VistaEstado) {
   const [u, tu] = USO[r.usage]; const [i, ti] = INV[r.inventory] ?? INV.desconocido;
-  return `${insignia(u, tu)} ${insignia(i, ti)}${r.rechazado ? " " + insignia("Rechazado", "error") : ""}${dup ? " " + insignia("Duplicado", "aviso") : ""}${r.requiereRevision && !r.rechazado ? " " + insignia("Revisar tipo", "aviso") : ""}`;
+  const disco = multi && r.ubicacionId && multi.estado !== "disponible" ? ` ${insignia(ETIQUETA_ESTADO_MODELO[multi.estado], ESTADO_MOD[multi.estado])}` : multi?.estado === "disponible" && r.ubicacionId ? ` ${insignia("Disponible", "ok")}` : "";
+  return `${insignia(u, tu)} ${insignia(i, ti)}${disco}${r.rechazado ? " " + insignia("Rechazado", "error") : ""}${dup ? " " + insignia("Duplicado", "aviso") : ""}${r.requiereRevision && !r.rechazado ? " " + insignia("Revisar tipo", "aviso") : ""}`;
 }
 
 const dupSize = (rows: Recurso[], confirmados: Map<string, Recurso[]>): Recurso[][] => {
@@ -374,7 +402,8 @@ async function paginaLista(c: Ctx, p: Peticion): Promise<Respuesta> {
   const e = estadoHash(c.s);
   const motor = await c.s.motor.estado().catch(() => null);
   const pend = !motor || !motor.comfy.ok ? pendiente("ComfyUI no está disponible: aquí solo se cataloga y verifica lo que hay en disco.", "Que ComfyUI cargue estos modelos y que las pruebas de generación funcionen queda pendiente de validación en el PC con GPU.") : "";
-  const fila = (r: Recurso) => `<tr><td><a href="/modelos/${esc(r.id)}">${esc(r.name)}</a><div class="nx-pequeno">${esc(r.rutaRelativa)}</div></td><td>${esc(r.clase ? ETIQUETA_CLASE[r.clase] : KIND_ES[r.kind] ?? r.kind)}</td><td>${esc(r.familiaEtiqueta && r.familiaId ? r.familiaEtiqueta : r.architecture ? ETIQUETAS_ARQUITECTURA[r.architecture as ArquitecturaId] ?? r.architecture : "—")}${r.familiaId && r.evidenciaFamilia ? `<div class="nx-pequeno">${esc(r.evidenciaFamilia)} · sin verificar con archivo real</div>` : ""}${r.variantes?.length ? `<div class="nx-pequeno">${esc(r.variantes.map((v) => `${v.etiqueta}${v.evidencia.startsWith("solo nombre") ? " (débil)" : ""}`).join(", "))}</div>` : ""}</td><td>${esc(r.format)}${r.cuantizacionEtiqueta && r.cuantizacionEtiqueta !== "—" ? `<div class="nx-pequeno">${esc(r.cuantizacionEtiqueta)}</div>` : ""}</td><td>${tam(r.sizeBytes)}</td><td>${celdaEstado(r, gruposDe(r, dup).length > 0)}</td></tr>`;
+  const estMod = await estadoPorRegistro(c.s);
+  const fila = (r: Recurso) => `<tr><td><a href="/modelos/${esc(r.id)}">${esc(r.name)}</a><div class="nx-pequeno">${esc(r.rutaRelativa)}</div></td><td>${esc(r.clase ? ETIQUETA_CLASE[r.clase] : KIND_ES[r.kind] ?? r.kind)}</td><td>${esc(r.familiaEtiqueta && r.familiaId ? r.familiaEtiqueta : r.architecture ? ETIQUETAS_ARQUITECTURA[r.architecture as ArquitecturaId] ?? r.architecture : "—")}${r.familiaId && r.evidenciaFamilia ? `<div class="nx-pequeno">${esc(r.evidenciaFamilia)} · sin verificar con archivo real</div>` : ""}${r.variantes?.length ? `<div class="nx-pequeno">${esc(r.variantes.map((v) => `${v.etiqueta}${v.evidencia.startsWith("solo nombre") ? " (débil)" : ""}`).join(", "))}</div>` : ""}</td><td>${esc(r.format)}${r.cuantizacionEtiqueta && r.cuantizacionEtiqueta !== "—" ? `<div class="nx-pequeno">${esc(r.cuantizacionEtiqueta)}</div>` : ""}</td><td>${tam(r.sizeBytes)}</td><td>${celdaEstado(r, gruposDe(r, dup).length > 0, estMod(r))}</td></tr>`;
   // Agrupado por raíz y, dentro, por clase.
   const porRaiz = new Map<string, Recurso[]>();
   for (const r of filtradas) porRaiz.set(r.raiz ?? "", [...(porRaiz.get(r.raiz ?? "") ?? []), r]);
@@ -395,6 +424,7 @@ ${candidatos.length ? botonAccion(c.v, "/modelos/hash-candidatos", "Calcular SHA
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css"><script src="/estatico/modelos.js" defer></script>
 ${pend}
 ${await tarjetaRaices(c, rows)}
+${tarjetaResumenUbicaciones(c, (await filasUbicaciones(c, false)).filas)}
 <section class="nx-tarjeta" id="hash-panel" data-hash-panel ${e.activo ? 'data-activo="1"' : ""}><h2>Cálculo de hash (SHA-256)</h2><p data-hash-texto role="status">${e.activo ? "Calculando…" : "Sin cálculos en curso."}</p><progress data-hash-barra max="100" value="0" aria-label="Progreso del hash"></progress><p class="nx-pequeno">Se calcula solo para archivos de hasta ${LIMITE_HASH_AUTOMATICO / 2 ** 20} MB; los mayores, bajo demanda desde su ficha. Una caché por tamaño y fecha evita recalcular lo que no cambió.</p></section>
 ${tarjeta("Instalado no es verificado", `<p class="nx-pequeno">${insignia("Instalado", "info")} el archivo existe en una carpeta autorizada. ${insignia("Verificado", "ok")} su SHA-256 coincide con el publicado por el autor (lo pegas tú). Además, ninguna familia detectada está verificada con un archivo real: «nombres de tensores» y «metadatos» son indicios; «solo nombre de archivo (débil)» es una pista y no demuestra compatibilidad.</p>`)}
 ${tarjeta(`Catálogo (${filtradas.length} de ${rows.length})`, `<form method="get" action="/modelos" class="nx-fila"><label>Buscar <input name="q" value="${esc(q)}" maxlength="80"></label>
@@ -463,7 +493,7 @@ ${comp.explanations.length ? `<ul>${comp.explanations.map((x) => `<li><strong>${
 <dt>Arquitectura</dt><dd>${esc(r.architecture ? ETIQUETAS_ARQUITECTURA[r.architecture as ArquitecturaId] ?? r.architecture : "desconocida")} (confianza ${esc(r.confianza)})</dd>
 ${r.lora ? `<dt>LoRA</dt><dd>rango ${esc(r.lora.rango ?? "?")}, alfa ${esc(r.lora.alfa ?? "?")}${r.lora.variante ? ` · ${esc(r.lora.variante)}` : ""}</dd>` : ""}
 <dt>Por qué esta clasificación</dt><dd>${esc(r.motivos.join("; ") || "—")}</dd>
-<dt>Inventario</dt><dd>${celdaEstado(r, dup.length > 0)}<div class="nx-pequeno">${esc(r.inventarioMotivo)}</div></dd>
+<dt>Inventario</dt><dd>${celdaEstado(r, dup.length > 0, (await estadoPorRegistro(c.s))(r))}<div class="nx-pequeno">${esc(r.inventarioMotivo)}</div></dd>
 <dt>SHA-256</dt><dd><code class="nx-hash">${esc(r.sha256Calculado ?? "sin calcular")}</code>${r.errorHash ? `<div class="nx-pequeno">Error: ${esc(r.errorHash)}</div>` : ""}</dd>
 <dt>Memoria</dt><dd>${mem === null ? "sin estimación" : `${mem} MB (${r.memory.measuredMB !== null ? "medida" : "estimada por el tamaño del archivo; no medida"})`}</dd></dl>`;
   const analisis = r.rechazado || r.clase === "workflow" ? null : await analisisDetallado(c, r);
@@ -472,6 +502,7 @@ ${r.lora ? `<dt>LoRA</dt><dd>rango ${esc(r.lora.rango ?? "?")}, alfa ${esc(r.lor
   const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css"><script src="/estatico/modelos.js" defer></script>
 <p><a href="/modelos">← Volver al catálogo</a></p>${rech}${dupHtml}
 ${tarjeta("Ficha", datos + `<div class="nx-acciones">${botonAccion(c.v, `${ruta}/hash`, "Calcular hash", { desactivado: r.rechazado ? "No se hashea un formato rechazado." : null })}${botonAccion(c.v, `${ruta}/quitar`, "Quitar del catálogo", { clase: "nx-boton--peligro", confirmar: "¿Quitar del catálogo? El archivo en disco no se borra." })}</div>`)}
+${tarjetaDisponibilidad(c, r, (await estadoPorRegistro(c.s))(r), r.ubicacionId ? await c.s.modelosMultidisco.resolverModelo(r.id) : null)}
 ${fichaUniversal(r)}
 ${analisis ? tarjeta("Análisis detallado (cabecera)", analisis) : ""}
 ${tarjeta("Uso en la selección automática", `<p>${insignia(USO[r.usage][0], USO[r.usage][1])}</p><div class="nx-acciones">${btnUso("activado-automatico", "Activar (automático)")}${btnUso("solo-manual", "Solo manual")}${btnUso("en-evaluacion", "En evaluación")}${btnUso("desactivado", "Desactivar")}</div><p class="nx-pequeno">Automático exige: hash calculado, licencia registrada, archivo presente y tipo identificado.</p>`)}
@@ -500,6 +531,211 @@ ${tarjeta("Hash esperado (verificación)", `<p class="nx-pequeno">Pega el SHA-25
   return pagina(c.v, { titulo: r.name, activa: "modelos", cuerpo });
 }
 
+// ---------- Ubicaciones (multidisco): configuración, disponibilidad y biblioteca compartida con ComfyUI / Forge Neo ----------
+const ESTADO_UBIC: Record<string, [string, "ok" | "aviso" | "error"]> = { conectada: ["Conectada", "ok"], desconectada: ["Desconectada", "error"], "sin-permiso": ["Sin permiso", "aviso"] };
+const ESTADO_MOD: Record<EstadoModelo, "ok" | "aviso" | "error" | "info"> = { disponible: "ok", desconectado: "error", "pendiente-de-verificar": "aviso", danado: "error", faltante: "error" };
+const GIB = 2 ** 30;
+const gib = (b: number) => `${(b / GIB).toFixed(2).replace(".", ",")} GiB`;
+const marcadoOn = (v: string | null) => v === "1" || v === "on";
+
+/** Estado de un registro del catálogo según su ubicación (sin tocar el disco). */
+async function estadoPorRegistro(s: Servicios): Promise<(r: Recurso) => VistaEstado> {
+  const g = s.modelosMultidisco.gestor;
+  const ub = new Map((await g.listar()).map((u) => [u.id, u]));
+  const es = g.estados();
+  return (r) => estadoDeRegistro(r, r.ubicacionId ? ub.get(r.ubicacionId) : undefined, r.ubicacionId ? (es.get(r.ubicacionId) ?? undefined) : undefined);
+}
+const insigniaModelo = (v: VistaEstado) => `${insignia(ETIQUETA_ESTADO_MODELO[v.estado], ESTADO_MOD[v.estado])}${v.motivo && v.estado !== "disponible" ? `<div class="nx-pequeno">${esc(v.motivo)}</div>` : ""}`;
+
+type FilaUbic = { u: UbicacionFila; est: EstadoUbicacion | null; espacio: { total: number; libre: number; volumenClave: string } | null; n: number; bytes: number };
+async function filasUbicaciones(c: Ctx, refrescar = true): Promise<{ filas: FilaUbic[]; avisos: string[] }> {
+  const sm = c.s.modelosMultidisco;
+  const avisos: string[] = [];
+  if (refrescar) { const r = await sm.vigilante.tick(); if (r) avisos.push(...r.avisos); }
+  const rows = await tablaRecursos(c.s).list();
+  const filas: FilaUbic[] = [];
+  for (const u of await sm.gestor.listar()) {
+    const est = sm.gestor.ultimoEstado(u.id);
+    const propios = rows.filter((x) => x.ubicacionId === u.id);
+    filas.push({ u, est, espacio: est?.estado === "conectada" ? await sm.gestor.espacio(u) : null, n: propios.length, bytes: propios.reduce((a, x) => a + (x.sizeBytes || 0), 0) });
+  }
+  return { filas, avisos };
+}
+
+function tablaUbicaciones(c: Ctx, filas: FilaUbic[], acciones: boolean): string {
+  if (!filas.length) return `<p>Todavía no hay ubicaciones registradas. Añade una abajo (o migra las «otras carpetas» heredadas).</p>`;
+  const vistos = new Set<string>();
+  let total = 0, libre = 0, bytes = 0, n = 0;
+  for (const f of filas) { bytes += f.bytes; n += f.n; if (f.espacio && !vistos.has(f.espacio.volumenClave)) { vistos.add(f.espacio.volumenClave); total += f.espacio.total; libre += f.espacio.libre; } }
+  const cuerpo = filas.map(({ u, est, espacio, n: nm, bytes: b }) => {
+    const [t, tono] = ESTADO_UBIC[est?.estado ?? "desconectada"] ?? ESTADO_UBIC.desconectada;
+    const reas = u.reasociada ? `<div class="nx-pequeno">${insignia("Reasociada", "info")} ${esc(fecha(u.reasociada.en))}: de <code>${esc(u.reasociada.de)}</code> a <code>${esc(u.reasociada.a)}</code></div>` : "";
+    const ident = u.uuid ? `marcador <code>${esc(u.uuid.slice(0, 8))}…</code>` : `sin marcador (${u.soloLectura ? "solo lectura" : "no confirmado"}) · volumen ${esc(u.volumen?.origen ?? "ninguna")}${u.volumen?.debil ? " (débil)" : ""}`;
+    const sp = espacio ? `${gib(espacio.libre)} libres de ${gib(espacio.total)}<br>${gib(Math.max(0, espacio.total - espacio.libre))} usados` : "—";
+    const extra = acciones ? `<td>${editorUbicacion(c, u)}</td>` : "";
+    return `<tr><td><strong>${esc(u.etiqueta)}</strong><div class="nx-pequeno"><code>${esc(u.ruta)}</code></div>${reas}</td><td>${esc(ETIQUETA_TIPO[u.tipo])}${u.soloLectura ? ` ${insignia("Solo lectura", "info")}` : ""}<div class="nx-pequeno">prioridad ${u.prioridad}</div></td>`
+      + `<td>${insignia(t, tono)}${est?.motivo ? `<div class="nx-pequeno">${esc(est.motivo)}</div>` : ""}${(est?.avisos ?? []).map((a) => `<div class="nx-pequeno">${esc(a)}</div>`).join("")}</td><td class="nx-pequeno">${ident}</td><td>${nm} · ${tam(b)}</td><td class="nx-pequeno">${sp}</td>${extra}</tr>`;
+  }).join("");
+  return `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Ubicación</th><th>Tipo</th><th>Estado</th><th>Identidad</th><th>Modelos</th><th>Espacio del volumen</th>${acciones ? "<th>Acciones</th>" : ""}</tr></thead><tbody>${cuerpo}</tbody></table></div>
+<p class="nx-pequeno">Total de volúmenes conectados (sin contar dos veces un mismo disco): ${gib(total - libre)} usados, ${gib(libre)} libres de ${gib(total)} · ${n} modelos catalogados (${tam(bytes)}).</p>`;
+}
+
+function editorUbicacion(c: Ctx, u: UbicacionFila): string {
+  const base = `/modelos/ubicaciones/${encodeURIComponent(u.id)}`;
+  const tipos = TIPOS_UBICACION.map((t) => sel(t, u.tipo, ETIQUETA_TIPO[t])).join("");
+  return `<details><summary>Editar</summary>${formulario(c.v, `${base}/editar`, `<div class="nx-form"><label>Etiqueta <input name="etiqueta" value="${esc(u.etiqueta)}" maxlength="80" required></label>
+<label>Tipo <select name="tipo">${tipos}</select></label><label>Prioridad (menor = primero) <input name="prioridad" type="number" min="0" max="999" value="${u.prioridad}"></label>
+<label class="nx-casilla"><input type="checkbox" name="soloLectura" value="1"${u.soloLectura ? " checked" : ""}> Solo lectura (no se escribe nada en ella)</label><button class="nx-boton" type="submit">Guardar</button></div>`)}
+${!u.uuid && !u.soloLectura ? formulario(c.v, `${base}/marcador`, `<label class="nx-casilla"><input type="checkbox" name="confirmo" value="1" required> Confirmo que Nexusjutsu escriba <code>${MARCADOR}</code> en esta carpeta</label> <button class="nx-boton" type="submit">Crear marcador</button>`) : ""}
+${formulario(c.v, `${base}/reasociar`, `<label>Nueva ruta de esta ubicación <input name="ruta" maxlength="300" required placeholder="F:\\Modelos"></label>${u.uuid ? "" : `<label class="nx-casilla"><input type="checkbox" name="forzar" value="1"> Confirmo que es el mismo disco (no hay marcador que lo demuestre)</label>`}<button class="nx-boton" type="submit">Reasociar</button>`)}
+${botonAccion(c.v, `${base}/quitar`, "Quitar del registro", { clase: "nx-boton--peligro", confirmar: "¿Quitar esta ubicación del registro? No se borra ningún archivo ni el marcador; sus modelos quedarán como desconectados." })}</details>`;
+}
+
+function tarjetaResumenUbicaciones(c: Ctx, filas: FilaUbic[]): string {
+  if (!filas.length) return tarjeta("Ubicaciones de modelos (multidisco)", `<p class="nx-pequeno">Sin ubicaciones registradas: se usan las carpetas de Configuración. Para trabajar con varios discos (interno, SSD externo, modelos en evaluación) configura las <a href="/modelos/ubicaciones">ubicaciones</a>.</p>`);
+  return tarjeta("Ubicaciones de modelos (multidisco)", `${tablaUbicaciones(c, filas, false)}<p><a href="/modelos/ubicaciones">Configurar ubicaciones, biblioteca compartida con ComfyUI/Forge y vista LoRA ↔ base</a></p>`);
+}
+
+/** Datos para el plan de compartir: ubicaciones con su último estado + registros con clase/familia. */
+async function planActual(c: Ctx, incluirEvaluacion: boolean) {
+  const g = c.s.modelosMultidisco.gestor;
+  const ubic = await g.listar();
+  const plan = planCompartir(ubic.map((u) => ({ ubicacion: u, estado: g.ultimoEstado(u.id) })), await tablaRecursos(c.s).list(), { incluirEvaluacion });
+  return { plan, yaml: generarYamlComfy(plan), forge: generarArgumentosForge(plan) };
+}
+
+async function paginaUbicaciones(c: Ctx, p: Peticion): Promise<Respuesta> {
+  const sm = c.s.modelosMultidisco;
+  const incluirEval = p.query.get("evaluacion") === "1";
+  const { filas, avisos } = await filasUbicaciones(c);
+  const { plan, yaml, forge } = await planActual(c, incluirEval);
+  const tipos = TIPOS_UBICACION.map((t) => sel(t, "interna", ETIQUETA_TIPO[t])).join("");
+  const heredadas = (await raicesAdicionales(c.s));
+  const avisosHtml = avisos.map((a) => `<div class="nx-flash nx-flash--aviso" role="status">${esc(a)}</div>`).join("");
+  const alta = formulario(c.v, "/modelos/ubicaciones/anadir", `<div class="nx-form"><label>Carpeta de modelos (ruta absoluta existente; sin rutas de red) <input name="ruta" maxlength="300" required placeholder="E:\\Modelos"></label>
+<label>Etiqueta (cómo la verás) <input name="etiqueta" maxlength="80" required placeholder="SSD externo"></label><label>Tipo <select name="tipo">${tipos}</select></label>
+<label>Prioridad (menor = primero; vacío = según el tipo) <input name="prioridad" type="number" min="0" max="999"></label>
+<label class="nx-casilla"><input type="checkbox" name="soloLectura" value="1"> Solo lectura (nunca se escribe nada en ella; se identifica por el volumen)</label>
+<label class="nx-casilla"><input type="checkbox" name="marcador" value="1"> Confirmo que Nexusjutsu escriba <code>${MARCADOR}</code> (UUID, etiqueta, fecha) en esa carpeta para reconocer el disco si cambia de letra</label>
+<button class="nx-boton nx-boton--primario" type="submit">Añadir ubicación</button></div>`);
+  const migrar = heredadas.length ? tarjeta("Carpetas heredadas de Configuración", `<p>«Otras carpetas de modelos» tiene ${heredadas.length} ruta(s): ${heredadas.map((r) => `<code>${esc(r)}</code>`).join(", ")}.</p>${formulario(c.v, "/modelos/ubicaciones/migrar", `<label>Tipo para todas <select name="tipo">${tipos}</select></label> <button class="nx-boton" type="submit">Migrar a ubicaciones</button>`)}<p class="nx-pequeno">Se registran sin marcador (no se escribe nada) y se quitan de ese campo; la «Carpeta de modelos» principal de Configuración sigue funcionando igual.</p>`) : "";
+  const filasLora = await sm.loraBase();
+  const tonoLB: Record<string, "ok" | "aviso" | "error"> = { "con-base": "ok", "base-solo-desconectada": "aviso", "base-parcial": "aviso", "sin-base": "error", "familia-desconocida": "aviso" };
+  const txtLB: Record<string, string> = { "con-base": "Con base", "base-solo-desconectada": "Base desconectada", "base-parcial": "Base parcial", "sin-base": "Sin base", "familia-desconocida": "Familia desconocida" };
+  const lora = filasLora.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>LoRA</th><th>Familia</th><th>Estado</th><th>Bases compatibles</th></tr></thead><tbody>${filasLora.map((f) => `<tr><td><a href="/modelos/${esc(f.lora.id)}">${esc(f.lora.nombre)}</a><div class="nx-pequeno">${esc(f.lora.ubicacion ?? "carpeta heredada")}</div></td><td>${esc(f.lora.familiaEtiqueta ?? "—")}</td><td>${insignia(txtLB[f.estado], tonoLB[f.estado])}${f.aviso ? `<div class="nx-pequeno">${esc(f.aviso)}</div>` : ""}</td><td class="nx-pequeno">${f.bases.length ? f.bases.map((b) => `${esc(b.nombre)} (${esc(b.ubicacion)}${b.ubicacionConectada ? "" : ", desconectada"}${b.parcial ? ", parcial" : ""})`).join("; ") : "ninguna"}</td></tr>`).join("")}</tbody></table></div>` : `<p class="nx-pequeno">No hay LoRA catalogados todavía.</p>`;
+  const omit = plan.omitidas.length ? `<ul class="nx-pequeno">${plan.omitidas.map((o) => `<li>Omitida «${esc(o.etiqueta)}»: ${esc(o.motivo)}.</li>`).join("")}</ul>` : "";
+  const comfy = tarjeta("Biblioteca compartida con ComfyUI (extra_model_paths.yaml)", `<p class="nx-pequeno">Sin enlaces simbólicos: ComfyUI lee las carpetas de las ubicaciones <strong>conectadas</strong> por tipo. Es una vista previa; no se escribe nada hasta que lo confirmes. ComfyUI solo lo relee al arrancar.</p>
+<form method="get" action="/modelos/ubicaciones" class="nx-fila"><label class="nx-casilla"><input type="checkbox" name="evaluacion" value="1"${incluirEval ? " checked" : ""}> Incluir ubicaciones «en evaluación»</label><button class="nx-boton" type="submit">Actualizar vista previa</button></form>${omit}
+${plan.avisos.map((a) => `<div class="nx-flash nx-flash--aviso">${esc(a)}</div>`).join("")}<pre class="nx-codigo" tabindex="0">${esc(yaml)}</pre>
+<p><a href="/modelos/ubicaciones/extra_model_paths.yaml${incluirEval ? "?evaluacion=1" : ""}">Descargar extra_model_paths.yaml</a></p>
+${formulario(c.v, "/modelos/ubicaciones/comfy/escribir", `<div class="nx-form"><label>Carpeta de ComfyUI (la que contiene <code>main.py</code>) <input name="carpeta" maxlength="300" required placeholder="C:\\ComfyUI"></label>${incluirEval ? `<input type="hidden" name="evaluacion" value="1">` : ""}
+<label class="nx-casilla"><input type="checkbox" name="confirmo" value="1" required> Confirmo escribir <code>${NOMBRE_YAML_COMFY}</code> ahí; si ya existe, se guarda antes una copia <code>.bak</code> y no se sobrescribe sin ella</label>
+<label class="nx-casilla"><input type="checkbox" name="otra" value="1"> La carpeta no es una instalación estándar (sin <code>main.py</code>)</label><button class="nx-boton nx-boton--primario" type="submit">Escribir archivo</button></div>`)}`);
+  const argsForge = forge.argumentos.length ? `<div class="nx-tabla-envoltura"><table class="nx-tabla"><thead><tr><th>Argumento</th><th>Tipo</th><th>Carpetas</th><th>Verificación</th></tr></thead><tbody>${forge.argumentos.map((a) => `<tr><td><code>${esc(a.opcion)}</code></td><td>${esc(a.tipo)}</td><td class="nx-pequeno">${a.valores.map((v) => `<code>${esc(v)}</code>`).join("<br>")}</td><td>${insignia(a.verificado ? "Verificado en el código" : "Sin verificar", a.verificado ? "ok" : "aviso")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="nx-pequeno">Nada que pasar a Forge Neo todavía.</p>`;
+  const sinArg = forge.sinArgumento.length ? `<ul class="nx-pequeno">${forge.sinArgumento.map((x) => `<li>${insignia("Sin verificar", "aviso")} ${esc(x.tipo)}: ${esc(x.nota)}</li>`).join("")}</ul>` : "";
+  const forgeHtml = tarjeta("Forge Neo (argumentos equivalentes)", `${argsForge}${sinArg}${forge.avisos.map((a) => `<div class="nx-flash nx-flash--aviso">${esc(a)}</div>`).join("")}<p class="nx-pequeno">${esc(FORGE_NEO_VERIFICACION)} Cópialos en <code>COMMANDLINE_ARGS</code> de <code>webui-user.bat</code>; no se escribe ningún archivo de Forge.</p><p><a href="/modelos/ubicaciones/forge-neo.txt${incluirEval ? "?evaluacion=1" : ""}">Descargar fragmento para webui-user.bat</a></p>`);
+  const consulta = p.query.get("dnombre") ? await sm.comprobarAntesDeDescargar({ nombre: (p.query.get("dnombre") ?? "").slice(0, 300), tamano: Number(p.query.get("dtamano") ?? "0"), sha256: (p.query.get("dsha") ?? "").trim() || null }) : null;
+  const descargas = tarjeta("Antes de descargar (duplicados en todas las ubicaciones)", `<form method="get" action="/modelos/ubicaciones" class="nx-fila"><label>Nombre del archivo <input name="dnombre" maxlength="300" value="${esc(p.query.get("dnombre") ?? "")}"></label><label>Tamaño (bytes) <input name="dtamano" type="number" min="0" value="${esc(p.query.get("dtamano") ?? "")}"></label><label>SHA-256 (opcional) <input name="dsha" maxlength="64" value="${esc(p.query.get("dsha") ?? "")}"></label><button class="nx-boton" type="submit">Comprobar</button></form>
+${consulta ? `<p>${insignia(consulta.accion === "descargar" ? "Se puede descargar" : consulta.accion === "ya-existe" ? "Ya existe" : consulta.accion === "posible-duplicado" ? "Posible duplicado" : "Descarga en curso", consulta.accion === "descargar" ? "ok" : "aviso")} ${esc(consulta.mensaje)}</p>${consulta.avisos.map((a) => `<div class="nx-pequeno">${esc(a)}</div>`).join("")}` : ""}
+<p class="nx-pequeno">Solo informa: este programa no tiene gestor de descargas con red todavía; la comprobación y el bloqueo de descargas simultáneas están listos para enchufarlo (<code>protegerDescarga</code>).</p>`);
+  const cuerpo = `<link rel="stylesheet" href="/estatico/modelos.css">
+<p><a href="/modelos">← Volver al catálogo</a></p>${avisosHtml}
+${tarjeta("Ubicaciones de modelos", `${tablaUbicaciones(c, filas, true)}${formulario(c.v, "/modelos/ubicaciones/comprobar", `<button class="nx-boton" type="submit">Comprobar conexión ahora</button>`)}<p class="nx-pequeno">Se comprueba solo cada pocos segundos, al escanear y antes de lanzar un trabajo. Si un disco aparece con otra letra, se reasocia solo (por su marcador o por el volumen) y se avisa. Quitar una ubicación solo la saca del registro: nunca se borra ni se mueve ningún archivo.</p>`)}
+${tarjeta("Añadir una ubicación", alta)}${migrar}
+${comfy}${forgeHtml}${descargas}
+${tarjeta("LoRA ↔ base compatible", `<p class="nx-pequeno">${esc(POLITICA_CONSERVACION)} La compatibilidad se deduce de la familia detectada (sin verificar con archivos reales).</p>${lora}`)}`;
+  return pagina(c.v, { titulo: "Ubicaciones de modelos", activa: "modelos", cuerpo });
+}
+
+function tarjetaDisponibilidad(c: Ctx, r: Recurso, v: VistaEstado, res: ResolucionModelo | null): string {
+  const ruta = `/modelos/${r.id}`;
+  const rs = res === null ? "" : res.ok ? `<p class="nx-pequeno">Se usaría: <code>${esc(res.rutaAbsoluta)}</code>${res.esCopia ? " (copia idéntica)" : ""}.</p>${res.avisos.map((a) => `<div class="nx-pequeno">${esc(a)}</div>`).join("")}` : `<p class="nx-pequeno">No hay copia utilizable: ${esc(res.motivo)}</p>`;
+  return tarjeta("Disponibilidad (multidisco)", `<p>${insigniaModelo(v)}</p>${rs}<div class="nx-acciones">${r.ubicacionId ? botonAccion(c.v, `${ruta}/verificar`, "Verificar archivo (cabecera y tamaño)") + botonAccion(c.v, `${ruta}/verificar`, "Verificar con SHA-256 (lento)", { campos: { hash: "1" } }) : ""}</div><p class="nx-pequeno">Nunca se borra ni se mueve nada: si el archivo está dañado, decide tú. Un error de lectura por desconexión no marca el modelo como dañado.</p>`);
+}
+
+/** Registra las rutas de ubicaciones (solo administración). Va ANTES de `/modelos/:id` porque el enrutador usa la primera coincidencia. */
+function registrarUbicaciones(r: Rutas) {
+  const admin = (c: Ctx, p: Peticion): Respuesta | null => (esAdmin(c) ? null : noEncontrado(c, p));
+  const ir = (tipo: "ok" | "aviso" | "error", texto: string) => volver("/modelos/ubicaciones", tipo, texto.slice(0, 480));
+  r.get("/modelos/ubicaciones", (p, c) => admin(c, p) ?? paginaUbicaciones(c, p));
+  r.get("/modelos/ubicaciones/extra_model_paths.yaml", async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    await c.s.modelosMultidisco.vigilante.tick();
+    const { yaml } = await planActual(c, p.query.get("evaluacion") === "1");
+    return binario(Buffer.from(yaml, "utf8"), "text/yaml; charset=utf-8", { "content-disposition": `attachment; filename="${NOMBRE_YAML_COMFY}"`, "cache-control": "no-store" });
+  });
+  r.get("/modelos/ubicaciones/forge-neo.txt", async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    await c.s.modelosMultidisco.vigilante.tick();
+    const { forge } = await planActual(c, p.query.get("evaluacion") === "1");
+    return binario(Buffer.from(textoWebuiUser(forge), "utf8"), "text/plain; charset=utf-8", { "content-disposition": 'attachment; filename="forge-neo-argumentos.txt"', "cache-control": "no-store" });
+  });
+  r.post("/modelos/ubicaciones/anadir", async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    const f = await p.formulario();
+    const res = await c.s.ubicaciones.registrar({ ruta: f.get("ruta") ?? "", tipo: f.get("tipo") ?? "", etiqueta: f.get("etiqueta") ?? "", prioridad: f.get("prioridad") ?? "", soloLectura: marcadoOn(f.get("soloLectura")), escribirMarcador: marcadoOn(f.get("marcador")) });
+    if (!res.ok) return ir("error", res.motivo);
+    await c.s.modelosMultidisco.vigilante.tick();
+    return ir(res.avisos.length ? "aviso" : "ok", `Ubicación «${res.ubicacion.etiqueta}» añadida${res.marcadorEscrito ? " (marcador escrito)" : ""}. Vuelve a escanear para catalogar sus modelos. ${res.avisos.join(" ")}`);
+  });
+  r.post("/modelos/ubicaciones/comprobar", async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    const res = await c.s.modelosMultidisco.gestor.comprobar({ profundo: true });
+    await c.s.modelosMultidisco.sincronizarInventario();
+    const mal = res.estados.filter((e) => e.estado !== "conectada").length;
+    return ir(mal || res.avisos.length ? "aviso" : "ok", `Comprobadas ${res.estados.length} ubicaciones: ${mal} no conectadas. ${res.avisos.join(" ")}`);
+  });
+  r.post("/modelos/ubicaciones/migrar", async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    const f = await p.formulario();
+    const tipo = f.get("tipo") ?? "";
+    const rutas = await raicesAdicionales(c.s);
+    if (!rutas.length) return ir("aviso", "No hay carpetas heredadas que migrar.");
+    const quedan: string[] = []; const errores: string[] = []; let hechas = 0;
+    for (const ruta of rutas) {
+      const etiqueta = ruta.split(/[\\/]+/).filter(Boolean).pop() ?? ruta;
+      const res = await c.s.ubicaciones.registrar({ ruta, tipo, etiqueta, escribirMarcador: false });
+      if (res.ok) hechas++; else if (/ya está registrada/.test(res.motivo)) { /* ya migrada: se quita del campo heredado */ } else { quedan.push(ruta); errores.push(`«${ruta.slice(0, 60)}»: ${res.motivo}`); }
+    }
+    await guardarFilaRaices(c.s, { rutas: quedan });
+    await c.s.modelosMultidisco.vigilante.tick();
+    return ir(errores.length ? "aviso" : "ok", `Migradas ${hechas} carpetas a ubicaciones (sin marcador).${errores.length ? ` Quedan sin migrar: ${errores.slice(0, 2).join(" · ")}` : ""}`);
+  });
+  r.post("/modelos/ubicaciones/comfy/escribir", async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    const f = await p.formulario();
+    await c.s.modelosMultidisco.vigilante.tick();
+    const { yaml } = await planActual(c, f.get("evaluacion") === "1");
+    const res = await escribirExtraModelPaths({ carpetaComfy: f.get("carpeta") ?? "", contenido: yaml, confirmado: marcadoOn(f.get("confirmo")), exigirComfy: !marcadoOn(f.get("otra")) });
+    if (!res.ok) return ir("error", res.motivo);
+    return ir("ok", res.sinCambios ? `${NOMBRE_YAML_COMFY} ya estaba al día en esa carpeta.` : `${NOMBRE_YAML_COMFY} ${res.creado ? "creado" : "actualizado"} en ${res.ruta}.${res.copia ? ` Copia anterior: ${res.copia}.` : ""} Reinicia ComfyUI para que lo relea.`);
+  });
+  const sobre = (sufijo: string, f: (c: Ctx, id: string, form: URLSearchParams) => Promise<Respuesta>) => r.post(`/modelos/ubicaciones/:uid/${sufijo}`, async (p, c) => {
+    const no = admin(c, p); if (no) return no;
+    if (!(await c.s.ubicaciones.obtener(p.params.uid))) return ir("error", "Ubicación no encontrada.");
+    return f(c, p.params.uid, await p.formulario());
+  });
+  sobre("editar", async (c, id, f) => {
+    const res = await c.s.ubicaciones.editar(id, { etiqueta: f.get("etiqueta") ?? "", tipo: f.get("tipo") ?? "", prioridad: f.get("prioridad") ?? "", soloLectura: marcadoOn(f.get("soloLectura")) });
+    return res.ok ? ir("ok", "Ubicación actualizada.") : ir("error", res.motivo);
+  });
+  sobre("marcador", async (c, id, f) => {
+    const res = await c.s.ubicaciones.crearMarcador(id, marcadoOn(f.get("confirmo")));
+    return res.ok ? ir("ok", "Marcador escrito.") : ir("error", res.motivo);
+  });
+  sobre("reasociar", async (c, id, f) => {
+    const res = await c.s.ubicaciones.reasociar(id, f.get("ruta") ?? "", { forzar: marcadoOn(f.get("forzar")) });
+    if (!res.ok) return ir("error", res.motivo);
+    await c.s.modelosMultidisco.vigilante.tick();
+    return ir("ok", `Ubicación reasociada a ${res.ubicacion.ruta}. Vuelve a escanear si cambió el contenido.`);
+  });
+  sobre("quitar", async (c, id) => {
+    await c.s.ubicaciones.quitar(id);
+    await c.s.modelosMultidisco.sincronizarInventario();
+    return ir("ok", "Ubicación quitada del registro (no se borró ningún archivo; sus modelos quedan como desconectados).");
+  });
+}
+
 type Form = URLSearchParams;
 function accionRecurso(r: Rutas, sufijo: string, f: (c: Ctx, rec: Recurso, form: Form) => Promise<string>) {
   r.post(`/modelos/:id/${sufijo}`, async (p, c) => {
@@ -513,6 +749,7 @@ function accionRecurso(r: Rutas, sufijo: string, f: (c: Ctx, rec: Recurso, form:
 
 export function registrar(r: Rutas) {
   registrarWorkflows(r);
+  registrarUbicaciones(r); // antes de «/modelos/:id»: el enrutador usa la primera coincidencia
   r.get("/modelos", (p, c) => (esAdmin(c) ? paginaLista(c, p) : noEncontrado(c, p)));
   r.get("/modelos/:id", (p, c) => (esAdmin(c) ? paginaFicha(c, p) : noEncontrado(c, p)));
   r.get("/api/modelos/estado", (p, c) => {
@@ -542,6 +779,19 @@ export function registrar(r: Rutas) {
     if (!ids.length) return volver("/modelos", "aviso", "No hay posibles duplicados pendientes de hash.");
     lanzarHash(c.s, ids);
     return volver("/modelos", "ok", `Calculando el SHA-256 de ${ids.length} archivos candidatos en segundo plano.`);
+  });
+  accionRecurso(r, "verificar", async (c, rec, f) => {
+    // Verificación profunda: cabecera/truncado y, si se pide, SHA-256. Guarda el resultado en el registro; no toca el archivo.
+    const v = await c.s.modelosMultidisco.verificar(rec.id, { conHash: f.get("hash") === "1" });
+    if (!v) throw new ErrorHttp(409, "Este modelo no está ligado a una ubicación registrada: escanea de nuevo.");
+    const { resultado: x } = v;
+    if (x.desconexion) return `${x.motivo ?? "Error de disco."}`;
+    const parche: Partial<Recurso> = { danado: x.parche.danado };
+    if (x.parche.sizeBytes !== undefined) parche.sizeBytes = x.parche.sizeBytes;
+    if (x.parche.mtimeMs !== undefined) parche.mtimeMs = x.parche.mtimeMs;
+    if (x.parche.sha256Calculado) { parche.sha256Calculado = x.parche.sha256Calculado; parche.hashEn = new Date().toISOString(); parche.errorHash = null; }
+    await tablaRecursos(c.s).update(rec.id, parche);
+    return `${ETIQUETA_ESTADO_MODELO[x.estado]}${x.motivo ? `: ${x.motivo}` : "."}`;
   });
   accionRecurso(r, "hash", async (c, rec) => {
     if (rec.rechazado) throw new ErrorHttp(409, "No se hashea un formato rechazado.");

@@ -518,11 +518,19 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `lib/lab/modelos/cabeceras.ts` | Adaptador de lectura de CABECERA de archivos de modelo: detecta el formato por FIRMA (no por extensión) y delega la lectura de safetensors y GGUF en el importador existente (../importador/safetensors.ts y gguf.ts), que y |
 | `lib/lab/modelos/carpetas-conocidas.ts` | Carpetas típicas donde el usuario guarda modelos en Windows, como PLANTILLAS configurables, y mapeo de subcarpetas de ComfyUI/Forge-Neo a tipo esperado (solo una PISTA: la cabecera del archivo manda, ver clasificar.ts). |
 | `lib/lab/modelos/clasificar.ts` | Clasificación de modelos por NOMBRES/FORMAS de tensores y METADATOS de la cabecera (nunca por nombre de archivo). Cada conclusión lleva confianza ("alta"/"media"/"baja") y la evidencia que la justifica; sin evidencia suf |
+| `lib/lab/modelos/compartir-motores.ts` | BIBLIOTECA COMPARTIDA con ComfyUI y Forge Neo SIN enlaces simbólicos: genera la configuración para que ambos motores lean las |
+| `lib/lab/modelos/descargas.ts` | PROTECCIÓN CONTRA DESCARGAS DUPLICADAS entre todas las ubicaciones (también las desconectadas, con aviso) y BLOQUEO de |
+| `lib/lab/modelos/desconexion.ts` | DESCONEXIÓN DE DISCO durante o antes de un trabajo: clasificación de errores y guardia de modelos para los ejecutores. |
+| `lib/lab/modelos/estado-modelo.ts` | ESTADO DE UN MODELO respecto a su ubicación y su integridad, y RESOLUCIÓN de un modelo a un archivo concreto: |
 | `lib/lab/modelos/firmas.ts` | Firmas de familias de modelos: tabla INTEGRADA + firmas del USUARIO (archivo JSON en la carpeta de datos, validado de |
 | `lib/lab/modelos/hash.ts` | Huellas de archivos de modelo: SHA-256 completo en streaming (con progreso y cancelación), hash rápido PARCIAL (solo pista de duplicado, nunca identidad) y AutoV2 de Civitai (10 primeros caracteres del SHA-256, sin red). |
 | `lib/lab/modelos/inventario.ts` | Inventario de modelos: escanea raíces permitidas (lista inyectada), lee la CABECERA de cada archivo de modelo, lo clasifica (clasificar.ts), agrupa duplicados y devuelve un PLAN de biblioteca "registrar en sitio". Solo l |
+| `lib/lab/modelos/lora-base.ts` | Vista «LoRA ↔ base compatible» (por la FAMILIA detectada en T8): para cada LoRA de la biblioteca, qué modelos base de la misma |
 | `lib/lab/modelos/raices.ts` | Raíces de modelos autorizadas por la administración (varias carpetas, no una): validación estricta y mezcla con la clave |
+| `lib/lab/modelos/servicio.ts` | SERVICIO DE MODELOS MULTIDISCO: une el gestor de ubicaciones (ubicaciones.ts), el catálogo («recursos» de la pantalla Modelos) y |
+| `lib/lab/modelos/ubicaciones.ts` | UBICACIONES de modelos (multidisco): amplían las «raíces» de T8 (raices.ts) con id estable, tipo (interna / externa / en |
 | `lib/lab/modelos/universal.ts` | Clasificación UNIVERSAL de un archivo de modelo: añade a clasificar.ts (tensores/metadatos) la CLASE de biblioteca |
+| `lib/lab/modelos/volumenes.ts` | Identificador de VOLUMEN (disco/partición) para reconocer una unidad aunque Windows le cambie la letra. |
 | `lib/lab/modelos/workflows.ts` | Detección del formato de un workflow de ComfyUI (JSON) SIN ejecutar nada: solo JSON.parse de un archivo regular acotado. |
 | `lib/lab/motion/escenas.ts` | Fase 13: contrato de proyecto de motion graphics (Historias animadas, Publicidad animada, Animación creativa). Qué hace: tipos del guion por escenas (duración, texto en pantalla, diálogos con personaje/texto/voz, música, |
 | `lib/lab/motion/flujos/carpetas.ts` | Flujos de nodos de Motion Graphics — carpetas vigiladas: SOLO diseño, contrato y validación. |
@@ -784,6 +792,8 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `test/lab/motores-declaracion.test.ts` | Pruebas SIMULADAS (sin hardware real) de declaración y catálogo de motores. |
 | `test/lab/motores-historial.test.ts` | Pruebas SIMULADAS del historial de motores (datos sintéticos, sin ejecuciones reales). |
 | `test/lab/motores-selector.test.ts` | Pruebas SIMULADAS del selector de motores (motores y contextos sintéticos, sin hardware real). |
+| `test/lab/multidisco-app.test.ts` | Pruebas de la aplicación con varios discos (pantalla «Modelos y LoRA» → Ubicaciones, escaneo, desconexión, cola y ComfyUI). |
+| `test/lab/multidisco.test.ts` | Pruebas del almacenamiento MULTIDISCO (lib/lab/modelos/{ubicaciones,volumenes,estado-modelo,descargas,desconexion,compartir-motores,lora-base}.ts). |
 | `test/lab/progreso-eta.test.ts` | Pruebas del estimador de ETA y formato de progreso (puras, con tiempos simulados). |
 | `test/lab/prompts-asistente-pantalla.test.ts` | Pantalla «Herramientas del asistente» (/creacion-prompts/herramientas). SIMULADO: el «Ollama» es un servidor HTTP FALSO en 127.0.0.1 |
 | `test/lab/prompts-asistente.test.ts` | Pruebas del turno completo del asistente de prompts. SIMULADAS: el "modelo" es un guion o un servidor HTTP local de prueba que habla el protocolo SSE de OpenAI (node:http en 127.0.0.1). No hay ningún modelo de lenguaje r |

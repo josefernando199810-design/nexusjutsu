@@ -42,7 +42,8 @@ export type ContextoEjecucion = {
 };
 export type Ejecutor = {
   /** null si se puede ejecutar ahora; si no, el motivo en español (p. ej. «Necesita ComfyUI con un modelo de vídeo»). */
-  disponible(): Promise<string | null>;
+  /** Con `t`, el ejecutor puede comprobar lo que necesita ESE trabajo (p. ej. que el disco de sus modelos esté conectado). */
+  disponible(t?: TrabajoFila): Promise<string | null>;
   /** Valida y normaliza parámetros antes de encolar; lanza Error con mensaje en español si no son válidos. */
   validar(parametros: unknown): unknown;
   ejecutar(t: TrabajoFila, c: ContextoEjecucion): Promise<ArchivoSalida[]>;
@@ -180,7 +181,7 @@ export function crearTrabajos(deps: {
     const t = await deps.almacen.get(id);
     if (!t || t.estado !== "en-cola") return;
     const ej = deps.ejecutores[t.tipo];
-    const motivo = ej ? await ej.disponible().catch((e) => `No se pudo comprobar si el motor está disponible: ${(e as Error)?.message ?? e}`) : `Tipo de trabajo desconocido: ${t.tipo}.`;
+    const motivo = ej ? await ej.disponible(t).catch((e) => `No se pudo comprobar si el motor está disponible: ${(e as Error)?.message ?? e}`) : `Tipo de trabajo desconocido: ${t.tipo}.`;
     if (motivo) { await actualizar(id, { estado: "pendiente-validacion", mensaje: motivo, progreso: null }); return; }
     if (detenido) return; // se pidió parar mientras se comprobaba la disponibilidad: sigue «en-cola» para el próximo arranque
     const control = new AbortController();

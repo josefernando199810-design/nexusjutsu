@@ -26,6 +26,15 @@ export type OpcionesComfy = {
   /** Recibe el informe de lo aplicado / no aplicado de la estrategia (para dejarlo en la salida del trabajo). */
   informeEstrategia?: (informe: InformeEstrategia) => void;
 };
+/**
+ * Multidisco: gancho (global del proceso, lo fija servicios.ts) que reclasifica un error de ejecución cuando viene de una unidad
+ * desconectada (ENOENT/EIO/ENODEV en el texto que devuelve ComfyUI) → devuelve un `ErrorUbicacionDesconectada` en vez del fallo
+ * genérico, o null si no lo es. LÍMITE: ComfyUI es quien lee los modelos; aquí solo se ve el texto de su error (modelos/desconexion.ts).
+ */
+export type ClasificadorErrorDisco = (e: unknown) => Promise<Error | null>;
+let clasificadorErrorDisco: ClasificadorErrorDisco | null = null;
+export function fijarClasificadorErrorDisco(f: ClasificadorErrorDisco | null): void { clasificadorErrorDisco = f; }
+
 export interface ClienteComfy {
   ejecutar(grafo: Record<string, unknown>, opciones: OpcionesComfy): Promise<SalidaComfy[]>;
 }
@@ -492,7 +501,7 @@ export function clienteComfy(url: string, f: typeof fetch = fetch, ajustes: Ajus
           await cancelarRemoto();
           throw parar();
         }
-        throw err;
+        throw (clasificadorErrorDisco ? await clasificadorErrorDisco(err).catch(() => null) : null) ?? err;
       } finally {
         clearTimeout(temporizador);
         try { (ws as WebSocket | null)?.close(); } catch { /* ya cerrado */ }

@@ -79,6 +79,7 @@ async function paginaConfiguracion(c: Ctx): Promise<Respuesta> {
 <label>Perfil de recursos <select name="perfil"${dis}>${opciones}</select></label>
 ${admin ? `<label>Carpeta de modelos (opcional) <input name="carpetaModelos" value="${esc(aj.carpetaModelos ?? "")}" maxlength="300"></label>` : ""}
 ${admin ? `<label>Otras carpetas de modelos (una por línea: D:\\lora, D:\\text_encoders, ComfyUI\\models…) <textarea name="carpetasModelosExtra" rows="4" maxlength="8000" placeholder="Rutas absolutas existentes; sin rutas de red (\\\\) ni «C:carpeta»">${esc(extraModelos)}</textarea></label>` : ""}
+${admin ? `<p class="nx-pequeno">Para varios discos (SSD externo, carpetas en evaluación) usa mejor <a href="/modelos/ubicaciones">Modelos y LoRA → Ubicaciones</a>: reconoce el disco aunque cambie de letra y avisa si se desconecta. Estas carpetas se pueden migrar allí con un botón.</p>` : ""}
 ${admin ? `<div class="nx-acciones"><button type="submit" class="nx-boton nx-boton--primario">Guardar ajustes</button></div>` : `<p class="nx-texto-2">Solo la administración puede cambiar estos ajustes.</p>`}</div>`;
   const perfiles = `<ul>${PERFILES.map((p) => { const d = describirPerfil(p); return `<li><strong>${esc(d.nombre)}</strong>${aj.perfil === p ? " " + insignia("Activo", "ok") : ""}<br><span class="nx-texto-2 nx-pequeno">${esc(d.texto)}</span></li>`; }).join("")}</ul>`;
   const comprobar = admin ? botonAccion(c.v, "/configuracion/comprobar", "Comprobar ahora") : "";
