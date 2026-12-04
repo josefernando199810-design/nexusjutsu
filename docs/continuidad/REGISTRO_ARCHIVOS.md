@@ -313,44 +313,96 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `docs/lab/cierre/PRUEBAS_LOCALES_PC.md` | Pruebas locales del PC (punto 4) |
 | `docs/lab/cierre/SELECCION_AUTOMATICA.md` | Selección automática sin degradar (punto 5) |
 | `docs/lab/demo/capturas/biblioteca-pc.jpg` | Captura de la demo: biblioteca (pc) |
+| `docs/lab/demo/capturas/biblioteca-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/buscar-recursos-pc.jpg` | Captura de la demo: buscar-recursos (pc) |
 | `docs/lab/demo/capturas/carpetas-vigiladas-pc.jpg` | Captura de la demo: carpetas-vigiladas (pc) |
 | `docs/lab/demo/capturas/chat-flotante-abierto-pc.jpg` | Captura de la demo: chat-flotante-abierto (pc) |
+| `docs/lab/demo/capturas/chat-flotante-abierto-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/chat-flotante-abierto-telefono.jpg` | Captura de la demo: chat-flotante-abierto (telefono) |
 | `docs/lab/demo/capturas/chat-flotante-minimizado-pc.jpg` | Captura de la demo: chat-flotante-minimizado (pc) |
+| `docs/lab/demo/capturas/chat-flotante-minimizado-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/chat-flotante-minimizado-telefono.jpg` | Captura de la demo: chat-flotante-minimizado (telefono) |
 | `docs/lab/demo/capturas/cola-pc.jpg` | Captura de la demo: cola (pc) |
+| `docs/lab/demo/capturas/cola-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/cola-telefono.jpg` | Captura de la demo: cola (telefono) |
 | `docs/lab/demo/capturas/configuracion-pc.jpg` | Captura de la demo: configuracion (pc) |
 | `docs/lab/demo/capturas/creacion-prompts-memoria-pc.jpg` | Captura de la demo: creacion-prompts-memoria (pc) |
 | `docs/lab/demo/capturas/creacion-prompts-pc.jpg` | Captura de la demo: creacion-prompts (pc) |
+| `docs/lab/demo/capturas/creacion-prompts-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/creacion-prompts-telefono.jpg` | Captura de la demo: creacion-prompts (telefono) |
 | `docs/lab/demo/capturas/crear-imagen-pc.jpg` | Captura de la demo: crear-imagen (pc) |
+| `docs/lab/demo/capturas/crear-imagen-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/crear-video-pc.jpg` | Captura de la demo: crear-video (pc) |
 | `docs/lab/demo/capturas/editar-imagen-pc.jpg` | Captura de la demo: editar-imagen (pc) |
 | `docs/lab/demo/capturas/editar-video-pc.jpg` | Captura de la demo: editar-video (pc) |
+| `docs/lab/demo/capturas/editor-nodos-secuencia-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/editor-nodos-secuencia-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/editor-nodos-secuencia-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/genjutsu-control-pc.jpg` | Captura de la demo: genjutsu-control (pc) |
+| `docs/lab/demo/capturas/genjutsu-control-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/genjutsu-control-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/genjutsu-etapas-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/genjutsu-etapas-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/genjutsu-etapas-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/genjutsu-intercambio-movimiento-pc.jpg` | Captura de la demo: genjutsu-intercambio-movimiento (pc) |
+| `docs/lab/demo/capturas/genjutsu-puntos-etapas-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/genjutsu-puntos-etapas-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/genjutsu-puntos-etapas-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/genjutsu-video-referencia-pc.jpg` | Captura de la demo: genjutsu-video-referencia (pc) |
 | `docs/lab/demo/capturas/inicio-pc.jpg` | Captura de la demo: inicio (pc) |
+| `docs/lab/demo/capturas/inicio-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/inicio-telefono.jpg` | Captura de la demo: inicio (telefono) |
 | `docs/lab/demo/capturas/modelos-descargas-pc.jpg` | Captura de la demo: modelos-descargas (pc) |
 | `docs/lab/demo/capturas/modelos-pc.jpg` | Captura de la demo: modelos (pc) |
 | `docs/lab/demo/capturas/modelos-ubicaciones-pc.jpg` | Captura de la demo: modelos-ubicaciones (pc) |
+| `docs/lab/demo/capturas/modelos-ubicaciones-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/modelos-ubicaciones-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/motion-automatizacion-pc.jpg` | Captura de la demo: motion-automatizacion (pc) |
+| `docs/lab/demo/capturas/motion-automatizacion-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/motion-creativa-pc.jpg` | Captura de la demo: motion-creativa (pc) |
 | `docs/lab/demo/capturas/motion-editor-nodos-pc.jpg` | Captura de la demo: motion-editor-nodos (pc) |
 | `docs/lab/demo/capturas/motion-graphics-pc.jpg` | Captura de la demo: motion-graphics (pc) |
 | `docs/lab/demo/capturas/motion-historias-doodle-pc.jpg` | Captura de la demo: motion-historias-doodle (pc) |
+| `docs/lab/demo/capturas/motion-historias-doodle-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/motion-historias-doodle-telefono.jpg` | Captura de la demo: motion-historias-doodle (telefono) |
+| `docs/lab/demo/capturas/motion-plantillas-secuencia-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/motion-plantillas-secuencia-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/motion-publicidad-pc.jpg` | Captura de la demo: motion-publicidad (pc) |
 | `docs/lab/demo/capturas/personajes-pc.jpg` | Captura de la demo: personajes (pc) |
 | `docs/lab/demo/capturas/proyectos-pc.jpg` | Captura de la demo: proyectos (pc) |
+| `docs/lab/demo/capturas/recursos-asistente-abierto-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/recursos-asistente-abierto-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/recursos-asistente-abierto-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/recursos-limpieza-pc.jpg` | Captura de la demo: recursos-limpieza (pc) |
 | `docs/lab/demo/capturas/recursos-pc.jpg` | Captura de la demo: recursos (pc) |
+| `docs/lab/demo/capturas/recursos-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/recursos-telefono.jpg` | Captura de la demo: recursos (telefono) |
+| `docs/lab/demo/capturas/secuencia-editor-escena-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-editor-escena-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-escenas-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-escenas-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-escenas-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-guia-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-guia-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-guia-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-lista-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-lista-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-lista-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-mejorar-animar-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-mejorar-animar-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-mejorar-animar-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-unir-imagenes-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-unir-imagenes-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-video-fotograma-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-video-trabajo-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-video-trabajo-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/secuencia-video-trabajo-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/usuarios-pc.jpg` | Captura de la demo: usuarios (pc) |
+| `docs/lab/demo/capturas/workflows-flujos-nodos-pc.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/workflows-flujos-nodos-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
+| `docs/lab/demo/capturas/workflows-flujos-nodos-telefono.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/capturas/workflows-pc.jpg` | Captura de la demo: workflows (pc) |
+| `docs/lab/demo/capturas/workflows-tablet.jpg` | Captura de la demostración visual (generada por `scripts/demo/recorrido.ts`) |
 | `docs/lab/demo/DEMO.md` | Demostración visual de la app de laboratorio |
 | `docs/lab/demo/indice.json` | Datos/configuración JSON |
 | `docs/lab/demo/recorrido.mp4` | Vídeo del recorrido de la demostración visual (Chromium real, ~65 s) |
@@ -975,6 +1027,7 @@ Las rutas se agrupan por carpeta en el mapa: `MAPA_PROYECTO.md` y `docs/lab/MAPA
 | `scripts/continuidad/registro.mjs` | Registro de archivos de Nexusjutsu: docs/continuidad/REGISTRO_ARCHIVOS.md (una fila por archivo versionado, |
 | `scripts/continuidad/respaldo.mjs` | Punto de recuperación descargable y verificado de Nexusjutsu (regla R9). |
 | `scripts/continuidad/verificar.mjs` | Verificación del sistema de continuidad de Nexusjutsu. |
+| `scripts/demo/documento.ts` | Generador de docs/lab/demo/DEMO.md a partir de lo que MIDIÓ scripts/demo/recorrido.ts (indice.json). Texto explicativo fijo (motores, |
 | `scripts/demo/recorrido.ts` | Demostración visual de la app de laboratorio (Nexusjutsu): recorre las pantallas en Chromium real (Playwright), captura JPEG |
 | `scripts/pruebas-pc/Ejecutar-PruebasPC.ps1` | Envoltorio PowerShell de las pruebas locales del PC (Windows 11). Ejecutar desde cualquier carpeta: |
 | `scripts/pruebas-pc/ejecutar.mjs` | Pruebas locales del PC (punto 4): un comando, informe JSON + Markdown honesto. |

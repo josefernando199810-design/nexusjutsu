@@ -1131,3 +1131,36 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado realmente en Linux con Chromium y HTTP reales.
 - **Commit:** «Auditoría automatizada de toda la interfaz… (T62)».
 - **Siguiente tarea exacta:** actualizar la demo (PC, tablet y móvil), ejecutar la batería final y redactar el informe final.
+
+### T63 · 2026-12-04 · Demostración visual actualizada en PC, tablet y teléfono (bloque DEMO)
+- **Objetivo:** demo del cierre definitivo en tres tamaños con Secuencia cinematográfica, GENJUTSU, editor de nodos, multidisco, recursos y asistente.
+- **Archivos:**
+  - `scripts/demo/recorrido.ts`: reescrito.
+  - `scripts/demo/documento.ts`: nuevo; genera `DEMO.md`. El script ya no borra la carpeta entera, solo lo que él mismo genera.
+  - `docs/lab/demo/{DEMO.md,indice.json,recorrido.mp4,capturas/*.jpg}`: regenerados.
+- **Datos sembrados con las funciones reales de cada módulo** (ficticios, en una carpeta temporal):
+  - Secuencias:
+    - «El faro», con 5 escenas: imágenes de ffmpeg, guía con 6 bloqueos y paleta, 2 escenas aprobadas.
+    - Una segunda secuencia de 3 escenas, con «Mejorar a Ultra» encolado.
+    - «Animar escena» encolada.
+    - Montaje REAL de «El faro» con ffmpeg a 720p.
+  - GENJUTSU: vídeo y referencia subidos, punto en 42/58, interpolar y restaurar; se capturan las tarjetas de puntos y etapas.
+  - Editor de nodos con la plantilla «Secuencia cinematográfica completa».
+  - `/modelos/ubicaciones` con dos discos ficticios.
+  - `/recursos` con el asistente flotante abierto.
+  - `/workflows` con la tarjeta «Flujos de nodos».
+- **Pruebas:** `node --experimental-strip-types scripts/demo/recorrido.ts` (medido en `indice.json`):
+  - 91 capturas: 46 de PC (1440×900), 26 de tablet (820×1180) y 19 de teléfono (390×844).
+  - 0 desbordamientos horizontales y 0 errores de consola; todo responde HTTP 200.
+  - Vídeo de PC de 77,8 s (H.264, crf 30).
+  - `docs/lab/demo` ocupa 10,72 MB.
+  - `tsc` limpio.
+  - El coordinador revisó a ojo `secuencia-escenas-pc.jpg`.
+- **Limitaciones:**
+  - El MP4 no se reprodujo: solo se midió con ffprobe.
+  - El agente revisó a ojo 16 de las 91 capturas.
+  - Sin ComfyUI/GPU, Ultra, Animar y las etapas de GENJUTSU se muestran como «pendiente de validación».
+  - Observación estética en la guía visual en PC: «Relación de aspecto» y «Estilo visual» salen en columnas de ancho desigual.
+- **Estado real:** verificado realmente en Linux (Chromium, HTTP y ffmpeg reales). GPU pendiente.
+- **Commit:** «Demostración visual actualizada… (T63)».
+- **Siguiente tarea exacta:** batería final completa y redacción del informe final.
