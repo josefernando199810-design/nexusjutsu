@@ -1,6 +1,6 @@
 # MAPA DEL PROYECTO — Nexusjutsu
 
-> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (cabecera añadida tras recuperar el ZIP 65766f9) · Tipo: vivo
+> Última actualización: 2026-12-04 · Sesión: session_01FUpGGhSkAnKqtjV7rikVBa (cabecera añadida tras recuperar el ZIP 65766f9; sección «Cierre definitivo del desarrollo» añadida tras T51–T60) · Tipo: vivo
 
 Estudio local de imagen y vídeo con IA para Windows. Aplicación de escritorio (Electron) que lanza un servidor Next.js local y gestiona un ComfyUI propio. Código MIT, derivado de Openjutsu (D3voz). Estado y decisiones: [RELEVO.md](RELEVO.md). Contrato de datos y rutas: [docs/arquitectura/CONTRATO.md](docs/arquitectura/CONTRATO.md).
 
@@ -108,6 +108,19 @@ Punto de entrada para cualquier IA que continúe el trabajo de la nube. Todo viv
 - Biblioteca universal de modelos con varias raíces: `lib/lab/modelos/{raices,universal,firmas,workflows}.ts` + pantalla `lib/lab/app/paginas/modelos.ts`; firmas del usuario en `<datos>/firmas-modelos.json`.
 - Aplicación de laboratorio: `lib/lab/app/` (`node --experimental-strip-types lib/lab/app/iniciar.ts`, solo 127.0.0.1).
 - Nexus AI Engine: `lib/lab/motores/` · recursos: `lib/lab/recursos/` · modelos: `lib/lab/modelos/`, `lib/lab/importador/`, `lib/lab/biblioteca/` · calidad: `lib/lab/calidad/` · benchmark: `lib/lab/benchmark/` · GENJUTSU: `lib/lab/genjutsu/`, `lib/lab/edicion/`, plan `etapas.json` por anatomía en `lib/lab/app/ejecutores/genjutsu-etapas.ts` · vídeo largo: `lib/lab/video/`, `lib/lab/largos/`, `lib/lab/continuidad/` · etapas/caché: `lib/lab/etapas/` · workflows: `lib/lab/workflows/` · worker: `lib/lab/worker/`.
+
+- **Cierre definitivo del desarrollo (2026-12-04, T51–T60).** Módulos y rutas nuevos (cada ruta comprobada con Glob; ficha de cada tarea en [docs/lab/RELEVO_NUBE.md](docs/lab/RELEVO_NUBE.md)):
+  - **Secuencia cinematográfica (T52, T54, T58, T59):**
+    - pantalla `/secuencia-cinematografica` (menú entre «Crear imagen» y «Crear video») en `lib/lab/app/paginas/secuencia.ts` + `lib/lab/app/estatico/secuencia.{js,css}`;
+    - módulo `lib/lab/secuencia/` (`tipos`, `almacen`, `escenas`, `guia`, `referencias`, `mejora`, `planificar`, `flujo`, `puente-montaje`, `nodos`, `nodos-metricas`) y `lib/lab/secuencia/montaje/` (`tipos`, `plan`, `ritmo`, `movimiento`, `ffmpeg`);
+    - ejecutores `lib/lab/app/ejecutores/secuencia.ts` (`secuencia-imagenes`, `secuencia-mejora`) y `lib/lab/app/ejecutores/secuencia-montaje.ts` (`secuencia-video`); composición Remotion `remotion/src/SecuenciaFotos.tsx`;
+    - nodos `sq-*` (15) en `lib/lab/motion/flujos/{tipos-secuencia,plantillas-secuencia}.ts` (catálogo del editor: 23 Motion + 15 Secuencia = 38); documentación en `docs/lab/secuencia/`.
+  - **Auditoría de modelos multidisco (T53, T60):** `lib/lab/auditoria-modelos/` (inventario, duplicados, motor reanudable, clasificación, `no-util`, `consolidar`, `restaurar`, `casos/*.json`) y CLI `scripts/auditoria/modelos.mjs`; documentación `docs/lab/auditoria/AUDITORIA_MODELOS.md`.
+  - **Ejecutor único de auditoría local, 17 fases (T57):** `scripts/auditoria/{Auditar-Nexusjutsu.ps1,auditar.mjs,generar-workflows.mjs}`, `lib/lab/pruebas-pc/{orquestador,fases-auditoria}.ts` (más `fases.ts` y `nucleo.ts` previos) y pruebas del PC `test/lab/pc/**`. Entrada para Codex: `docs/lab/cierre/INICIO_RAPIDO_CODEX.md`.
+  - **GENJUTSU con las 16 etapas (T56, T58):** `lib/lab/etapas/{comfy-ejecucion,manejadores-comfy,manejadores-instrucciones}.ts`, `lib/lab/motores/adaptadores/fragmento-comfy.ts`, `lib/lab/genjutsu/{control-pose,poses}.ts` y `lib/lab/genjutsu/workflows/` (9 plantillas + `manifiesto.json`); `lib/lab/workflows/plantillas-video.ts` («Animar escena»).
+  - **Modelos de imagen por arquitectura y validación de grafos (T51):** `lib/lab/modelos/firmas-familias.ts`, `lib/lab/workflows/plantillas-imagen.ts`, `lib/lab/seleccion/componentes-imagen.ts`, `lib/lab/motores/validar-workflow.ts` (`validarGrafoAntesDeEnviar` contra `/object_info`); catálogo en `docs/lab/motores/CATALOGO_MOTORES_NODOS.md`.
+  - **Asistente conectado (T55):** `lib/lab/prompts/{destinos,secuencia-plan}.ts`, `lib/lab/asistente/{explicar-error,diagnostico,uso-motores}.ts`, `lib/lab/motores/registro-asistente.ts`.
+  - Los módulos nuevos de `lib/lab/` y su estado figuran en [docs/lab/cierre/AUDITORIA_ESTADO_REAL.md](docs/lab/cierre/AUDITORIA_ESTADO_REAL.md) y [docs/lab/cierre/INDICE_PROYECTO.md](docs/lab/cierre/INDICE_PROYECTO.md).
 
 ## Más información
 [README](README.md) · [Escritorio](docs/ESCRITORIO.md) · [Seguridad](docs/SEGURIDAD.md) · [Limitaciones](docs/LIMITACIONES.md) · [Informe de auditoría](docs/auditoria/INFORME_AUDITORIA.md) (antecedentes y propuesta original)
