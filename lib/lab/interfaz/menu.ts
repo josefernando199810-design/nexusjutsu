@@ -56,6 +56,8 @@ export const MENU: readonly SeccionMenu[] = [
       { id: "workflows", etiqueta: "Biblioteca de workflows", ruta: "/workflows" },
       { id: "cola", etiqueta: "Cola de generación", ruta: "/cola" },
       { id: "recursos", etiqueta: "Recursos de procesamiento", ruta: "/recursos" },
+      { id: "buscar-recursos", etiqueta: "Buscar recursos", ruta: "/buscar-recursos", soloAdmin: true },
+      { id: "carpetas-vigiladas", etiqueta: "Carpetas vigiladas", ruta: "/carpetas-vigiladas" },
       { id: "usuarios", etiqueta: "Usuarios", ruta: "/usuarios", soloAdmin: true },
       { id: "configuracion", etiqueta: "Configuración", ruta: "/configuracion" },
     ],

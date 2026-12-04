@@ -587,3 +587,13 @@ Fichas por tarea (regla R8 de `docs/continuidad/REGLAS_DE_DOCUMENTACION.md`). Se
 - **Estado real:** verificado mediante simulación (plan de etapas) y verificado realmente por HTTP (D1/D2); detectores bloqueados (GPU).
 - **Commit:** ver `git log --grep "T36"`.
 - **Siguiente tarea exacta:** en el PC, detectores reales de pose para ave y serpiente.
+
+### T37 · 2026-12-04 · Integración: buscador → gestor de descargas, menú y entrada de carpetas vigiladas en `motion-flujo`
+- **Objetivo:** unir las piezas de T28, T32 y T34 en la aplicación del laboratorio.
+- **Archivos modificados:** `lib/lab/app/servicios.ts` (`s.buscador` con config `<datos>/buscador.json`, biblioteca desde la tabla `recursos` compartida, `solicitarDescarga` perezoso hacia `gestorDescargas(s)` sin ciclo de importación, `adaptarPedidoBuscador`), `lib/lab/buscador/{tipos,servicio}.ts` (`solicitante` opcional, retrocompatible), `lib/lab/app/paginas/buscador.ts` (pasa el usuario de la sesión), `lib/lab/interfaz/menu.ts` («Buscar recursos» solo administración y «Carpetas vigiladas» en Sistema), `lib/lab/app/ejecutores/motion-flujo.ts` (`normalizarParametrosFlujo` conserva y valida `entrada`; va a `informe-flujo.json`), `lib/lab/app/iniciar.ts` (`cerrar` usa `s.detener()`). **Creado:** `test/lab/integracion-funciones.test.ts` (3).
+- **Decisiones:** el adaptador traduce clases (checkpoint/difusión → `modelo-base`, text-encoder → `codificador-texto`; nodos, audio y workflows rechazados con mensaje); descarta el `destino` lógico (el gestor elige ubicación) y las `dependencias` por nombre (el gestor espera ids de catálogo); si el gestor rechaza, la solicitud del buscador no queda consumida. `entrada` exige `sha256` hex e ids `[\w-]` (rechaza `/etc/passwd`, `..`, `C:\x`).
+- **Pruebas:** agente: 136 de las suites afectadas y 1251/1251 `test/lab`, `tsc` limpio, ninguna prueba existente adaptada; coordinador: integración + buscador + menú en verde. Solicitud desde el buscador → «esperando consentimiento» sin ningún GET de descarga (solo HEAD para el tamaño).
+- **Limitaciones:** ningún nodo de flujo consume aún el archivo de `entrada` (solo existe el nodo «Música»; no se reasignó para no cambiar lo que hace el flujo); las dependencias del buscador no llegan al gestor; proveedores y descargas simulados con `fetch`.
+- **Estado real:** verificado realmente con servidor HTTP y proveedores simulados; sin validación contra internet.
+- **Commit:** ver `git log --grep "T37"`.
+- **Siguiente tarea exacta:** nodos de entrada de imagen/vídeo/audio que consuman `entrada`; resolver dependencias del buscador a ids de catálogo; validación real en el PC.

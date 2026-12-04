@@ -235,7 +235,7 @@ export function crearBuscador(deps: DepsBuscador) {
     },
 
     /** Paso 2: solo administración y con la casilla cuando corresponda. Entrega el pedido al gestor de descargas inyectado. */
-    async confirmarSolicitud(id: string, o: { admin: boolean; aceptaLicencia: boolean }): Promise<PedidoDescarga> {
+    async confirmarSolicitud(id: string, o: { admin: boolean; aceptaLicencia: boolean; solicitante?: { id: string; rol: string } }): Promise<PedidoDescarga> {
       if (!o.admin) throw new ErrorBuscador("permiso", "Solo la administración puede confirmar descargas.");
       const s = this.solicitud(id);
       if (!s) throw new ErrorBuscador("solicitud", "La solicitud caducó o ya se usó. Vuelve a buscar y solicítala de nuevo.");
@@ -248,7 +248,7 @@ export function crearBuscador(deps: DepsBuscador) {
         licencia: r.licencia.original ?? r.licencia.etiqueta, origen: `${proveedores.get(r.proveedor)?.nombre ?? r.proveedor}: ${r.urlPagina ?? r.ref}`,
       };
       s.usada = true;
-      try { await deps.solicitarDescarga(pedido); }
+      try { await deps.solicitarDescarga(pedido, o.solicitante ? { solicitante: o.solicitante } : undefined); }
       catch (e) { s.usada = false; throw new ErrorBuscador("solicitud", `El gestor de descargas rechazó la solicitud: ${(e as Error).message?.slice(0, 200) ?? "error"}`); }
       return pedido;
     },
